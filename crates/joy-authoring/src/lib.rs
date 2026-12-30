@@ -14,6 +14,7 @@ mod authoring_tool;
 mod choice_controls;
 mod component_layout;
 pub mod components;
+pub mod editor_shell;
 pub mod file_dialogs;
 mod lab_controls;
 pub mod lab_values;
@@ -31,6 +32,7 @@ pub use authoring_tool::{
     ToolDocument,
     ToolFileReader,
     ToolHosting,
+    ToolPreviewState,
 };
 pub use choice_controls::{
     choice_control,

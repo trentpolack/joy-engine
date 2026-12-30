@@ -6,7 +6,7 @@
 //! Data flow: a `.joylevel` document parses into [`LevelData`] (validated [`EntityDefinition`] records), linked
 //! `.joyobject` templates resolve through [`resolve_level_objects`], and [`LevelRuntime`] instantiates the level into a
 //! [`World`]: an [`EntityWorld`] of live entities plus a [`PhysicsSimulation`](joy_physics::PhysicsSimulation) holding the
-//! bodies their `physics` components describe (raycast vehicle chassis when a `vehicle` component is present too). Joy Editor edits levels through
+//! bodies their `physics` components describe. Joy Editor edits levels through
 //! [`LevelDocument`] (atomic transactions with undo and redo) and validates component records against the
 //! [`ComponentSchemaCatalog`].
 //!
@@ -15,8 +15,11 @@
 //! [`ComponentRegistry`] factories for authored component types; hooks receive the entity's [`EntityState`] and a
 //! [`SimulationContext`] (split borrows of physics and the handle maps), never references to other entities.
 //! [`EntitySystem`]s process entities selected by runtime components. [`IntentController`] samples player input or AI
-//! decisions into each possessed entity's [`ControlIntent`]; [`Controller`] only holds possession.
+//! decisions into each possessed entity's [`ControlIntent`]; [`Controller`] only holds possession. The [`ai`] module
+//! supplies the deterministic decision, perception, and steering pieces those decisions are built from, usable with or
+//! without the entity world.
 
+pub mod ai;
 mod asset_path;
 mod built_in_component_schemas;
 mod character;
@@ -132,7 +135,6 @@ pub use object_document::{
 };
 pub use physics_component::{
     PhysicsBodyComponent,
-    VehicleComponent,
     physics_field,
 };
 pub use player_controller::{

@@ -34,6 +34,24 @@ use joy_engine::theme::{
 };
 use std::collections::HashMap;
 
+use joy_engine::development::editor_shell::{
+    ShellLayout,
+    StatusTone,
+    TabMarker,
+    brand,
+    chip_button,
+    document_glyph,
+    document_tab,
+    document_tool_name,
+    quiet_button,
+    restore_theme,
+    rule,
+    run_button,
+    status_label,
+    status_text,
+    theme_menu,
+    tool_badge,
+};
 use joy_engine::development::{
     FileDialogEvent,
     FileDialogs,
@@ -41,7 +59,7 @@ use joy_engine::development::{
     OpenRequest,
     ScriptEditor,
     ScriptSyntax,
-    components,
+    ToolPreviewState,
 };
 use joy_engine::runtime::Storage;
 use joy_engine::runtime::hud_text::{
@@ -79,23 +97,16 @@ use crate::interaction::widgets::{
     icon_button,
     primary_button,
     region,
-    toggle_button,
 };
 use crate::level::ui::LevelUi;
 
-/// Header height in logical points.
-const HEADER_HEIGHT: f32 = 52.0;
 /// Product name in the header.
 const PRODUCT_NAME: &str = "JOY EDITOR";
 /// Keys that, with Alt, switch to the first nine document tabs.
 const TAB_KEYS: [Key; 9] =
     [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
-/// Footer height.
-const FOOTER_HEIGHT: f32 = 28.0;
 /// Keep expanded project metadata scrollable so the asset list and Documentation remain reachable.
 const PROJECT_DETAILS_HEIGHT_FRACTION: f32 = 0.5;
-/// Tab strip height.
-const TABS_HEIGHT: f32 = 36.0;
 /// Return and conflict bar height.
 const BAR_HEIGHT: f32 = 34.0;
 
@@ -148,6 +159,10 @@ pub struct WorkspaceView {
     asset_menu: Option<(String, egui::Pos2)>,
     focus_search: bool,
     commands: ViewCommands,
+    // The shell's retained row layout (header, tabs, toolbar, body, status).
+    shell: ShellLayout,
+    // Where the chosen theme persists.
+    storage: Option<Storage>,
 }
 
 impl WorkspaceView {
@@ -155,7 +170,7 @@ impl WorkspaceView {
     pub fn new(storage: Option<Storage>) -> Self {
         Self {
             controls: ControlMap::default(),
-            level: LevelUi::new(storage),
+            level: LevelUi::new(storage.clone()),
             document_rect: Rect::NOTHING,
             file_dialogs: FileDialogs::new(),
             source_editors: HashMap::new(),
@@ -165,7 +180,14 @@ impl WorkspaceView {
             asset_menu: None,
             focus_search: false,
             commands: ViewCommands::default(),
+            shell: ShellLayout::new(),
+            storage,
         }
+    }
+
+    /// Apply the saved editor theme; call during the first UI pass.
+    pub fn restore_theme(&self, context: &egui::Context) {
+        restore_theme(context, self.storage.as_ref());
     }
 
     /// Ask the author to confirm quitting with unsaved edits.
@@ -190,9 +212,9 @@ impl WorkspaceView {
         self.shortcuts(context, workspace);
 
         let screen = context.content_rect();
+        let has_tabs = !workspace.tabs().is_empty();
+        let rows = self.shell.rows(screen, has_tabs, workspace.active_path().is_some());
         let mut layout = workspace.layout();
-        let header = Rect::from_min_max(screen.min, pos2(screen.max.x, screen.min.y + HEADER_HEIGHT));
-        let footer = Rect::from_min_max(pos2(screen.min.x, screen.max.y - FOOTER_HEIGHT), screen.max);
         let browser_visible = !layout.content_browser_collapsed && !workspace.maximized;
         let browser_width = if browser_visible {
             layout
@@ -202,11 +224,17 @@ impl WorkspaceView {
         } else {
             0.0
         };
+        // The Content Browser drawer runs from under the tabs to the status bar, beside the toolbar and document.
+        let drawer_top = rows.tabs.map_or(rows.header.max.y, |tabs| tabs.max.y);
         let browser =
-            Rect::from_min_max(pos2(screen.min.x, header.max.y), pos2(screen.min.x + browser_width, footer.min.y));
-        let document = Rect::from_min_max(pos2(browser.max.x, header.max.y), pos2(screen.max.x, footer.min.y));
+            Rect::from_min_max(pos2(screen.min.x, drawer_top), pos2(screen.min.x + browser_width, rows.status.min.y));
+        let toolbar = rows.toolbar.map(|toolbar| Rect::from_min_max(pos2(browser.max.x, toolbar.min.y), toolbar.max));
+        let document = Rect::from_min_max(pos2(browser.max.x, rows.body.min.y), rows.body.max);
 
-        self.header(context, header, workspace, browser_visible);
+        self.header(context, rows.header, workspace);
+        if let Some(tabs) = rows.tabs {
+            self.tab_strip(context, tabs, workspace);
+        }
         if browser_visible {
             self.content_browser(context, browser, workspace);
             let handle = Rect::from_center_size(browser.right_center(), vec2(6.0, browser.height()));
@@ -223,8 +251,11 @@ impl WorkspaceView {
                 workspace.set_layout(layout);
             }
         }
+        if let Some(toolbar) = toolbar {
+            self.toolbar(context, toolbar, workspace, browser_visible);
+        }
         self.document_area(context, document, workspace);
-        self.footer(context, footer, workspace);
+        self.footer(context, rows.status, workspace);
         self.popovers(context, workspace);
         self.dialogs(context, workspace);
     }
@@ -287,8 +318,8 @@ impl WorkspaceView {
     // Header and footer
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// Play or Stop the selected project's game in its own window; hidden where games cannot start (browser builds and
-    /// read-only examples).
+    /// Run Project or Stop for the selected project's game in its own window; hidden where games cannot start (browser
+    /// builds and read-only examples).
     fn play_button(&mut self, ui: &mut Ui, workspace: &mut Workspace) {
         if !workspace.can_play() {
             return;
@@ -297,7 +328,7 @@ impl WorkspaceView {
             PlayState::Running {
                 project,
             } => {
-                let stop = button(ui, "■ Stop").on_hover_text(format!("Stop {project}"));
+                let stop = quiet_button(ui, "■  Stop").on_hover_text(format!("Stop {project}"));
                 if self.controls.mark("play", stop).clicked() {
                     workspace.stop_play();
                 }
@@ -306,128 +337,212 @@ impl WorkspaceView {
             | PlayState::Ended {
                 ..
             } => {
-                let play = primary_button(ui, "▶ Play")
+                let play = run_button(ui, "Run Project")
                     .on_hover_text("Run this project's game in its own window; saved assets reload live");
                 if self.controls.mark("play", play).clicked() {
                     workspace.play();
                 }
             }
         }
+        rule(ui);
     }
 
-    fn header(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace, browser_visible: bool) {
-        region(context, "joy-editor-header", rect, colors::HEADER, Order::Middle, |ui| {
+    /// The header: the wordmark, Open… (projects, recent folders, and Open Folder), Run Project, the active file's state,
+    /// and Save.
+    fn header(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace) {
+        region(context, "joy-editor-header", rect, colors::header(), Order::Middle, |ui| {
             widgets::edge(ui, rect.left_bottom(), rect.right_bottom());
-            let inner = rect.shrink2(vec2(16.0, 10.0));
+            let inner = rect.shrink2(vec2(24.0, 10.0));
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(Align::Center)),
                 |ui| {
-                    ui.spacing_mut().item_spacing.x = 12.0;
-                    // Brand.
-                    components::app_title(ui, PRODUCT_NAME, env!("CARGO_PKG_VERSION"));
-                    let (line, _) = ui.allocate_exact_size(vec2(1.0, 24.0), Sense::hover());
-                    ui.painter().rect_filled(line, 0.0, colors::LINE);
-
-                    // Project picker.
-                    caption(ui, "PROJECT", colors::MUTED);
-                    let current = workspace.project_summary().map(|project| project.name.clone()).unwrap_or_default();
-                    let mut chosen = None;
-                    let combo = egui::ComboBox::from_id_salt("project")
-                        .selected_text(RichText::new(current).size(layout::TYPE_MD))
-                        .width(200.0)
-                        .show_ui(ui, |ui| {
-                            for project in workspace.projects() {
-                                let selected = project.id == workspace.project();
-                                if ui.selectable_label(selected, &project.name).clicked() && !selected {
-                                    chosen = Some(project.id.clone());
-                                }
-                            }
-                        });
-                    self.controls.mark("project", combo.response);
-                    if let Some(id) = chosen {
-                        let outcome = workspace.select_project(&id, false);
-                        self.handle(outcome);
-                    }
-                    if cfg!(not(target_arch = "wasm32")) {
-                        let open = button(ui, "Open Folder");
-                        if self.controls.mark("open-folder", open).clicked() {
-                            self.dialog = Some(Dialog::OpenFolder {
-                                text: String::new(),
-                            });
-                        }
-                    }
+                    ui.spacing_mut().item_spacing.x = 16.0;
+                    brand(ui, PRODUCT_NAME, env!("CARGO_PKG_VERSION"));
+                    rule(ui);
+                    self.open_menu(ui, workspace);
+                    let project = workspace.project_summary().map(|project| project.name.clone()).unwrap_or_default();
+                    let name = ui.label(RichText::new(project).size(layout::TYPE_MD + 1.0).color(colors::muted()));
+                    self.controls.mark("project", name);
 
                     ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 16.0;
                         let tab = workspace.active_tab();
                         let dirty = tab.is_some_and(|tab| tab.dirty());
                         let saving = tab.is_some_and(|tab| tab.document.saving);
                         let conflict = tab.is_some_and(|tab| tab.document.conflict.is_some());
-                        let state = match tab {
-                            None => {
-                                if workspace.writable() {
-                                    "LOCAL FILES"
-                                } else {
-                                    "READ-ONLY EXAMPLES"
-                                }
-                            }
-                            Some(_) if saving => "SAVING…",
-                            Some(_) if conflict => "DISK CONFLICT",
-                            Some(_) if dirty => "UNSAVED CHANGES",
-                            Some(_) if !workspace.writable() => "BUNDLED EXAMPLE",
-                            Some(_) => "SAVED TO PROJECT",
+                        let (state, tone) = match tab {
+                            None if workspace.writable() => ("Local files", StatusTone::Quiet),
+                            None => ("Read-only examples", StatusTone::Quiet),
+                            Some(_) if saving => ("File: Saving…", StatusTone::Pending),
+                            Some(_) if conflict => ("File: Disk conflict", StatusTone::Problem),
+                            Some(_) if dirty => ("File: Unsaved", StatusTone::Pending),
+                            Some(_) if !workspace.writable() => ("File: Bundled example", StatusTone::Quiet),
+                            Some(_) => ("File: Saved", StatusTone::Good),
                         };
                         let enabled = dirty && !saving && !conflict && workspace.writable();
-                        let save = ui.add_enabled_ui(enabled, |ui| primary_button(ui, "Save File  ⌘ S")).inner;
+                        let save = ui.add_enabled_ui(enabled, |ui| chip_button(ui, "Save  ⌘S", false)).inner;
                         if self.controls.mark("save", save).clicked() {
                             workspace.save_active();
                         }
                         if !workspace.writable() && workspace.active_tab().is_some() {
-                            let download = button(ui, "Download");
+                            let download = chip_button(ui, "Download", false);
                             if self.controls.mark("download", download).clicked() {
                                 download_active(workspace);
                             }
                         }
-                        let label = ui.label(RichText::new(state).size(layout::TYPE_XS).color(colors::MUTED));
+                        let label = status_label(ui, state, tone);
                         self.controls.mark("document-state", label);
+                        rule(ui);
                         self.play_button(ui, workspace);
-                        let toggle = toggle_button(ui, "Content Browser", browser_visible);
-                        if self.controls.mark("assets-toggle", toggle).clicked() {
-                            workspace.maximized = false;
-                            let mut layout = workspace.layout();
-                            layout.content_browser_collapsed = browser_visible;
-                            workspace.set_layout(layout);
-                        }
+                        let theme = theme_menu(ui, self.storage.as_ref());
+                        self.controls.mark("theme-menu", theme);
                     });
                 },
             );
         });
     }
 
-    fn footer(&mut self, context: &egui::Context, rect: Rect, workspace: &Workspace) {
-        region(context, "joy-editor-footer", rect, colors::HEADER, Order::Middle, |ui| {
-            widgets::edge(ui, rect.left_top(), rect.right_top());
-            let inner = rect.shrink2(vec2(14.0, 4.0));
+    /// Open…: switch between the workspace's projects and recent folders, or open another project folder.
+    fn open_menu(&mut self, ui: &mut Ui, workspace: &mut Workspace) {
+        let open = quiet_button(ui, "Open…").on_hover_text("Open a project (Ctrl/Cmd+O)");
+        self.controls.mark("open-menu", open.clone());
+        let mut chosen = None;
+        let mut folder = None;
+        let mut browse = false;
+        egui::Popup::menu(&open).show(|ui| {
+            ui.set_min_width(280.0);
+            if cfg!(not(target_arch = "wasm32")) {
+                let item = ui.button("Open project folder or .joyproject…");
+                if self.controls.mark("open-folder", item).clicked() {
+                    browse = true;
+                }
+                ui.separator();
+            }
+            let current = workspace.project().to_owned();
+            caption(ui, "PROJECTS", colors::muted());
+            for project in workspace.projects() {
+                let selected = project.id == current;
+                let item = ui.selectable_label(selected, &project.name);
+                if self.controls.mark(format!("project:{}", project.id), item).clicked() && !selected {
+                    chosen = Some(project.id.clone());
+                }
+            }
+            let recent = workspace.recent_folders().to_vec();
+            if !recent.is_empty() {
+                ui.separator();
+                caption(ui, "RECENT FOLDERS", colors::muted());
+                for path in recent {
+                    if ui.button(&path).clicked() {
+                        folder = Some(path);
+                    }
+                }
+            }
+        });
+        if browse {
+            self.dialog = Some(Dialog::OpenFolder {
+                text: String::new(),
+            });
+        }
+        if let Some(id) = chosen {
+            let outcome = workspace.select_project(&id, false);
+            self.handle(outcome);
+        }
+        if let Some(path) = folder {
+            let outcome = workspace.open_folder(&path);
+            self.handle(outcome);
+        }
+    }
+
+    /// The active document's toolbar: its tool, the Assets drawer, the tool's actions, and Focus viewport.
+    fn toolbar(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace, browser_visible: bool) {
+        let Some(path) = workspace.active_path().map(str::to_owned) else {
+            return;
+        };
+        let is_level = matches!(workspace.tab(&path).map(|tab| &tab.content), Some(TabContent::Level(_)));
+        let is_tool = matches!(workspace.tab(&path).map(|tab| &tab.content), Some(TabContent::Tool(_)));
+        region(context, "joy-editor-toolbar", rect, colors::panel(), Order::Middle, |ui| {
+            widgets::edge(ui, rect.left_bottom(), rect.right_bottom());
+            let inner = rect.shrink2(vec2(20.0, 8.0));
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::left_to_right(Align::Center)),
                 |ui| {
-                    let (dot, _) = ui.allocate_exact_size(vec2(8.0, 8.0), Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 3.5, colors::SUCCESS);
-                    let status = ui.add(
-                        egui::Label::new(RichText::new(workspace.status()).size(layout::TYPE_SM).color(colors::TEXT))
-                            .truncate(),
-                    );
-                    self.controls.mark("status", status);
-                    ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                        ui.label(RichText::new("JOY ENGINE").size(layout::TYPE_XS).color(colors::MUTED));
-                        let count = ui.label(
-                            RichText::new(format!("{} ASSETS", workspace.files().len()))
-                                .size(layout::TYPE_XS)
-                                .color(colors::MUTED),
-                        );
-                        self.controls.mark("file-count", count);
-                    });
+                    ui.spacing_mut().item_spacing.x = 14.0;
+                    let tool_name = if is_level
+                        && workspace.active_tab().is_some_and(|tab| tab.document.path.ends_with(".joyobject"))
+                    {
+                        "OBJECT"
+                    } else {
+                        document_tool_name(&path)
+                    };
+                    tool_badge(ui, tool_name);
+                    let assets =
+                        chip_button(ui, "Assets", browser_visible).on_hover_text("Show or hide the Content Browser");
+                    if self.controls.mark("assets-toggle", assets).clicked() {
+                        workspace.maximized = false;
+                        let mut layout = workspace.layout();
+                        layout.content_browser_collapsed = browser_visible;
+                        workspace.set_layout(layout);
+                    }
+                    if is_level {
+                        let mut created = false;
+                        if let Some((level, mut access)) = workspace.active_level() {
+                            self.level.toolbar_actions(ui, level, &mut access, &mut self.controls);
+                            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 14.0;
+                                self.level.toolbar_trailing(ui, level, &mut self.controls);
+                            });
+                            created = !access.created.is_empty();
+                        }
+                        if created {
+                            workspace.refresh_files();
+                        }
+                    } else if is_tool {
+                        let maximized = workspace.maximized;
+                        let mut toggle_focus = false;
+                        if let Some(TabContent::Tool(tool)) = workspace.active_tab_mut().map(|tab| &mut tab.content) {
+                            rule(ui);
+                            tool.toolbar_actions(ui);
+                            let preview = tool.preview_state();
+                            ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
+                                ui.spacing_mut().item_spacing.x = 14.0;
+                                let label = if maximized { "Restore layout" } else { "Focus viewport" };
+                                let focus =
+                                    quiet_button(ui, label).on_hover_text("Give the tool the whole document area");
+                                toggle_focus = self.controls.mark("lab-maximize", focus).clicked();
+                                if let Some(preview) = preview {
+                                    let tone = match preview {
+                                        ToolPreviewState::Current => StatusTone::Good,
+                                        ToolPreviewState::Pending => StatusTone::Pending,
+                                        ToolPreviewState::Failed => StatusTone::Problem,
+                                    };
+                                    let label = status_label(ui, preview.label(), tone);
+                                    self.controls.mark("tool-preview-state", label);
+                                }
+                            });
+                        }
+                        if toggle_focus {
+                            workspace.maximized = !workspace.maximized;
+                        }
+                    }
                 },
             );
+        });
+    }
+
+    /// The status bar: the active file and the latest message on the left, the active editor's context on the right.
+    fn footer(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace) {
+        let file = workspace.active_tab().map(|tab| tab.file_name().to_owned());
+        let left = match &file {
+            Some(file) => format!("{file} · {}", workspace.status()),
+            None => workspace.status().to_owned(),
+        };
+        let level_context = workspace.active_level().map(|(level, _)| self.level.status_context(level));
+        let right = level_context.unwrap_or_else(|| format!("{} assets · Joy Engine", workspace.files().len()));
+        region(context, "joy-editor-footer", rect, colors::header(), Order::Middle, |ui| {
+            widgets::edge(ui, rect.left_top(), rect.right_top());
+            let status = status_text(ui, rect, &left, &right);
+            self.controls.mark("status", status);
+            self.controls.insert("file-count", rect);
         });
     }
 
@@ -436,16 +551,16 @@ impl WorkspaceView {
     // -----------------------------------------------------------------------------------------------------------------
 
     fn content_browser(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace) {
-        region(context, "joy-editor-browser", rect, colors::PANEL, Order::Middle, |ui| {
+        region(context, "joy-editor-browser", rect, colors::panel(), Order::Middle, |ui| {
             let inner = rect.shrink2(vec2(12.0, 10.0));
             ui.scope_builder(
                 egui::UiBuilder::new().max_rect(inner).layout(egui::Layout::top_down(Align::LEFT)),
                 |ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
                     ui.horizontal(|ui| {
-                        caption(ui, "CONTENT BROWSER", colors::MUTED);
+                        caption(ui, "CONTENT BROWSER", colors::muted());
                         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            let refresh = icon_button(ui, Icon::Refresh, 26.0, colors::MUTED, false)
+                            let refresh = icon_button(ui, Icon::Refresh, 26.0, colors::muted(), false)
                                 .on_hover_text("Refresh content");
                             if self.controls.mark("refresh", refresh).clicked() {
                                 workspace.refresh_files();
@@ -460,7 +575,7 @@ impl WorkspaceView {
                         let width = (ui.available_width() - filter_width - 8.0).max(60.0);
                         let search = ui
                             .scope(|ui| {
-                                ui.visuals_mut().extreme_bg_color = colors::FIELD;
+                                ui.visuals_mut().extreme_bg_color = colors::field();
                                 TextEdit::singleline(&mut workspace.search)
                                     .id(Id::new("search"))
                                     .hint_text("Find an asset…")
@@ -476,7 +591,7 @@ impl WorkspaceView {
                         }
                         self.controls.mark("search", search);
                         let restricted = !workspace.filters().is_empty();
-                        let filter = icon_button(ui, Icon::Filter, filter_width, colors::MUTED, restricted)
+                        let filter = icon_button(ui, Icon::Filter, filter_width, colors::muted(), restricted)
                             .on_hover_text(if restricted {
                                 format!("Filter assets, {} types selected", workspace.filters().len())
                             } else {
@@ -486,7 +601,7 @@ impl WorkspaceView {
                             let count = hud_text::single(
                                 ui.painter(),
                                 &workspace.filters().len().to_string(),
-                                Style::new(9.0, colors::ACCENT).bold(),
+                                Style::new(9.0, colors::accent()).bold(),
                             );
                             count.paint(ui.painter(), filter.rect.right_top() + vec2(-8.0, 1.0));
                         }
@@ -504,10 +619,10 @@ impl WorkspaceView {
                                 ui.add_sized(
                                     [half, 28.0],
                                     egui::Button::new(
-                                        RichText::new("+ New").size(layout::TYPE_MD).color(colors::ACCENT),
+                                        RichText::new("+ New").size(layout::TYPE_MD).color(colors::accent()),
                                     )
-                                    .fill(colors::PANEL)
-                                    .stroke(Stroke::new(1.0, colors::ACCENT))
+                                    .fill(colors::panel())
+                                    .stroke(Stroke::new(1.0, colors::accent()))
                                     .corner_radius(0.0),
                                 )
                             })
@@ -524,10 +639,10 @@ impl WorkspaceView {
                                 ui.add_sized(
                                     [half, 28.0],
                                     egui::Button::new(
-                                        RichText::new("Import").size(layout::TYPE_MD).color(colors::ACCENT),
+                                        RichText::new("Import").size(layout::TYPE_MD).color(colors::accent()),
                                     )
-                                    .fill(colors::PANEL)
-                                    .stroke(Stroke::new(1.0, colors::ACCENT))
+                                    .fill(colors::panel())
+                                    .stroke(Stroke::new(1.0, colors::accent()))
                                     .corner_radius(0.0),
                                 )
                             })
@@ -542,7 +657,7 @@ impl WorkspaceView {
                     ui.label(
                         RichText::new("Import .form, .forminst, .joyfx, .joylevel or .joyobject files.")
                             .size(layout::TYPE_XS)
-                            .color(colors::MUTED),
+                            .color(colors::muted()),
                     );
 
                     // Reserve the measured action panel before giving the remaining space to the asset list.
@@ -550,7 +665,7 @@ impl WorkspaceView {
                     egui::Panel::bottom("joy-editor-browser-actions")
                         .frame(egui::Frame::NONE)
                         .show(ui, |ui| self.browser_actions(ui, workspace, details_height));
-                    caption(ui, "ASSETS", colors::MUTED);
+                    caption(ui, "ASSETS", colors::muted());
                     ScrollArea::vertical().id_salt("files").auto_shrink([false, false]).show(ui, |ui| {
                         self.file_rows(ui, workspace);
                     });
@@ -562,21 +677,21 @@ impl WorkspaceView {
     /// The browser's bottom controls size themselves; long project details scroll above Documentation.
     fn browser_actions(&mut self, ui: &mut Ui, workspace: &Workspace, details_height: f32) {
         let details =
-            egui::CollapsingHeader::new(RichText::new("Project Details").size(layout::TYPE_MD).color(colors::ACCENT))
+            egui::CollapsingHeader::new(RichText::new("Project Details").size(layout::TYPE_MD).color(colors::accent()))
                 .id_salt("project-details")
                 .default_open(false)
                 .show(ui, |ui| {
                     ScrollArea::vertical().id_salt("project-details-content").max_height(details_height).show(
                         ui,
                         |ui| {
-                            caption(ui, "LOCAL PROJECT", colors::MUTED);
+                            caption(ui, "LOCAL PROJECT", colors::muted());
                             if let Some(project) = workspace.project_summary() {
                                 ui.label(RichText::new(&project.name).size(layout::TYPE_MD).strong());
                                 ui.label(
                                     RichText::new(&project.location)
                                         .size(layout::TYPE_XS)
                                         .monospace()
-                                        .color(colors::MUTED),
+                                        .color(colors::muted()),
                                 );
                                 for capability in &project.manifest.capabilities {
                                     let features: Vec<&str> = capability
@@ -589,14 +704,14 @@ impl WorkspaceView {
                                     ui.label(
                                         RichText::new(capability.extensions.join(", "))
                                             .size(layout::TYPE_XS)
-                                            .color(colors::MUTED),
+                                            .color(colors::muted()),
                                     );
                                     let features = if features.is_empty() {
                                         "No optional renderer features".to_owned()
                                     } else {
                                         features.join(" · ")
                                     };
-                                    ui.label(RichText::new(features).size(layout::TYPE_XS).color(colors::MUTED));
+                                    ui.label(RichText::new(features).size(layout::TYPE_XS).color(colors::muted()));
                                 }
                             }
                         },
@@ -606,8 +721,8 @@ impl WorkspaceView {
         let documentation = ui.add_sized(
             [ui.available_width(), layout::CONTROL_HEIGHT],
             egui::Button::new(RichText::new("Documentation ↗").size(layout::TYPE_MD))
-                .fill(colors::SURFACE)
-                .stroke(Stroke::new(1.0, colors::LINE))
+                .fill(colors::surface())
+                .stroke(Stroke::new(1.0, colors::line()))
                 .corner_radius(0.0),
         );
         if self.controls.mark("workspace-help-open", documentation).clicked() {
@@ -621,8 +736,8 @@ impl WorkspaceView {
         };
         let mut create = false;
         let mut cancel = false;
-        egui::Frame::new().fill(colors::SURFACE).inner_margin(8.0).show(ui, |ui| {
-            caption(ui, "TYPE", colors::MUTED);
+        egui::Frame::new().fill(colors::surface()).inner_margin(8.0).show(ui, |ui| {
+            caption(ui, "TYPE", colors::muted());
             let label = NEW_ASSET_KINDS.iter().find(|(kind, _)| *kind == form.kind).map_or("", |(_, label)| *label);
             let combo = egui::ComboBox::from_id_salt("new-asset-type")
                 .selected_text(label)
@@ -633,10 +748,10 @@ impl WorkspaceView {
                     }
                 });
             self.controls.mark("new-asset-type", combo.response);
-            caption(ui, "NAME", colors::MUTED);
+            caption(ui, "NAME", colors::muted());
             let name = ui
                 .scope(|ui| {
-                    ui.visuals_mut().extreme_bg_color = colors::FIELD;
+                    ui.visuals_mut().extreme_bg_color = colors::field();
                     TextEdit::singleline(&mut form.name)
                         .id(Id::new("new-asset-name"))
                         .hint_text("asset-name")
@@ -653,7 +768,7 @@ impl WorkspaceView {
                 create = true;
             }
             self.controls.mark("new-asset-name", name);
-            ui.label(RichText::new(new_asset_hint(&form.kind)).size(layout::TYPE_XS).color(colors::MUTED));
+            ui.label(RichText::new(new_asset_hint(&form.kind)).size(layout::TYPE_XS).color(colors::muted()));
             ui.horizontal(|ui| {
                 let submit = primary_button(ui, "Create");
                 if self.controls.mark("new-asset-create", submit).clicked() {
@@ -683,7 +798,7 @@ impl WorkspaceView {
             if file.folder() != folder {
                 folder = file.folder().to_owned();
                 ui.add_space(4.0);
-                ui.label(RichText::new(folder.to_uppercase()).size(layout::TYPE_XS).color(colors::MUTED));
+                ui.label(RichText::new(folder.to_uppercase()).size(layout::TYPE_XS).color(colors::muted()));
             }
             let selected = workspace.selected_asset() == Some(file.path.as_str());
             let width = ui.available_width();
@@ -692,13 +807,13 @@ impl WorkspaceView {
             let hovered = response.hovered() || response.has_focus();
             let painter = ui.painter();
             if selected || hovered {
-                painter.rect_filled(rect, 0.0, if selected { colors::SELECTED_ROW } else { colors::SURFACE });
+                painter.rect_filled(rect, 0.0, if selected { colors::selected_row() } else { colors::surface() });
             }
             if selected {
-                painter.rect_filled(Rect::from_min_size(rect.min, vec2(2.0, rect.height())), 0.0, colors::ACCENT);
+                painter.rect_filled(Rect::from_min_size(rect.min, vec2(2.0, rect.height())), 0.0, colors::accent());
             }
             if response.has_focus() {
-                painter.rect_stroke(rect, 0.0, Stroke::new(1.0, colors::ACCENT), StrokeKind::Inside);
+                painter.rect_stroke(rect, 0.0, Stroke::new(1.0, colors::accent()), StrokeKind::Inside);
             }
             let (mark, fill, color) = match file.kind.as_str() {
                 "joyfx" => ("FX", Color32::from_rgb(0x34, 0x30, 0x47), Color32::from_rgb(0xc8, 0xb7, 0xeb)),
@@ -707,7 +822,7 @@ impl WorkspaceView {
                 _ => ("F", Color32::from_rgb(0x24, 0x37, 0x4b), Color32::from_rgb(0x8a, 0xa9, 0xc6)),
             };
             badge(painter, Rect::from_min_size(rect.min + vec2(10.0, 6.0), vec2(20.0, 20.0)), mark, fill, color);
-            let name = hud_text::single(painter, file.file_name(), Style::new(12.0, colors::TEXT));
+            let name = hud_text::single(painter, file.file_name(), Style::new(12.0, colors::text()));
             name.paint(painter, pos2(rect.min.x + 38.0, rect.center().y - (name.size().y / 2.0)));
             self.controls.mark(format!("row:{}", file.path), response.clone());
             if response.clicked() {
@@ -726,12 +841,13 @@ impl WorkspaceView {
                 // Row actions sit at the right edge: the actions menu and delete.
                 let trash = Rect::from_min_size(pos2(rect.right() - 30.0, rect.top() + 4.0), vec2(24.0, 24.0));
                 let more = Rect::from_min_size(pos2(rect.right() - 58.0, rect.top() + 4.0), vec2(24.0, 24.0));
-                let more_response = ui.put(more, |ui: &mut Ui| icon_button(ui, Icon::More, 24.0, colors::MUTED, false));
+                let more_response =
+                    ui.put(more, |ui: &mut Ui| icon_button(ui, Icon::More, 24.0, colors::muted(), false));
                 if self.controls.mark(format!("more:{}", file.path), more_response.clone()).clicked() {
                     self.asset_menu = Some((file.path.clone(), more_response.rect.left_bottom()));
                 }
                 let trash_response = ui
-                    .put(trash, |ui: &mut Ui| icon_button(ui, Icon::Trash, 24.0, colors::DANGER, false))
+                    .put(trash, |ui: &mut Ui| icon_button(ui, Icon::Trash, 24.0, colors::danger(), false))
                     .on_hover_text("Delete asset");
                 if self.controls.mark(format!("delete:{}", file.path), trash_response).clicked() {
                     delete = Some(file.path.clone());
@@ -739,7 +855,7 @@ impl WorkspaceView {
             }
         }
         if files.is_empty() {
-            ui.label(RichText::new("No matching assets.").size(layout::TYPE_SM).color(colors::MUTED));
+            ui.label(RichText::new("No matching assets.").size(layout::TYPE_SM).color(colors::muted()));
         }
         if let Some(path) = open {
             let _ = workspace.open(&path);
@@ -769,9 +885,7 @@ impl WorkspaceView {
     // -----------------------------------------------------------------------------------------------------------------
 
     fn document_area(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace) {
-        let tabs_rect = Rect::from_min_size(rect.min, vec2(rect.width(), TABS_HEIGHT));
-        self.tab_strip(context, tabs_rect, workspace);
-        let mut top = tabs_rect.max.y;
+        let mut top = rect.min.y;
 
         let conflict = workspace.active_tab().is_some_and(|tab| tab.document.conflict.is_some());
         if workspace.return_path().is_some() || conflict {
@@ -805,7 +919,7 @@ impl WorkspaceView {
     }
 
     fn tab_strip(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace) {
-        region(context, "joy-editor-tabs", rect, colors::HEADER, Order::Middle, |ui| {
+        region(context, "joy-editor-tabs", rect, colors::tabs(), Order::Middle, |ui| {
             widgets::edge(ui, rect.left_bottom(), rect.right_bottom());
             let mut activate = None;
             let mut close = None;
@@ -818,65 +932,22 @@ impl WorkspaceView {
                         let path = tab.document.path.clone();
                         let active = workspace.active_path() == Some(path.as_str());
                         let marker = if tab.document.conflict.is_some() {
-                            "! "
+                            TabMarker::Conflict
                         } else if tab.dirty() {
-                            "● "
+                            TabMarker::Dirty
                         } else {
-                            ""
+                            TabMarker::None
                         };
-                        let label = hud_text::single(
-                            ui.painter(),
-                            &format!("{marker}{}", tab.file_name()),
-                            Style::new(12.0, colors::TEXT),
-                        );
-                        let width = label.size().x + 52.0;
-                        let (tab_rect, response) = ui.allocate_exact_size(vec2(width, rect.height()), Sense::click());
-                        let response = response.on_hover_text(format!("{project} / {path}"));
-                        let painter = ui.painter();
-                        painter.rect_filled(tab_rect, 0.0, if active { colors::SURFACE } else { colors::PANEL });
-                        if active {
-                            painter.rect_filled(
-                                Rect::from_min_size(tab_rect.min, vec2(tab_rect.width(), 2.0)),
-                                0.0,
-                                colors::ACCENT,
-                            );
-                        }
-                        painter.line_segment(
-                            [tab_rect.right_top(), tab_rect.right_bottom()],
-                            Stroke::new(1.0, colors::LINE),
-                        );
-                        label.paint(painter, pos2(tab_rect.min.x + 12.0, tab_rect.center().y - (label.size().y / 2.0)));
-                        let close_rect = Rect::from_center_size(
-                            pos2(tab_rect.right() - 18.0, tab_rect.center().y),
-                            vec2(20.0, 20.0),
-                        );
-                        let close_response = ui
-                            .interact(close_rect, Id::new(("close-tab", &path)), Sense::click())
-                            .on_hover_text(format!("Close {path}"));
-                        widgets::paint_icon(
-                            ui.painter(),
-                            close_rect.shrink(5.0),
-                            Icon::Close,
-                            if close_response.hovered() { colors::ACCENT } else { colors::MUTED },
-                        );
-                        self.controls.mark(format!("tab:{path}"), response.clone());
+                        let response = document_tab(ui, &path, document_glyph(&path), tab.file_name(), active, marker);
+                        let tab_response = response.tab.on_hover_text(format!("{project} / {path}"));
+                        let close_response = response.close.on_hover_text(format!("Close {path}"));
+                        self.controls.mark(format!("tab:{path}"), tab_response.clone());
                         self.controls.mark(format!("close:{path}"), close_response.clone());
                         if close_response.clicked() {
                             close = Some(path.clone());
-                        } else if response.clicked() {
+                        } else if tab_response.clicked() {
                             activate = Some(path.clone());
                         }
-                    }
-                    let tool_tab = matches!(workspace.active_tab().map(|tab| &tab.content), Some(TabContent::Tool(_)));
-                    if tool_tab {
-                        ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                            ui.add_space(8.0);
-                            let label = if workspace.maximized { "Restore" } else { "Maximize" };
-                            let maximize = toggle_button(ui, label, workspace.maximized);
-                            if self.controls.mark("lab-maximize", maximize).clicked() {
-                                workspace.maximized = !workspace.maximized;
-                            }
-                        });
                     }
                 },
             );
@@ -890,7 +961,7 @@ impl WorkspaceView {
     }
 
     fn document_bar(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace, conflict: bool) {
-        region(context, "joy-editor-document-bar", rect, colors::PANEL, Order::Middle, |ui| {
+        region(context, "joy-editor-document-bar", rect, colors::panel(), Order::Middle, |ui| {
             widgets::edge(ui, rect.left_bottom(), rect.right_bottom());
             ui.scope_builder(
                 egui::UiBuilder::new()
@@ -908,7 +979,7 @@ impl WorkspaceView {
                         ui.label(
                             RichText::new("This file changed on disk. Your edits are still here.")
                                 .size(layout::TYPE_MD)
-                                .color(colors::DANGER),
+                                .color(colors::danger()),
                         );
                         let reload = danger_button(ui, "Use Disk Version");
                         if self.controls.mark("reload-disk", reload).clicked() {
@@ -926,18 +997,18 @@ impl WorkspaceView {
     }
 
     fn empty_state(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace) {
-        region(context, "joy-editor-empty", rect, colors::CANVAS, Order::Middle, |ui| {
+        region(context, "joy-editor-empty", rect, colors::canvas(), Order::Middle, |ui| {
             let center = rect.center();
             let mark = Rect::from_center_size(center - vec2(0.0, 110.0), vec2(48.0, 52.0));
-            ui.painter().rect_filled(mark, 0.0, colors::ACCENT);
-            hud_text::single(ui.painter(), "J", Style::new(38.0, colors::ON_ACCENT).heavy()).paint_in(
+            ui.painter().rect_filled(mark, 0.0, colors::accent());
+            hud_text::single(ui.painter(), "J", Style::new(38.0, colors::on_accent()).heavy()).paint_in(
                 ui.painter(),
                 mark,
                 Align::Center,
                 Align::Center,
             );
             let title =
-                hud_text::single(ui.painter(), "A place for your next idea.", Style::new(26.0, colors::TEXT).bold());
+                hud_text::single(ui.painter(), "A place for your next idea.", Style::new(26.0, colors::text()).bold());
             title.paint_in(
                 ui.painter(),
                 Rect::from_center_size(center - vec2(0.0, 50.0), vec2(rect.width(), 40.0)),
@@ -947,7 +1018,7 @@ impl WorkspaceView {
             let body = hud_text::wrapped(
                 ui.painter(),
                 "Open a FORM, particle or level asset from the project.\nEdit it here. See it in the game.",
-                Style::new(13.0, colors::MUTED).line_height(1.6),
+                Style::new(13.0, colors::muted()).line_height(1.6),
                 rect.width() - 40.0,
                 Align::Center,
             );
@@ -964,7 +1035,7 @@ impl WorkspaceView {
             {
                 let _ = workspace.open(&first);
             }
-            let note = hud_text::single(ui.painter(), "Same files. One workspace.", Style::new(11.0, colors::MUTED));
+            let note = hud_text::single(ui.painter(), "Same files. One workspace.", Style::new(11.0, colors::muted()));
             note.paint_in(
                 ui.painter(),
                 Rect::from_center_size(center + vec2(0.0, 100.0), vec2(rect.width(), 20.0)),
@@ -975,7 +1046,7 @@ impl WorkspaceView {
     }
 
     fn source_view(&mut self, context: &egui::Context, rect: Rect, workspace: &mut Workspace, path: &str) {
-        region(context, "joy-editor-source", rect, colors::CANVAS, Order::Middle, |ui| {
+        region(context, "joy-editor-source", rect, colors::canvas(), Order::Middle, |ui| {
             let Some(tab) = workspace.tab_mut(path) else {
                 return;
             };
@@ -998,9 +1069,9 @@ impl WorkspaceView {
                         None => "Source view. Save File writes this text to the project.".to_owned(),
                     };
                     ui.label(RichText::new(heading).size(layout::TYPE_MD).color(if message.is_some() {
-                        colors::DANGER
+                        colors::danger()
                     } else {
-                        colors::MUTED
+                        colors::muted()
                     }));
                     let editor = self.source_editors.entry(path.to_owned()).or_insert_with(|| source_editor(path));
                     let response = editor.show(ui, text);
@@ -1030,7 +1101,7 @@ impl WorkspaceView {
                         ui.set_min_width(150.0);
                         let all = ui.add_sized(
                             [150.0, 26.0],
-                            egui::Button::new("All types").fill(colors::SURFACE).corner_radius(0.0),
+                            egui::Button::new("All types").fill(colors::surface()).corner_radius(0.0),
                         );
                         if self.controls.mark("filter-all", all).clicked() {
                             workspace.clear_filters();
@@ -1060,7 +1131,7 @@ impl WorkspaceView {
                     dialog_frame().inner_margin(6.0).show(ui, |ui| {
                         let rename = ui.add_sized(
                             [140.0, 28.0],
-                            egui::Button::new("Rename   F2").fill(colors::SURFACE).corner_radius(0.0),
+                            egui::Button::new("Rename   F2").fill(colors::surface()).corner_radius(0.0),
                         );
                         if self.controls.mark("rename-asset", rename).clicked() {
                             self.begin_rename(workspace, &path);
@@ -1185,7 +1256,7 @@ impl WorkspaceView {
                             ui.label(
                                 RichText::new("Joy Editor Documentation")
                                     .text_style(text_styles::display())
-                                    .color(colors::ACCENT),
+                                    .color(colors::accent()),
                             );
                             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                                 if self.controls.mark("workspace-help-close", button(ui, "Close")).clicked() {
@@ -1196,7 +1267,7 @@ impl WorkspaceView {
                         ScrollArea::vertical().max_height(560.0).show(ui, |ui| {
                             for (title, body) in super::documentation::SECTIONS {
                                 ui.separator();
-                                ui.label(RichText::new(title).size(layout::TYPE_LG).color(colors::ACCENT));
+                                ui.label(RichText::new(title).size(layout::TYPE_LG).color(colors::accent()));
                                 for paragraph in body {
                                     ui.label(RichText::new(*paragraph).size(layout::TYPE_MD));
                                     ui.add_space(4.0);

@@ -1,47 +1,6 @@
 {
  "manifests": [
   {
-   "name": "blast-garden.joyproject",
-   "result": {
-    "ok": {
-     "$schema": "../../joy-engine/schemas/joyproject.schema.json",
-     "schemaVersion": 1,
-     "name": "BLAST GARDEN",
-     "preview": {
-      "root": "dist",
-      "entry": "index.html"
-     },
-     "capabilities": [
-      {
-       "id": "particle-effects",
-       "label": "Particle effects",
-       "extensions": [
-        ".joyfx"
-       ],
-       "assetRoot": "assets/joyfx",
-       "renderer": "particle-billboards",
-       "features": {
-        "untexturedParticles": true
-       }
-      },
-      {
-       "id": "authored-levels",
-       "label": "Level settings",
-       "extensions": [
-        ".joylevel"
-       ],
-       "assetRoot": "assets",
-       "renderer": "project-scene",
-       "features": {
-        "postProcessing": true,
-        "proceduralWorld": true
-       }
-      }
-     ]
-    }
-   }
-  },
-  {
    "name": "framebreak.joyproject",
    "result": {
     "ok": {
@@ -94,174 +53,15 @@
         "proceduralWorld": true
        }
       }
-     ]
-    }
-   }
-  },
-  {
-   "name": "god-game.joyproject",
-   "result": {
-    "ok": {
-     "$schema": "../../joy-engine/schemas/joyproject.schema.json",
-     "schemaVersion": 1,
-     "name": "GOD GAME",
-     "preview": {
-      "root": "dist",
-      "entry": "index.html"
-     },
-     "capabilities": [
-      {
-       "id": "procedural-meshes",
-       "label": "Procedural meshes",
-       "extensions": [
-        ".form"
-       ],
-       "assetRoot": "assets/form",
-       "renderer": "pbr-triangles",
-       "features": {
-        "vertexColors": true
-       }
-      },
-      {
-       "id": "particle-effects",
-       "label": "Particle effects",
-       "extensions": [
-        ".joyfx"
-       ],
-       "assetRoot": "assets/joyfx",
-       "renderer": "particle-billboards",
-       "features": {
-        "untexturedParticles": true
-       }
-      },
-      {
-       "id": "authored-levels",
-       "label": "Level settings",
-       "extensions": [
-        ".joylevel"
-       ],
-       "assetRoot": "assets",
-       "renderer": "project-scene",
-       "features": {
-        "postProcessing": true,
-        "proceduralWorld": true
-       }
-      }
-     ]
-    }
-   }
-  },
-  {
-   "name": "luna.joyproject",
-   "result": {
-    "ok": {
-     "$schema": "../../joy-engine/schemas/joyproject.schema.json",
-     "schemaVersion": 1,
-     "name": "LUNA",
-     "preview": {
-      "root": "dist",
-      "entry": "index.html"
-     },
-     "capabilities": [
-      {
-       "id": "procedural-meshes",
-       "label": "Procedural meshes",
-       "extensions": [
-        ".form"
-       ],
-       "assetRoot": "assets/form",
-       "renderer": "lit-triangles",
-       "features": {
-        "vertexColors": true,
-        "materials": false,
-        "materialTextures": false
-       }
-      },
-      {
-       "id": "particle-effects",
-       "label": "Particle effects",
-       "extensions": [
-        ".joyfx"
-       ],
-       "assetRoot": "assets/joyfx",
-       "renderer": "particle-billboards",
-       "features": {
-        "untexturedParticles": true,
-        "texturedParticles": false,
-        "materialTint": true
-       }
-      },
-      {
-       "id": "authored-levels",
-       "label": "Level settings",
-       "extensions": [
-        ".joylevel"
-       ],
-       "assetRoot": "assets",
-       "renderer": "project-scene",
-       "features": {
-        "postProcessing": true,
-        "proceduralWorld": true
-       }
-      }
-     ]
-    }
-   }
-  },
-  {
-   "name": "magic-colors.joyproject",
-   "result": {
-    "ok": {
-     "$schema": "../../joy-engine/schemas/joyproject.schema.json",
-     "schemaVersion": 1,
-     "name": "MAGIC COLORS",
-     "preview": {
-      "root": "dist",
-      "entry": "index.html"
-     },
-     "capabilities": [
-      {
-       "id": "procedural-meshes",
-       "label": "Procedural meshes",
-       "extensions": [
-        ".form"
-       ],
-       "assetRoot": "assets/form",
-       "renderer": "lit-triangles",
-       "features": {
-        "vertexColors": true,
-        "materials": false,
-        "materialTextures": false
-       }
-      },
-      {
-       "id": "particle-effects",
-       "label": "Particle effects",
-       "extensions": [
-        ".joyfx"
-       ],
-       "assetRoot": "assets/joyfx",
-       "renderer": "particle-billboards",
-       "features": {
-        "untexturedParticles": true,
-        "texturedParticles": false,
-        "materialTint": true
-       }
-      },
-      {
-       "id": "authored-levels",
-       "label": "Level settings",
-       "extensions": [
-        ".joylevel"
-       ],
-       "assetRoot": "assets",
-       "renderer": "project-scene",
-       "features": {
-        "postProcessing": true,
-        "proceduralWorld": true
-       }
-      }
-     ]
+     ],
+     "run": {
+      "command": "cargo",
+      "arguments": [
+       "run",
+       "--manifest-path",
+       "Cargo.toml"
+      ]
+     }
     }
    }
   },
@@ -304,7 +104,15 @@
         "proceduralWorld": true
        }
       }
-     ]
+     ],
+     "run": {
+      "command": "cargo",
+      "arguments": [
+       "run",
+       "--manifest-path",
+       "Cargo.toml"
+      ]
+     }
     }
    }
   },
@@ -361,37 +169,15 @@
         "proceduralWorld": true
        }
       }
-     ]
-    }
-   }
-  },
-  {
-   "name": "vehicle-playground.joyproject",
-   "result": {
-    "ok": {
-     "$schema": "../../joy-engine/schemas/joyproject.schema.json",
-     "schemaVersion": 1,
-     "name": "VEHICLE PLAYGROUND",
-     "preview": {
-      "root": "dist",
-      "entry": "index.html"
-     },
-     "capabilities": [
-      {
-       "id": "authored-levels",
-       "label": "Authored levels",
-       "extensions": [
-        ".joylevel"
-       ],
-       "assetRoot": "assets",
-       "renderer": "scene-primitives",
-       "features": {
-        "primitiveMeshes": true,
-        "physics": true,
-        "vehicles": true
-       }
-      }
-     ]
+     ],
+     "run": {
+      "command": "cargo",
+      "arguments": [
+       "run",
+       "--manifest-path",
+       "Cargo.toml"
+      ]
+     }
     }
    }
   }
@@ -1069,6 +855,86 @@
       }
      ]
     }
+   }
+  },
+  {
+   "name": "runCommand",
+   "value": {
+    "schemaVersion": 1,
+    "name": "Test",
+    "preview": {
+     "root": "dist",
+     "entry": "index.html"
+    },
+    "capabilities": [],
+    "run": {
+     "command": " cargo ",
+     "arguments": [
+      "run",
+      "--release"
+     ],
+     "directory": "game\\native"
+    }
+   },
+   "result": {
+    "ok": {
+     "schemaVersion": 1,
+     "name": "Test",
+     "preview": {
+      "root": "dist",
+      "entry": "index.html"
+     },
+     "capabilities": [],
+     "run": {
+      "command": "cargo",
+      "arguments": [
+       "run",
+       "--release"
+      ],
+      "directory": "game/native"
+     }
+    }
+   }
+  },
+  {
+   "name": "runCommandBlank",
+   "value": {
+    "schemaVersion": 1,
+    "name": "Test",
+    "preview": {
+     "root": "dist",
+     "entry": "index.html"
+    },
+    "capabilities": [],
+    "run": {
+     "command": "  ",
+     "arguments": []
+    }
+   },
+   "result": {
+    "error": "Joy project manifest run must be an object with a non-empty command and string arguments."
+   }
+  },
+  {
+   "name": "runArgumentsType",
+   "value": {
+    "schemaVersion": 1,
+    "name": "Test",
+    "preview": {
+     "root": "dist",
+     "entry": "index.html"
+    },
+    "capabilities": [],
+    "run": {
+     "command": "cargo",
+     "arguments": [
+      "run",
+      3
+     ]
+    }
+   },
+   "result": {
+    "error": "Joy project manifest run must be an object with a non-empty command and string arguments."
    }
   }
  ]
