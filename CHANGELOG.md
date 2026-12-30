@@ -2,6 +2,10 @@
 
 This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR (formerly FORM LAB), JOYFX EDITOR (formerly PARTICLE LAB), and the engine examples. Entries are grouped by day, newest first, using America/Detroit dates. Work before 10-08-2026 happened inside [JoyGames](https://github.com/trentpolack/JoyGames); its [CHANGELOG](https://github.com/trentpolack/JoyGames/blob/develop/CHANGELOG.md) is the historical record for that period.
 
+## 12-30-2026
+### FORM Tooling
+- Fixed FORM catalog parsing in Windows CRLF checkouts, including VS Code extension builds, and preserved the guide's line endings when checking or regenerating its reference sections.
+
 ## 11-09-2026
 ### Authoring Tools
 - Added a host toolbar hook for authoring tools (`AuthoringTool::toolbar_actions` and `preview_state` with `ToolPreviewState`). Hosted FORM EDITOR puts Run and Live there, and hosted JOYFX EDITOR puts Apply and Live there; Joy Editor shows them beside the tool's preview status and Focus viewport. JOYFX EDITOR gained an emitter timeline lane above the scrubber, and both tools use sentence-case panel headings from the mockups.

@@ -30,6 +30,8 @@ const MINOR_HEADING_WORDS = new Set(['a', 'an', 'and', 'as', 'by', 'for', 'in', 
  * @returns {{keywords: string[], keywordDocumentation: Record<string, string>, groups: {title: string, builtins: {name: string, signature: string, summary: string}[]}[]}}
  */
 export function readCatalog(source) {
+  // Git checkouts may use CRLF; parse the same catalog on every host.
+  source = source.replaceAll('\r\n', '\n');
   const keywordList = source.match(/pub const FORM_KEYWORDS: \[&str; \d+\] = \[([\s\S]*?)\];/);
   if(!keywordList) {
     throw new Error('FORM_KEYWORDS was not found in the catalog source.');
@@ -128,12 +130,13 @@ export function renderSections(catalog) {
 }
 
 /**
- * Replace every marked section of `guide` with its generated body.
+ * Replace every marked section of `guide` with its generated body, preserving the guide's LF or CRLF line endings.
  * @param {string} guide - The guide's Markdown.
  * @param {Map<string, string>} sections
  * @returns {string} The updated Markdown.
  */
 export function updateGuide(guide, sections) {
+  const lineEnding = guide.includes('\r\n') ? '\r\n' : '\n';
   let updated = guide;
   for(const [name, body] of sections) {
     const start = `<!-- ${name}:start -->`;
@@ -143,7 +146,8 @@ export function updateGuide(guide, sections) {
     if(startIndex < 0 || endIndex < startIndex) {
       throw new Error(`The guide is missing its ${start} … ${end} markers.`);
     }
-    updated = `${updated.slice(0, startIndex + start.length)}\n${body}\n${updated.slice(endIndex)}`;
+    const formattedBody = body.replaceAll('\n', lineEnding);
+    updated = `${updated.slice(0, startIndex + start.length)}${lineEnding}${formattedBody}${lineEnding}${updated.slice(endIndex)}`;
   }
   return updated;
 }
