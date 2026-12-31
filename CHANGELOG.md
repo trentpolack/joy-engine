@@ -3,6 +3,9 @@
 This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR (formerly FORM LAB), JOYFX EDITOR (formerly PARTICLE LAB), and the engine examples. Entries are grouped by day, newest first, using America/Detroit dates. Work before 10-08-2026 happened inside [JoyGames](https://github.com/trentpolack/JoyGames); its [CHANGELOG](https://github.com/trentpolack/JoyGames/blob/develop/CHANGELOG.md) is the historical record for that period.
 
 ## 12-31-2026
+### Game Scripts
+- Documented how games can describe Lua-owned state in a project-local `types.d.lua` and use generated Rust binding types in function signatures.
+
 ### Rendering and Gameplay
 - Added side-by-side presentation for two cameras with independent frame inputs, upload buffers, and post-processing histories. The additional view is released on return to single-camera rendering.
 - Fixed a build error in Buffer Overview by rendering each view into the full offscreen texture before placing its tile.
