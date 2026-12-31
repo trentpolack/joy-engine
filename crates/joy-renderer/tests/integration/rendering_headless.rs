@@ -545,3 +545,35 @@ fn profiling_times_each_frame_phase() {
     renderer.render(&scene, &OrbitCamera::default(), &inputs, target.view()).expect("frame renders");
     assert!(renderer.frame_profile().is_none());
 }
+
+#[test]
+fn paired_views_preserve_the_first_resolve_and_return_to_full_width() {
+    let Some(gpu) = gpu() else {
+        return;
+    };
+    let width = WIDTH + 1;
+    let target = OffscreenTarget::new(&gpu, width, HEIGHT).unwrap();
+    let mut renderer = Renderer::new(&gpu, joy_renderer::CAPTURE_FORMAT, RendererOptions::default());
+    renderer.resize(width, HEIGHT, 1.5);
+    let scene = RenderScene::new();
+    let camera = OrbitCamera::default();
+    let red = FrameInputs {
+        clear_color: LinearColor::rgb(1.0, 0.0, 0.0),
+        ..Default::default()
+    };
+    let blue = FrameInputs {
+        clear_color: LinearColor::rgb(0.0, 0.0, 1.0),
+        ..Default::default()
+    };
+    let mut encoder = gpu.device().create_command_encoder(&Default::default());
+    renderer.encode_pair(&mut encoder, &scene, [&camera, &camera], [&red, &blue], target.view()).unwrap();
+    gpu.queue().submit([encoder.finish()]);
+    let frame = target.read_rgba(&gpu).unwrap();
+    for (index, pixel) in frame.as_chunks::<4>().0.iter().enumerate() {
+        let left = (index as u32 % width) < width / 2;
+        assert_eq!(pixel[0] > pixel[2], left);
+    }
+    renderer.render(&scene, &camera, &blue, target.view()).unwrap();
+    let single = target.read_rgba(&gpu).unwrap();
+    assert!(single.as_chunks::<4>().0.iter().all(|pixel| pixel[2] > pixel[0]));
+}

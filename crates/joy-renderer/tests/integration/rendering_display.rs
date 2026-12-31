@@ -287,7 +287,11 @@ fn filmic_keeps_middle_gray_and_rolls_highlights_toward_white() {
         return;
     };
     let standard = DisplayOutput::extended(OutputEncoding::ExtendedLinear, 1.0, 1.0);
-    let bands = extended_bands(&gpu, &settings(ToneMapper::Filmic), standard);
+    // The filmic curve maps both 8 and 256 to white at half precision. Sample the shoulder before it rounds to white.
+    let lights = [BANDS[0], BANDS[1], [2.0; 3], BANDS[3]];
+    let read_bands =
+        |settings: &PostProcessSettings| extended_colors(&gpu, settings, standard, &lights).map(|color| color[0]);
+    let bands = read_bands(&settings(ToneMapper::Filmic));
     assert!((bands[0] - 0.18).abs() < 0.01, "middle gray: {bands:?}");
     assert!(bands[1] < 1.0 && bands[3] > 0.99, "shoulder approaches white: {bands:?}");
     assert!(bands.windows(2).all(|pair| pair[0] < pair[1]), "monotonic: {bands:?}");
@@ -297,6 +301,6 @@ fn filmic_keeps_middle_gray_and_rolls_highlights_toward_white() {
         filmic_contrast: 1.5,
         ..settings(ToneMapper::Filmic)
     };
-    let steeper = extended_bands(&gpu, &contrasty, standard);
+    let steeper = read_bands(&contrasty);
     assert!(steeper[1] > bands[1], "contrast lifts white: {steeper:?} vs {bands:?}");
 }

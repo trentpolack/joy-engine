@@ -207,8 +207,8 @@ impl TerrainSurface {
             return None;
         }
         let direction = direction / length;
-        let (enter, exit) = ray_box(origin, direction, self.inner.bounds)?;
-        let mut previous = enter.max(0.0);
+        let bounds = self.inner.bounds;
+        let (mut previous, exit) = joy_core::math::ray_box_interval(origin, direction, bounds.min, bounds.max, 1e-12)?;
         let end = exit.min(maximum_distance);
         let above = |distance: f64| {
             let point = origin + (direction * distance);
@@ -332,25 +332,4 @@ fn refine_hit(
         point: origin + (direction * below_distance),
         distance: below_distance,
     }
-}
-
-/// Entry and exit distances of a normalized ray through a box, when it crosses it.
-fn ray_box(origin: DVec3, direction: DVec3, bounds: TerrainBounds) -> Option<(f64, f64)> {
-    let mut enter = f64::NEG_INFINITY;
-    let mut exit = f64::INFINITY;
-    for axis in 0..3 {
-        let (start, step) = (origin[axis], direction[axis]);
-        let (low, high) = (bounds.min[axis], bounds.max[axis]);
-        if step.abs() < 1e-12 {
-            if start < low || start > high {
-                return None;
-            }
-            continue;
-        }
-        let first = (low - start) / step;
-        let second = (high - start) / step;
-        enter = enter.max(first.min(second));
-        exit = exit.min(first.max(second));
-    }
-    (exit >= enter.max(0.0)).then_some((enter, exit))
 }

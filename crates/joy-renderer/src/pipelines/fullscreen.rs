@@ -63,6 +63,9 @@ pub(crate) struct FullscreenTarget<'a> {
     /// Clear first, or keep (for blending pipelines).
     pub load: wgpu::LoadOp<wgpu::Color>,
 
+    /// Optional physical x offset, width, and height of a side-by-side presentation.
+    pub viewport: Option<(u32, u32, u32)>,
+
     /// The blend constant, for pipelines that blend by it.
     pub blend_constant: Option<wgpu::Color>,
 }
@@ -73,6 +76,7 @@ impl<'a> FullscreenTarget<'a> {
         Self {
             view,
             load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+            viewport: None,
             blend_constant: None,
         }
     }
@@ -82,6 +86,7 @@ impl<'a> FullscreenTarget<'a> {
         Self {
             view,
             load: wgpu::LoadOp::Load,
+            viewport: None,
             blend_constant: None,
         }
     }
@@ -108,6 +113,10 @@ pub(crate) fn draw_fullscreen(
         })],
         ..Default::default()
     });
+    if let Some((x, width, height)) = target.viewport {
+        pass.set_viewport(x as f32, 0.0, width as f32, height as f32, 0.0, 1.0);
+        pass.set_scissor_rect(x, 0, width, height);
+    }
     pass.set_pipeline(pipeline);
     if let Some(constant) = target.blend_constant {
         pass.set_blend_constant(constant);

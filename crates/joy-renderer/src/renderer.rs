@@ -481,6 +481,8 @@ struct FrameResources {
 
 /// The engine's renderer. Borrows scenes and cameras per frame; owns all GPU resources it creates.
 pub struct Renderer {
+    // Each in-flight view needs independent upload buffers, light lists, and temporal history.
+    secondary: Option<Box<Renderer>>,
     resources: FrameResources,
     // Scene effects, when enabled and supported.
     effects: Option<EffectsState>,
@@ -635,6 +637,7 @@ impl Renderer {
             output_format,
         };
         let mut renderer = Self {
+            secondary: None,
             resources,
             effects: None,
             profiler: FrameProfiler::default(),
@@ -729,6 +732,9 @@ impl Renderer {
 
     /// Restart temporal effect history, for camera cuts, teleports, and other discontinuities the renderer cannot see.
     pub fn reset_history(&mut self) {
+        if let Some(right) = &mut self.secondary {
+            right.reset_history();
+        }
         if let Some(effects) = &mut self.effects {
             effects.reset_history();
         }
@@ -1023,6 +1029,66 @@ impl Renderer {
         inputs: &FrameInputs<'_>,
         output: &wgpu::TextureView,
     ) -> Result<(), RenderError> {
+        self.secondary = None;
+        self.encode_view(encoder, scene, camera, inputs, output, None)
+    }
+
+    /// Draw two independent cameras of one scene into equal left and right regions, with any odd
+    /// pixel on the right. Both cameras receive their region's aspect ratio. Each view has separate
+    /// transient geometry, lighting, and post-processing history. The next single-view encode drops
+    /// the additional GPU resources. Diagnostics describe the left view. As with [Self::encode],
+    /// use a matching output view and submit before the next frame. Requires at least two columns.
+    pub fn encode_pair(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        scene: &RenderScene,
+        cameras: [&impl Camera; 2],
+        inputs: [&FrameInputs<'_>; 2],
+        output: &wgpu::TextureView,
+    ) -> Result<(), RenderError> {
+        let (width, height) = self.physical_size();
+        if width < 2 || height == 0 {
+            return Err(RenderError::InvalidFrame("two views need at least two columns and one row".into()));
+        }
+        validate_frame(inputs[1])?;
+        let split = width / 2;
+        self.resources.physical_size = (split, height);
+        let left = self.encode_view(encoder, scene, cameras[0], inputs[0], output, Some((0, split, height)));
+        self.resources.physical_size = (width, height);
+        left?;
+
+        let resources = &self.resources;
+        // Rebuild when structural settings change, but allow live post-process tuning without
+        // discarding the second camera's history every frame.
+        if let Some(right) = self.secondary.as_mut() {
+            right.set_post_process(resources.options.post_process.clone());
+        }
+        if self.secondary.as_ref().is_none_or(|right| right.resources.options != resources.options) {
+            self.secondary =
+                Some(Box::new(Self::new(&resources.gpu, resources.output_format, resources.options.clone())));
+        }
+        let right = self.secondary.as_mut().expect("second view was just prepared");
+        // Registrations are append-only. Keep custom materials at the same indices in both views,
+        // including models registered between frames or before the first paired frame.
+        for id in right.resources.models.len()..resources.models.len() {
+            right.register_shading_model(resources.models.get(id).definition.clone())?;
+        }
+        right.resize(width - split, height, resources.scale_factor);
+        right.set_presentation_time(resources.presentation_time);
+        right.set_display_output(resources.post.display_output());
+        right.set_debug_view(resources.debug_view);
+        right.encode_view(encoder, scene, cameras[1], inputs[1], output, Some((split, width - split, height)))
+    }
+
+    fn encode_view(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        scene: &RenderScene,
+        camera: &impl Camera,
+        inputs: &FrameInputs<'_>,
+        output: &wgpu::TextureView,
+        viewport: Option<(u32, u32, u32)>,
+    ) -> Result<(), RenderError> {
         let (width, height) = self.resources.physical_size;
         if width == 0 || height == 0 {
             return Err(RenderError::InvalidFrame("the drawing buffer has no area; call resize first".into()));
@@ -1036,7 +1102,7 @@ impl Renderer {
         }
         self.profiler.begin_frame(self.resources.gpu.device());
         self.profiler.mark(encoder, FramePhase::Prepare);
-        let result = self.encode_frame(encoder, scene, inputs, output, camera_frame);
+        let result = self.encode_frame(encoder, scene, inputs, output, camera_frame, viewport);
         match &result {
             Ok(()) => self.profiler.end_frame(encoder),
             // The planner already counted this frame's shadow maps as rendered; render them all on the next frame.
@@ -1072,7 +1138,7 @@ impl Renderer {
         });
         self.profiler.begin_frame(&device);
         self.profiler.mark(&mut lit, FramePhase::Prepare);
-        if let Err(error) = self.encode_frame(&mut lit, scene, inputs, &frame_view, camera_frame) {
+        if let Err(error) = self.encode_frame(&mut lit, scene, inputs, &frame_view, camera_frame, None) {
             self.shadow_planner.invalidate();
             self.resources.debug_view = saved_view;
             self.overview = Some(overview);
@@ -1119,7 +1185,7 @@ impl Renderer {
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("buffer overview tile"),
             });
-            if let Err(error) = self.encode_frame(&mut encoder, scene, inputs, &frame_view, camera_frame) {
+            if let Err(error) = self.encode_frame(&mut encoder, scene, inputs, &frame_view, camera_frame, None) {
                 self.shadow_planner.invalidate();
                 result = Err(error);
                 break;
@@ -1155,6 +1221,7 @@ impl Renderer {
         inputs: &FrameInputs<'_>,
         output: &wgpu::TextureView,
         camera_frame: CameraFrame,
+        viewport: Option<(u32, u32, u32)>,
     ) -> Result<(), RenderError> {
         // The frame borrows each owner on its own: the GPU resources, the effects, and the preparation state.
         let Self {
@@ -1479,7 +1546,7 @@ impl Renderer {
         }
 
         profiler.mark(encoder, FramePhase::Post);
-        resources.post.encode(encoder, output);
+        resources.post.encode(encoder, output, viewport);
         drop(proxies);
         resources.release_dropped_meshes();
         resources.particles.release_dropped();
