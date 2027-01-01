@@ -355,7 +355,7 @@ impl Workspace {
         &self.filters
     }
 
-    /// Check or uncheck an asset type (`form`, `joyfx`, `joylevel`, `joyobject`).
+    /// Check or uncheck an asset type (`form`, `materiallab`, `joyfx`, `joylevel`, `joyobject`).
     pub fn toggle_filter(&mut self, kind: &str) {
         if !self.filters.remove(kind) {
             self.filters.insert(kind.to_owned());

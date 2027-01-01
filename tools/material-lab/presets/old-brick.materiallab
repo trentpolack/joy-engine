@@ -1,0 +1,163 @@
+{
+  "assets": {},
+  "format": "joy-material-lab",
+  "graph": {
+    "edges": [
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n2",
+          "port": "material"
+        }
+      },
+      {
+        "from": {
+          "node": "n2",
+          "port": "out"
+        },
+        "to": {
+          "node": "n3",
+          "port": "material"
+        }
+      },
+      {
+        "from": {
+          "node": "n3",
+          "port": "out"
+        },
+        "to": {
+          "node": "n4",
+          "port": "material"
+        }
+      }
+    ],
+    "next": 5,
+    "nodes": [
+      {
+        "id": "n1",
+        "params": {
+          "bevel": 0.008,
+          "brickColor": [
+            0.44,
+            0.21,
+            0.15
+          ],
+          "columns": 4,
+          "mortar": 0.014,
+          "mortarColor": [
+            0.62,
+            0.59,
+            0.54
+          ],
+          "mortarRoughness": 0.95,
+          "offset": 0.5,
+          "roughness": 0.75,
+          "rows": 14,
+          "seed": 0,
+          "unevenness": 0.6,
+          "variation": 0.6,
+          "wear": 0.65
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "material.surface.bricks"
+      },
+      {
+        "id": "n2",
+        "params": {
+          "amount": 0.55,
+          "buildUp": 0.01,
+          "cavities": 1,
+          "colorA": [
+            0.27,
+            0.22,
+            0.17
+          ],
+          "colorB": [
+            0.16,
+            0.13,
+            0.1
+          ],
+          "edges": 0,
+          "metallic": 0,
+          "occlusion": 0.3,
+          "patches": 0.35,
+          "radius": 0.008,
+          "roughness": 0.92,
+          "scale": 8,
+          "seed": 0,
+          "softness": 0.12
+        },
+        "position": {
+          "x": 200,
+          "y": 0
+        },
+        "type": "material.layer.dirt"
+      },
+      {
+        "id": "n3",
+        "params": {
+          "amount": 0.2,
+          "buildUp": 0.06,
+          "cavities": 1,
+          "colorA": [
+            0.24,
+            0.31,
+            0.12
+          ],
+          "colorB": [
+            0.16,
+            0.24,
+            0.08
+          ],
+          "edges": 0,
+          "metallic": 0,
+          "occlusion": 0.3,
+          "patches": 0.7,
+          "radius": 0.008,
+          "roughness": 0.95,
+          "scale": 4,
+          "seed": 0,
+          "softness": 0.12
+        },
+        "position": {
+          "x": 400,
+          "y": 0
+        },
+        "type": "material.layer.moss"
+      },
+      {
+        "id": "n4",
+        "params": {
+          "alphaCutoff": 0.5,
+          "alphaMode": "OPAQUE",
+          "normalStrength": 1,
+          "occlusion": 0.8,
+          "occlusionRadius": 0.02,
+          "relief": 0.035
+        },
+        "position": {
+          "x": 600,
+          "y": 0
+        },
+        "type": "material.output"
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Running-bond brick, chipped and uneven, with grime in the joints and moss finding the damp hollows.",
+    "name": "Old Brick"
+  },
+  "settings": {
+    "previewResolution": 512,
+    "resolution": 1024,
+    "seed": 0,
+    "tileSize": 2
+  },
+  "version": 1
+}

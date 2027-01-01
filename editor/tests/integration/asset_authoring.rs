@@ -20,7 +20,7 @@ use joy_engine::serde_json::json;
 
 #[test]
 fn new_workspace_assets_open_in_their_editor_with_immediately_usable_content() {
-    for extension in ["form", "forminst", "joyfx", "joyobject", "joylevel"] {
+    for extension in ["form", "forminst", "materiallab", "joyfx", "joyobject", "joylevel"] {
         let path = format!("assets/new.{extension}");
         assert!(is_supported_asset_path(&path));
         let text = create_asset_text(&path).expect("starter content");
@@ -38,6 +38,10 @@ fn new_workspace_assets_open_in_their_editor_with_immediately_usable_content() {
                 assert!(!joy_engine::form::compile(source, &json!({}), None).unwrap().triangles.is_empty());
             }
             "joyfx" => assert_eq!(parse_particle_effect(&text).unwrap().emitters().len(), 1),
+            "materiallab" => {
+                let document: joy_engine::serde_json::Value = joy_engine::serde_json::from_str(&text).unwrap();
+                assert_eq!(document["metadata"]["name"], "new");
+            }
             "joyobject" => {
                 let object = parse_object(&text).unwrap();
                 assert_eq!(object.entity.components["render"]["shape"], "box");
@@ -46,7 +50,7 @@ fn new_workspace_assets_open_in_their_editor_with_immediately_usable_content() {
         }
         assert!(text.ends_with('\n'));
         let expected = match extension {
-            "joyfx" | "form" | "forminst" => AssetEditor::Tool,
+            "joyfx" | "form" | "forminst" | "materiallab" => AssetEditor::Tool,
             _ => AssetEditor::Level,
         };
         assert_eq!(asset_editor(&path), expected);

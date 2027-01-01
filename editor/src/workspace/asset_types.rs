@@ -12,14 +12,15 @@ use joy_engine::serde_json::{
 };
 
 /// Formats the workspace can create, import, and open, without dots.
-pub const SUPPORTED_ASSET_KINDS: [&str; 5] = ["joylevel", "joyobject", "form", "forminst", "joyfx"];
+pub const SUPPORTED_ASSET_KINDS: [&str; 6] = ["joylevel", "joyobject", "form", "forminst", "materiallab", "joyfx"];
 
 /// Formats offered by **New**, in menu order, with their labels.
-pub const NEW_ASSET_KINDS: [(&str, &str); 5] = [
+pub const NEW_ASSET_KINDS: [(&str, &str); 6] = [
     ("joylevel", "Level"),
     ("joyobject", "Object"),
     ("form", "FORM script (.form)"),
     ("forminst", "FORM instance (.forminst)"),
+    ("materiallab", "Material"),
     ("joyfx", "Particle effect"),
 ];
 
@@ -32,7 +33,7 @@ pub enum AssetEditor {
     /// The level editor, for `.joylevel` levels and `.joyobject` reusable objects.
     Level,
     /// A hosted authoring tool registered for the extension (FORM EDITOR for `.form` and `.forminst`, JOYFX EDITOR for
-    /// `.joyfx`).
+    /// `.joyfx`, MATERIAL LAB for `.materiallab`).
     Tool,
     /// A plain source view, for manifest-declared formats without an editor.
     Source,
@@ -42,7 +43,7 @@ pub enum AssetEditor {
 pub fn asset_editor(path: &str) -> AssetEditor {
     match asset_kind(path).as_deref() {
         Some("joylevel" | "joyobject") => AssetEditor::Level,
-        Some("form" | "forminst" | "joyfx") => AssetEditor::Tool,
+        Some("form" | "forminst" | "joyfx" | "materiallab") => AssetEditor::Tool,
         _ => AssetEditor::Source,
     }
 }
@@ -87,6 +88,9 @@ pub fn new_asset_hint(kind: &str) -> &'static str {
         }
         "joylevel" => "Scene document. Stores entities and their authored settings.",
         "joyobject" => "Reusable object definition. Stores entity components and defaults.",
+        "materiallab" => {
+            "Editable material graph. Export it from MATERIAL LAB as engine materials, FORM instances, and maps."
+        }
         "joyfx" => "Editable effect. Stores emitters, scripts and effect parameters.",
         _ => "",
     }
@@ -108,6 +112,7 @@ pub fn create_asset_text(path: &str) -> Option<String> {
     );
     let value: Value = match kind.as_str() {
         "form" => return Some(source),
+        "materiallab" => return new_material_text(name),
         "forminst" => FormInstance::packed(name, &source).to_json(),
         "joyfx" => json!({
             "version": 1, "name": name, "maxParticles": 128, "parameters": {}, "emitters": [{
@@ -128,4 +133,16 @@ pub fn create_asset_text(path: &str) -> Option<String> {
     let mut text = serde_json::to_string_pretty(&value).ok()?;
     text.push('\n');
     Some(text)
+}
+
+/// A new material's text, from the tool that owns the format.
+#[cfg(not(target_arch = "wasm32"))]
+fn new_material_text(name: &str) -> Option<String> {
+    Some(material_lab::starter_document_text(name))
+}
+
+/// The browser build has no MATERIAL LAB, and nowhere to write a new asset.
+#[cfg(target_arch = "wasm32")]
+fn new_material_text(_name: &str) -> Option<String> {
+    None
 }

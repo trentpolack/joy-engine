@@ -5,7 +5,7 @@
 //! rows, buttons, fields, panel headings, and toolbars as small egui helpers over
 //! [`colors`], [`layout`], and semantic [`text_styles`]. Apply
 //! [`theme::apply_editor`](joy_ui::theme::apply_editor) once for the base widget style and fonts; these helpers
-//! add the pieces egui has no style slot for, so Joy Editor, FORM EDITOR, and JOYFX EDITOR share one vocabulary instead of
+//! add the pieces egui has no style slot for, so Joy Editor, FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB share one vocabulary instead of
 //! painting their own.
 
 use egui::text::{

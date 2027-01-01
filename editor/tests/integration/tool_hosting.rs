@@ -14,6 +14,7 @@ use joy_engine::development::{
     AuthoringTool,
     ToolDocument,
     ToolHosting,
+    ToolPreviewState,
 };
 use joy_engine::egui;
 use joy_engine::runtime::{
@@ -361,4 +362,56 @@ fn joyfx_editor_opens_effects_as_a_hosted_tab_beside_form_editor() {
     driver.press("KeyS", egui::Modifiers::COMMAND);
     let saved = workspace.read("projects/demo/assets/spark.joyfx");
     assert!(joy_engine::particles::parse_particle_effect(&saved).is_ok(), "JOYFX EDITOR saves a valid effect: {saved}");
+}
+
+#[test]
+fn material_lab_edits_and_saves_materials_as_a_hosted_tab() {
+    let Some(shell) = ui_shell() else {
+        return;
+    };
+    let workspace = TempFolder::new("material-lab");
+    workspace.project("demo", "Demo", &[]);
+    let original = material_lab::starter_document_text("Slab");
+    workspace.write("projects/demo/assets/slab.materiallab", &original);
+    let mut tools = ToolRegistry::new();
+    tools.register(|| {
+        Box::new(material_lab::MaterialLab::with_storage(
+            ToolHosting::Hosted {
+                area: egui::Rect::NOTHING,
+            },
+            None,
+        ))
+    });
+    let mut driver = Driver::start(shell, editor(&workspace.root, None, tools, Some("demo")));
+
+    // Opening a material builds it in the tab and leaves it clean.
+    driver.click("row:assets/slab.materiallab");
+    let preview_state = |driver: &Driver| {
+        let tab = driver.editor.workspace().active_tab().unwrap();
+        let TabContent::Tool(tool) = &tab.content else {
+            panic!("MATERIAL LAB tab, found a repair view: {}", driver.status())
+        };
+        assert_eq!(tool.tool_name(), "MATERIAL LAB");
+        tool.preview_state()
+    };
+    let start = std::time::Instant::now();
+    while preview_state(&driver) != Some(ToolPreviewState::Current) {
+        assert!(start.elapsed() < std::time::Duration::from_secs(120), "the material didn't finish building");
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        driver.frames(1);
+    }
+    driver.frames(4);
+    assert!(!driver.editor.workspace().active_tab().unwrap().dirty(), "opening a material leaves it clean");
+    driver.capture("material-lab-tab");
+
+    // An edit reaches the host, and Save writes what the tool has.
+    let document = driver.editor.view().document_rect;
+    driver.click_at(joy_engine::math::Vec2::new(document.left() + 300.0, document.bottom() - 90.0));
+    driver.press("KeyA", egui::Modifiers::COMMAND);
+    driver.press("Delete", egui::Modifiers::NONE);
+    assert!(driver.editor.workspace().active_tab().unwrap().dirty(), "the edit reaches the host");
+    driver.press("KeyS", egui::Modifiers::COMMAND);
+    assert!(!driver.editor.workspace().active_tab().unwrap().dirty(), "{}", driver.status());
+    let saved = workspace.read("projects/demo/assets/slab.materiallab");
+    assert!(saved != original && saved.contains("\"name\": \"Slab\""), "{saved}");
 }

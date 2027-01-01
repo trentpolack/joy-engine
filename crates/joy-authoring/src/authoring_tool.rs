@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The contract between authoring tools (FORM EDITOR, JOYFX EDITOR) and Joy Editor.
+//! The contract between authoring tools (FORM EDITOR, JOYFX EDITOR, MATERIAL LAB) and Joy Editor.
 //!
 //! A tool is a [`App`]: run standalone it gets its own window or page through [`run`](joy_app::run) and owns
 //! its file workflow (open, save, export). Hosted in Joy Editor it becomes a tab: the editor owns project files and

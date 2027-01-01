@@ -1,0 +1,17 @@
+{
+  "name": "@joy-games/material-lab",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Node-based seamless PBR materials, built on the GPU and previewed with Joy Engine.",
+  "author": "Trent Polack",
+  "license": "MIT",
+  "scripts": {
+    "dev": "cargo run --package material-lab",
+    "check": "cargo check --package material-lab --all-targets",
+    "test": "cargo test --package material-lab"
+  },
+  "dependencies": {
+    "joy-engine": "file:../.."
+  }
+}

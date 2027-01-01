@@ -110,7 +110,7 @@ pub struct HeadlessShell {
 /// The UI context and painter, created on the first UI frame.
 struct HeadlessUi {
     context: egui::Context,
-    painter: egui_wgpu::Renderer,
+    painter: joy_ui::UiPainter,
 }
 
 impl HeadlessShell {
@@ -148,12 +148,14 @@ impl HeadlessShell {
     }
 
     /// Write the latest frame as `name` (a file name such as `title.png`) into the folder named by the
-    /// `JOY_CAPTURE_DIR` environment variable, for review; does nothing when it is unset. Panics when the capture
-    /// cannot be written, because a requested review capture that silently goes missing hides failures.
+    /// `JOY_CAPTURE_DIR` environment variable, for review, creating the folder if needed; does nothing when it is unset.
+    /// Panics when the capture cannot be written, because a requested review capture that silently goes missing hides
+    /// failures.
     pub fn save_capture(&self, name: &str) {
         let Ok(directory) = std::env::var(CAPTURE_DIRECTORY_VARIABLE) else {
             return;
         };
+        std::fs::create_dir_all(&directory).expect("the capture folder can be created");
         let path = std::path::Path::new(&directory).join(name);
         self.save_png(&path).expect("captures are writable");
         eprintln!("wrote {}", path.display());
@@ -205,11 +207,7 @@ impl HeadlessShell {
         self.ui.get_or_insert_with(|| {
             let context = egui::Context::default();
             joy_ui::theme::apply(&context);
-            let painter = egui_wgpu::Renderer::new(
-                gpu.device(),
-                joy_renderer::CAPTURE_FORMAT,
-                egui_wgpu::RendererOptions::default(),
-            );
+            let painter = joy_ui::UiPainter::new(gpu.device(), joy_renderer::CAPTURE_FORMAT);
             HeadlessUi {
                 context,
                 painter,
@@ -273,15 +271,7 @@ impl HeadlessShell {
             input.predicted_dt = time.elapsed_seconds.max(1.0 / 60.0);
             let mut full_output = ui.context.run_ui(input, |root| app.ui(root.ctx(), &mut frame));
             platform_output = Some(std::mem::take(&mut full_output.platform_output));
-            joy_ui::paint_output(
-                &mut ui.painter,
-                &self.gpu,
-                &ui.context,
-                &mut encoder,
-                self.target.view(),
-                [width, height],
-                full_output,
-            );
+            ui.painter.paint(&self.gpu, &ui.context, &mut encoder, self.target.view(), [width, height], full_output);
         }
         self.gpu.queue().submit([encoder.finish()]);
         app.after_frame(&mut frame)?;

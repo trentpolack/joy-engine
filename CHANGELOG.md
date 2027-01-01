@@ -3,6 +3,18 @@
 This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR (formerly FORM LAB), JOYFX EDITOR (formerly PARTICLE LAB), and the engine examples. Entries are grouped by day, newest first, using America/Detroit dates. Work before 10-08-2026 happened inside [JoyGames](https://github.com/trentpolack/JoyGames); its [CHANGELOG](https://github.com/trentpolack/JoyGames/blob/develop/CHANGELOG.md) is the historical record for that period.
 
 ## 01-01-2027
+### MATERIAL LAB
+- Added MATERIAL LAB (`tools/material-lab/`): a node-graph editor for seamless PBR materials with GPU evaluation, FORM pixel scripts, and exports to engine materials, FORM instances, PNG maps, and MaterialX. It runs natively, in a Joy Editor tab for `.materiallab` files, and as the `materiallab` command line. It keeps its document format, bundled examples, and `.joymat` import. There is no browser build.
+
+### Authoring Tools
+- Added node graphs for authoring tools behind the `authoring` feature: `node_graph` (the `joy-node-graph` crate: graphs, parameters, cached evaluation, documents, and undo), `compute` (`joy-compute`: cached WGSL kernels, pooled resources, and readback on a device of the tool's own; native only), and `development::graph_editor` (canvas, node library, and inspector). See [Node Graphs](docs/node-graphs.md).
+- Added `ScriptSyntax::form_dialect` for script languages built on FORM's syntax.
+- FORM EDITOR's studio lighting moved into `rendering` for every material preview to share, and its own copy is gone.
+- FORM exposes `form_noise`, `is_material_name`, `DEFAULT_MATERIAL_NAME`, `DOCUMENT_MATERIALS`, and `MATERIAL_NAME_LENGTH`, so tools use FORM's own rules.
+
+### Fixes
+- Fixed a crash when a tool released an egui image in the frame that drew it: the texture was destroyed before the frame reached the GPU. JOYFX EDITOR's sprite preview could hit it too.
+
 ### Rendering
 - Added a bounded loft builder for offset rounded sections with smooth normals, closed ends, and metre UVs. CALVINBALL migrated its wing and major hull geometry. Corrected atmospheric grazing angles for orbital observers and improved nebula light, dust, and stellar coverage.
 - Added validated, bounded revolved surfaces with smooth radial normals and metre UVs for mechanical assets and procedural previews; CALVINBALL migrated its faceted pipe and nozzle builders.

@@ -1,0 +1,38 @@
+# Copyright (c) 2026 Trent Polack. All Rights Reserved.
+# Licensed under the MIT License.
+
+# MATERIAL LAB on the Rust Joy Engine: node-based, tileable materials built on the GPU, previewed with the engine's
+# renderer, and exported as engine materials, FORM instances, PNG maps, and MaterialX. It runs standalone, as a Joy
+# Editor tab (`material_lab::MaterialLab` implements `AuthoringTool`), and as the `materiallab` command line for asset
+# pipelines. Native only: it blocks on GPU results, which browsers don't allow, so WebAssembly builds are empty.
+#
+#   cargo run -p material-lab
+#   cargo run -p material-lab --bin materiallab -- presets/old-brick.materiallab --out build/old-brick
+#   cargo test -p material-lab
+
+[package]
+name = "material-lab"
+description = "MATERIAL LAB: node-based, tileable materials with a live Joy Engine preview, exported for the engine and other tools."
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+default-run = "material-lab"
+
+# The crate is empty in WebAssembly builds.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Tools depend on the engine alone, like games, with the authoring kit (node graphs, GPU compute, and the graph editor).
+joy-engine = { workspace = true, features = ["authoring"] }
+# Documents, exports, and the script compiler's tables.
+serde.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+thiserror.workspace = true
+# Embedded image assets may be PNG, JPEG, WebP, or GIF; engine maps too large for PNG are written as lossless WebP.
+image = { workspace = true, features = ["gif", "jpeg", "webp"] }
+
+[lints]
+workspace = true

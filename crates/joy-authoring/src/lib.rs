@@ -3,7 +3,7 @@
 
 //! The authoring kit shared by FORM EDITOR, JOYFX EDITOR, and Joy Editor: lab controls ([`NumberField`],
 //! [`ScalarControl`], [`ComponentGroup`], [`ColorControl`]) with [`NumericDrafts`], [`PropertyHistory`],
-//! [`PanelLayout`], the [`ScriptEditor`] with its [`script_language_tools`], viewport gestures, [`FileDialogs`], and the
+//! [`PanelLayout`], the [`graph_editor`], the [`ScriptEditor`] with its [`script_language_tools`], viewport gestures, [`FileDialogs`], and the
 //! shared Joy look in [`components`] (see `docs/rust-authoring.md`).
 //!
 //! [`AuthoringTool`] is the contract that lets authoring tools run standalone (as a `joy-app` [`App`](joy_app::App))
@@ -16,6 +16,7 @@ mod component_layout;
 pub mod components;
 pub mod editor_shell;
 pub mod file_dialogs;
+pub mod graph_editor;
 mod lab_controls;
 pub mod lab_values;
 mod pane_geometry;

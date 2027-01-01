@@ -26,9 +26,7 @@ use joy_engine::rendering::{
     DirectionalLight,
     EditorGrid,
     EditorGridView,
-    EnvironmentData,
     EnvironmentMap,
-    EnvironmentPixels,
     FormTextureCache,
     FrameInputs,
     ImageLighting,
@@ -39,9 +37,12 @@ use joy_engine::rendering::{
     RenderPassKind,
     RenderScene,
     Renderer,
+    STUDIO_AMBIENT,
+    STUDIO_BACKGROUND,
     ShadingModel,
-    ShadowOptions,
     form_mesh_asset_with_textures,
+    prepare_studio_environment,
+    studio_shadow_options,
 };
 use joy_engine::runtime::RenderTarget;
 
@@ -51,17 +52,7 @@ use crate::rendering::batches::{
     point_batch,
 };
 use crate::rendering::inspection_overlay::InspectionOverlay;
-use crate::rendering::preview_lighting::{
-    EDITOR_AMBIENT,
-    EDITOR_BACKGROUND,
-    PreviewLightingSettings,
-    STUDIO_ENVIRONMENT,
-    create_studio_pixels,
-    studio_environment_options,
-};
-
-/// Angular radius of the studio light, matching the sun disc the engine's soft shadows assume.
-const LIGHT_ANGULAR_RADIUS: f32 = 0.00465;
+use crate::rendering::preview_lighting::PreviewLightingSettings;
 
 /// Orbit sensitivity in radians per logical pixel.
 const ORBIT_RADIANS_PER_PIXEL: f32 = 0.007;
@@ -151,14 +142,7 @@ impl Viewport {
     pub fn prepare(&mut self, renderer: &mut Renderer) -> Result<(), String> {
         renderer.set_atmosphere(false);
         if self.environment.is_none() {
-            let pixels = create_studio_pixels();
-            let image = EnvironmentPixels {
-                width: STUDIO_ENVIRONMENT.width,
-                height: STUDIO_ENVIRONMENT.height,
-                data: EnvironmentData::Float(&pixels),
-            };
-            let map = renderer
-                .prepare_environment_map(&image, &studio_environment_options())
+            let map = prepare_studio_environment(renderer)
                 .map_err(|error| format!("Studio lighting is unavailable: {error}"))?;
             self.environment = Some(map);
         }
@@ -336,7 +320,7 @@ impl Viewport {
         self.viewport = viewport;
         let Some(pane) = self.pane else {
             let inputs = FrameInputs {
-                clear_color: EDITOR_BACKGROUND,
+                clear_color: STUDIO_BACKGROUND,
                 ..FrameInputs::default()
             };
             return target.draw(&RenderScene::new(), &self.camera, &inputs).map_err(|error| error.to_string());
@@ -344,12 +328,7 @@ impl Viewport {
 
         // Shadows fit the framed content every frame.
         let radius = self.camera.radius;
-        let shadows = ShadowOptions {
-            quality: self.lighting.quality,
-            normal_bias: radius * 0.001,
-            shadow_distance: self.camera.far_plane().min(self.camera.distance + (radius * 4.0)),
-            ..renderer.shadow_options().unwrap_or_default()
-        };
+        let shadows = studio_shadow_options(renderer, &self.camera, self.lighting.quality);
         renderer.set_shadow_options(Some(shadows));
 
         let basis = self.camera.basis();
@@ -390,8 +369,8 @@ impl Viewport {
             direction: Vec3::from_array(lighting.direction()),
             color: LinearColor::rgb(lighting.color_r as f32, lighting.color_g as f32, lighting.color_b as f32),
             intensity: lighting.intensity as f32,
-            angular_radius: LIGHT_ANGULAR_RADIUS,
             casts_shadow: lighting.casts_shadow,
+            ..DirectionalLight::default()
         };
         // The grid then the markers, so equal depths keep the markers in front.
         let mut transparent = Vec::with_capacity(grid.len() + markers.len());
@@ -400,8 +379,8 @@ impl Viewport {
         let shaded = self.mode == ViewMode::Shaded && self.data.is_some();
         let inputs = FrameInputs {
             directional_light: Some(key_light),
-            ambient: Some(EDITOR_AMBIENT),
-            clear_color: EDITOR_BACKGROUND,
+            ambient: Some(STUDIO_AMBIENT),
+            clear_color: STUDIO_BACKGROUND,
             transparent_triangles: &transparent,
             image_lighting: self.environment.as_ref().filter(|_| shaded).map(|map| ImageLighting {
                 map,

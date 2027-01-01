@@ -22,6 +22,7 @@ joy-app.workspace = true
 joy-core.workspace = true
 joy-form.workspace = true
 joy-fx.workspace = true
+joy-node-graph.workspace = true
 joy-storage.workspace = true
 joy-ui.workspace = true
 egui.workspace = true

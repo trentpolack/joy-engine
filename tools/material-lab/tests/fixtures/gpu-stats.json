@@ -1,0 +1,3251 @@
+{
+ "adapter": "google swiftshader",
+ "resolution": 32,
+ "nodes": {
+  "material.surface.basic": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 1,
+     "channels": {
+      "albedo.r": {
+       "min": 0.800000011920929,
+       "max": 0.800000011920929,
+       "mean": 0.800000011920929
+      },
+      "albedo.g": {
+       "min": 0.800000011920929,
+       "max": 0.800000011920929,
+       "mean": 0.800000011920929
+      },
+      "albedo.b": {
+       "min": 0.800000011920929,
+       "max": 0.800000011920929,
+       "mean": 0.800000011920929
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.5,
+       "max": 0.5,
+       "mean": 0.5
+      },
+      "surface.roughness": {
+       "min": 0.44999998807907104,
+       "max": 0.44999998807907104,
+       "mean": 0.44999998807907104
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.bricks": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.25394928455352783,
+       "max": 0.6741747856140137,
+       "mean": 0.551792068494251
+      },
+      "albedo.g": {
+       "min": 0.08951938152313232,
+       "max": 0.5899999737739563,
+       "mean": 0.32131373730953783
+      },
+      "albedo.b": {
+       "min": 0.05303734540939331,
+       "max": 0.5400000214576721,
+       "mean": 0.2484998520812951
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.162995383143425,
+       "max": 0.7785890102386475,
+       "mean": 0.5859629620972555
+      },
+      "surface.roughness": {
+       "min": 0.7214305400848389,
+       "max": 0.949999988079071,
+       "mean": 0.8008541790186428
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.tiles": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.3921554982662201,
+       "max": 0.9445158243179321,
+       "mean": 0.750273168872809
+      },
+      "albedo.g": {
+       "min": 0.38287168741226196,
+       "max": 0.9660056829452515,
+       "mean": 0.7630022839002777
+      },
+      "albedo.b": {
+       "min": 0.3642232120037079,
+       "max": 0.945098876953125,
+       "mean": 0.7433608289575204
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23719006776809692,
+       "max": 0.8525086641311646,
+       "mean": 0.671793959394563
+      },
+      "surface.roughness": {
+       "min": 0.10368239879608154,
+       "max": 0.8999999761581421,
+       "mean": 0.3045789069146849
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.planks": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.363227516412735,
+       "max": 0.8048309683799744,
+       "mean": 0.6013636554125696
+      },
+      "albedo.g": {
+       "min": 0.2136710286140442,
+       "max": 0.600519597530365,
+       "mean": 0.40517136502603535
+      },
+      "albedo.b": {
+       "min": 0.09312368929386139,
+       "max": 0.3739146590232849,
+       "mean": 0.23582056190207368
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.690574049949646,
+       "max": 0.821773886680603,
+       "mean": 0.7858313643373549
+      },
+      "surface.roughness": {
+       "min": 0.3288440704345703,
+       "max": 0.4637836813926697,
+       "mean": 0.362392680690391
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.metal": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.7659739255905151,
+       "max": 0.8223073482513428,
+       "mean": 0.7812138003646396
+      },
+      "albedo.g": {
+       "min": 0.7659739255905151,
+       "max": 0.8223073482513428,
+       "mean": 0.7812138003646396
+      },
+      "albedo.b": {
+       "min": 0.7856143116950989,
+       "max": 0.8433921933174133,
+       "mean": 0.8012449643574655
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.48961833119392395,
+       "max": 0.5028555393218994,
+       "mean": 0.4996893387869932
+      },
+      "surface.roughness": {
+       "min": 0.2490164041519165,
+       "max": 0.3859650492668152,
+       "mean": 0.3185291641857475
+      },
+      "surface.metallic": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.stone": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2599884569644928,
+       "max": 0.6746304631233215,
+       "mean": 0.4662658548622858
+      },
+      "albedo.g": {
+       "min": 0.22284723818302155,
+       "max": 0.6563153266906738,
+       "mean": 0.44312972456100397
+      },
+      "albedo.b": {
+       "min": 0.1857060343027115,
+       "max": 0.6177233457565308,
+       "mean": 0.41118564712814987
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.1071348637342453,
+       "max": 0.618036687374115,
+       "mean": 0.31007810024311766
+      },
+      "surface.roughness": {
+       "min": 0.6283243298530579,
+       "max": 0.949999988079071,
+       "mean": 0.7198762079933658
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.plaster": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.5301719307899475,
+       "max": 0.6305059194564819,
+       "mean": 0.6098990610335022
+      },
+      "albedo.g": {
+       "min": 0.5192434787750244,
+       "max": 0.6203364729881287,
+       "mean": 0.5993211054010317
+      },
+      "albedo.b": {
+       "min": 0.49038851261138916,
+       "max": 0.5898280739784241,
+       "mean": 0.5688121098501142
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.43579453229904175,
+       "max": 0.520840048789978,
+       "mean": 0.498397442890564
+      },
+      "surface.roughness": {
+       "min": 0.8298845291137695,
+       "max": 0.9058839082717896,
+       "mean": 0.8490384044707753
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.fabric": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.17916131019592285,
+       "max": 0.7799975275993347,
+       "mean": 0.4795323405560339
+      },
+      "albedo.g": {
+       "min": 0.2687419652938843,
+       "max": 0.7799975275993347,
+       "mean": 0.5244851043098606
+      },
+      "albedo.b": {
+       "min": 0.44790324568748474,
+       "max": 0.7599976062774658,
+       "mean": 0.6044001943373587
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.8429591655731201,
+       "max": 0.8499952554702759,
+       "mean": 0.8484839089214802
+      },
+      "surface.roughness": {
+       "min": 0.8700000047683716,
+       "max": 0.8700000047683716,
+       "mean": 0.8700000047683716
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.surface.ground": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.26180392503738403,
+       "max": 0.5545032024383545,
+       "mean": 0.3665838710148819
+      },
+      "albedo.g": {
+       "min": 0.22118522226810455,
+       "max": 0.5261381268501282,
+       "mean": 0.31743968099181075
+      },
+      "albedo.b": {
+       "min": 0.16779568791389465,
+       "max": 0.4962308406829834,
+       "mean": 0.26697137774317525
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.3400000035762787,
+       "max": 0.6989992260932922,
+       "mean": 0.4261530689545907
+      },
+      "surface.roughness": {
+       "min": 0.5682778358459473,
+       "max": 0.9408731460571289,
+       "mean": 0.7904992063995451
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.blend": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "albedo.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "albedo.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.roughness": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.coat": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2531917691230774,
+       "max": 0.3355567455291748,
+       "mean": 0.32546509872190654
+      },
+      "albedo.g": {
+       "min": 0.31104812026023865,
+       "max": 0.4460061192512512,
+       "mean": 0.41037973697530106
+      },
+      "albedo.b": {
+       "min": 0.3500208258628845,
+       "max": 0.4785029888153076,
+       "mean": 0.4329741983965505
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.25208133459091187,
+       "max": 0.6980617046356201,
+       "mean": 0.508825275755953
+      },
+      "surface.roughness": {
+       "min": 0.2765270471572876,
+       "max": 0.48999476432800293,
+       "mean": 0.4421685317065567
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.edge-wear": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "albedo.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "albedo.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.49999786747503094
+      },
+      "surface.roughness": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.dirt": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2618785500526428,
+       "max": 0.6722644567489624,
+       "mean": 0.48299172474071383
+      },
+      "albedo.g": {
+       "min": 0.2673167288303375,
+       "max": 0.6522644758224487,
+       "mean": 0.4711147533671465
+      },
+      "albedo.b": {
+       "min": 0.28242748975753784,
+       "max": 0.6188039183616638,
+       "mean": 0.45364063110901043
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23853497207164764,
+       "max": 0.7057250142097473,
+       "mean": 0.5000059220619733
+      },
+      "surface.roughness": {
+       "min": 0.26294511556625366,
+       "max": 0.7057250142097473,
+       "mean": 0.5026419851346873
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 0.9621573686599731,
+       "max": 1,
+       "mean": 0.9996188245713711
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.rust": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.27424708008766174,
+       "max": 0.6722644567489624,
+       "mean": 0.45989762802491896
+      },
+      "albedo.g": {
+       "min": 0.2552076280117035,
+       "max": 0.6522644758224487,
+       "mean": 0.4315715800621547
+      },
+      "albedo.b": {
+       "min": 0.22543862462043762,
+       "max": 0.6188039183616638,
+       "mean": 0.4084729964379221
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.2395942509174347,
+       "max": 0.7057250142097473,
+       "mean": 0.50138605137181
+      },
+      "surface.roughness": {
+       "min": 0.27204498648643494,
+       "max": 0.8005053400993347,
+       "mean": 0.5390268342744093
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 0.953748881816864,
+       "max": 1,
+       "mean": 0.9973000622121617
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.moss": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.26503700017929077,
+       "max": 0.6722644567489624,
+       "mean": 0.47755255838274024
+      },
+      "albedo.g": {
+       "min": 0.29686781764030457,
+       "max": 0.6522644758224487,
+       "mean": 0.468324224173557
+      },
+      "albedo.b": {
+       "min": 0.2741048336029053,
+       "max": 0.6188039183616638,
+       "mean": 0.44617088575614616
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23960842192173004,
+       "max": 0.7057250142097473,
+       "mean": 0.5003399123525014
+      },
+      "surface.roughness": {
+       "min": 0.24180282652378082,
+       "max": 0.7383427619934082,
+       "mean": 0.5123207139404258
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 0.962594211101532,
+       "max": 1,
+       "mean": 0.9990708676632494
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.wetness": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.27002978324890137,
+       "max": 0.6335927844047546,
+       "mean": 0.4684445866732858
+      },
+      "albedo.g": {
+       "min": 0.28931307792663574,
+       "max": 0.6147432923316956,
+       "mean": 0.45718356169527397
+      },
+      "albedo.b": {
+       "min": 0.32101282477378845,
+       "max": 0.5832075476646423,
+       "mean": 0.44054623509873636
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.26075682044029236,
+       "max": 0.7057250142097473,
+       "mean": 0.5003757594968192
+      },
+      "surface.roughness": {
+       "min": 0.1766115427017212,
+       "max": 0.5687618851661682,
+       "mean": 0.42556107325071935
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.scratches": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6998855471611023,
+       "mean": 0.48564792494289577
+      },
+      "albedo.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6784452199935913,
+       "mean": 0.473922491481062
+      },
+      "albedo.b": {
+       "min": 0.328167587518692,
+       "max": 0.6430475115776062,
+       "mean": 0.45658663217909634
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.49954420927679166
+      },
+      "surface.roughness": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.4926116950227879
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.adjust": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "albedo.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389164380729
+      },
+      "albedo.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.45497031570994295
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.roughness": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.layer.transform": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "albedo.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "albedo.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.roughness": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.compose": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "albedo.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "albedo.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.roughness": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.metallic": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.occlusion": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "emissive.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "emissive.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "emissive.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.split": {
+   "error": null,
+   "outputs": {
+    "baseColor": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "color.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "color.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    },
+    "emissive": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "color.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "color.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    },
+    "height": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      }
+     }
+    },
+    "roughness": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      }
+     }
+    },
+    "metallic": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      }
+     }
+    },
+    "occlusion": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.script.pixel": {
+   "error": null,
+   "outputs": {
+    "color": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6555542945861816,
+       "mean": 0.4742027659667656
+      },
+      "color.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6889315843582153,
+       "mean": 0.4918044580554124
+      },
+      "color.b": {
+       "min": 0.328167587518692,
+       "max": 0.6191088557243347,
+       "mean": 0.467989409546135
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    },
+    "gray": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 0.7710680365562439,
+       "mean": 0.07701530276771684
+      }
+     }
+    }
+   }
+  },
+  "material.script.material": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.186332568526268,
+       "max": 0.6722644567489624,
+       "mean": 0.45948273812246043
+      },
+      "albedo.g": {
+       "min": 0.2070329189300537,
+       "max": 0.6522644758224487,
+       "mean": 0.44951713758928236
+      },
+      "albedo.b": {
+       "min": 0.23792150616645813,
+       "max": 0.6188039183616638,
+       "mean": 0.43382742306857836
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.4189959168434143,
+       "max": 0.7057250142097473,
+       "mean": 0.5158081399567891
+      },
+      "surface.roughness": {
+       "min": 0.03999999165534973,
+       "max": 0.7057250142097473,
+       "mean": 0.4345087305700872
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.uniform-gray": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 1,
+     "channels": {
+      "gray.r": {
+       "min": 0.5,
+       "max": 0.5,
+       "mean": 0.5
+      }
+     }
+    }
+   }
+  },
+  "material.uniform-color": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 1,
+     "channels": {
+      "color.r": {
+       "min": 0.800000011920929,
+       "max": 0.800000011920929,
+       "mean": 0.800000011920929
+      },
+      "color.g": {
+       "min": 0.44999998807907104,
+       "max": 0.44999998807907104,
+       "mean": 0.44999998807907104
+      },
+      "color.b": {
+       "min": 0.30000001192092896,
+       "max": 0.30000001192092896,
+       "mean": 0.30000001192092896
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.noise": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.2212294638156891,
+       "max": 0.7117618918418884,
+       "mean": 0.4999587672937196
+      }
+     }
+    }
+   }
+  },
+  "material.cells": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.015638597309589386,
+       "max": 0.9384841918945312,
+       "mean": 0.417851114529185
+      }
+     }
+    },
+    "id": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.003296196460723877,
+       "max": 0.995277464389801,
+       "mean": 0.5503849582746625
+      }
+     }
+    }
+   }
+  },
+  "material.gradient": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.046875,
+       "max": 0.984375,
+       "mean": 0.515380859375
+      }
+     }
+    }
+   }
+  },
+  "material.shape": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 1,
+       "mean": 0.2832115963101387
+      }
+     }
+    }
+   }
+  },
+  "material.image": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.00781261920928955,
+       "max": 0.9765621423721313,
+       "mean": 0.49218761920928955
+      },
+      "color.g": {
+       "min": 0.00781261920928955,
+       "max": 0.9765621423721313,
+       "mean": 0.49218761920928955
+      },
+      "color.b": {
+       "min": 0.00004577706567943096,
+       "max": 0.995017945766449,
+       "mean": 0.152972816255442
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.bricks": {
+   "error": null,
+   "outputs": {
+    "height": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.6181974411010742,
+       "max": 0.995914876461029,
+       "mean": 0.8056554840877652
+      }
+     }
+    },
+    "id": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.00917285680770874,
+       "max": 0.9974855780601501,
+       "mean": 0.52132198959589
+      }
+     }
+    },
+    "mask": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.9313919544219971,
+       "max": 1,
+       "mean": 0.9571199715137482
+      }
+     }
+    }
+   }
+  },
+  "material.tiles": {
+   "error": null,
+   "outputs": {
+    "height": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.00039344915421679616,
+       "max": 0.9975107908248901,
+       "mean": 0.6835741951438195
+      }
+     }
+    },
+    "id": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.00917285680770874,
+       "max": 0.9974855780601501,
+       "mean": 0.5650049858959392
+      }
+     }
+    },
+    "mask": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.5099993944168091,
+       "max": 1,
+       "mean": 0.8712201109156013
+      }
+     }
+    }
+   }
+  },
+  "material.checker": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 1,
+       "mean": 0.5
+      }
+     }
+    }
+   }
+  },
+  "material.weave": {
+   "error": null,
+   "outputs": {
+    "height": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.09718063473701477,
+       "max": 0.9778177738189697,
+       "mean": 0.6346188180541503
+      }
+     }
+    },
+    "id": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 1,
+       "mean": 0.522826901347571
+      }
+     }
+    }
+   }
+  },
+  "material.scratches": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 0.06314761191606522,
+       "mean": 0.01243279698904528
+      }
+     }
+    }
+   }
+  },
+  "material.splatter": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 0.5673700571060181,
+       "mean": 0.14677032292820513
+      }
+     }
+    }
+   }
+  },
+  "material.levels": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722645163536072,
+       "mean": 0.48391986047499813
+      },
+      "color.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522645354270935,
+       "mean": 0.47223893328919075
+      },
+      "color.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703332595527
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.curve": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.25965234637260437,
+       "max": 0.7152431607246399,
+       "mean": 0.48337879465543665
+      },
+      "color.g": {
+       "min": 0.27988970279693604,
+       "max": 0.6918156147003174,
+       "mean": 0.46903577767079696
+      },
+      "color.b": {
+       "min": 0.31369802355766296,
+       "max": 0.6513671278953552,
+       "mean": 0.4477253693039529
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.histogram-scan": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 0.9778653383255005,
+       "mean": 0.502902918324132
+      }
+     }
+    }
+   }
+  },
+  "material.invert": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.382635235786438,
+       "max": 0.5002330541610718,
+       "mean": 0.4870103476278018
+      },
+      "color.g": {
+       "min": 0.3929661214351654,
+       "max": 0.5008181929588318,
+       "mean": 0.48852054454619065
+      },
+      "color.b": {
+       "min": 0.40994906425476074,
+       "max": 0.5029815435409546,
+       "mean": 0.4909780950692948
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.blend": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984318732284
+      },
+      "color.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.47223891466273926
+      },
+      "color.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703158263583
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.blur": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2813680171966553,
+       "max": 0.6609362959861755,
+       "mean": 0.4834725107939448
+      },
+      "color.g": {
+       "min": 0.30021509528160095,
+       "max": 0.6409366130828857,
+       "mean": 0.47184095592820086
+      },
+      "color.b": {
+       "min": 0.33126047253608704,
+       "max": 0.607733964920044,
+       "mean": 0.4546532199019566
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.slope-blur": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.27855801582336426,
+       "max": 0.6517776250839233,
+       "mean": 0.47659203558578156
+      },
+      "color.g": {
+       "min": 0.29786252975463867,
+       "max": 0.6317777037620544,
+       "mean": 0.4657081276527606
+      },
+      "color.b": {
+       "min": 0.32962676882743835,
+       "max": 0.5987827181816101,
+       "mean": 0.44974725518841296
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.warp": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.28243935108184814,
+       "max": 0.6680651903152466,
+       "mean": 0.4960302436084021
+      },
+      "color.g": {
+       "min": 0.30111199617385864,
+       "max": 0.6480652093887329,
+       "mean": 0.4832917188759893
+      },
+      "color.b": {
+       "min": 0.3318833112716675,
+       "max": 0.6147000789642334,
+       "mean": 0.4642335958778858
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.directional-warp": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.27871257066726685,
+       "max": 0.6572418808937073,
+       "mean": 0.48224342288449407
+      },
+      "color.g": {
+       "min": 0.29799193143844604,
+       "max": 0.6372418999671936,
+       "mean": 0.4707314921543002
+      },
+      "color.b": {
+       "min": 0.32971662282943726,
+       "max": 0.6041228175163269,
+       "mean": 0.4537429676274769
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.transform": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "color.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "color.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.gradient-map": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "color.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "color.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.hsl": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984254703857
+      },
+      "color.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389145172201
+      },
+      "color.b": {
+       "min": 0.328167587518692,
+       "max": 0.618803858757019,
+       "mean": 0.45497031504055485
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.grayscale": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.29391005635261536,
+       "max": 0.6541005969047546,
+       "mean": 0.47347548729158007
+      }
+     }
+    }
+   }
+  },
+  "material.split-rgba": {
+   "error": null,
+   "outputs": {
+    "r": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      }
+     }
+    },
+    "g": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      }
+     }
+    },
+    "b": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      }
+     }
+    },
+    "a": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.merge-rgba": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "color.g": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "color.b": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "color.a": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      }
+     }
+    }
+   }
+  },
+  "material.normal": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "color",
+     "size": 32,
+     "channels": {
+      "color.r": {
+       "min": 0.4708372950553894,
+       "max": 0.5314624905586243,
+       "mean": 0.4999994061072357
+      },
+      "color.g": {
+       "min": 0.46984297037124634,
+       "max": 0.5395615696907043,
+       "mean": 0.4999992279917933
+      },
+      "color.b": {
+       "min": 0.9980664253234863,
+       "max": 0.9999999403953552,
+       "mean": 0.9997071769903414
+      },
+      "color.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  },
+  "material.occlusion": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.9998329877853394,
+       "max": 0.9999962449073792,
+       "mean": 0.9998666573665105
+      }
+     }
+    }
+   }
+  },
+  "material.curvature": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0.25865960121154785,
+       "max": 0.7242865562438965,
+       "mean": 0.5000002845190465
+      }
+     }
+    },
+    "convex": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 0.44857311248779297,
+       "mean": 0.06575339147821069
+      }
+     }
+    },
+    "concave": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 0,
+       "max": 0.4826807975769043,
+       "mean": 0.0657528224401176
+      }
+     }
+    }
+   }
+  },
+  "material.edge-detect": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "gray",
+     "size": 32,
+     "channels": {
+      "gray.r": {
+       "min": 1.0528481908522735e-7,
+       "max": 0.9057326912879944,
+       "mean": 0.34699667589806765
+      }
+     }
+    }
+   }
+  },
+  "material.output": {
+   "error": null,
+   "outputs": {
+    "out": {
+     "kind": "material",
+     "size": 32,
+     "channels": {
+      "albedo.r": {
+       "min": 0.2760482430458069,
+       "max": 0.6722644567489624,
+       "mean": 0.48391984292538837
+      },
+      "albedo.g": {
+       "min": 0.2957613170146942,
+       "max": 0.6522644758224487,
+       "mean": 0.4722389146918431
+      },
+      "albedo.b": {
+       "min": 0.328167587518692,
+       "max": 0.6188039183616638,
+       "mean": 0.4549703157390468
+      },
+      "albedo.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "surface.height": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.roughness": {
+       "min": 0.23796868324279785,
+       "max": 0.7057250142097473,
+       "mean": 0.5000000006693881
+      },
+      "surface.metallic": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "surface.occlusion": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      },
+      "emissive.r": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.g": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.b": {
+       "min": 0,
+       "max": 0,
+       "mean": 0
+      },
+      "emissive.a": {
+       "min": 1,
+       "max": 1,
+       "mean": 1
+      }
+     }
+    }
+   }
+  }
+ },
+ "presets": {
+  "bathroom-tiles": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.6972618103027344,
+      "max": 0.9083518385887146,
+      "mean": 0.8101919062319212
+     },
+     "albedo.g": {
+      "min": 0.7461839914321899,
+      "max": 0.9682754278182983,
+      "mean": 0.8685802024556324
+     },
+     "albedo.b": {
+      "min": 0.748477578163147,
+      "max": 0.9707425832748413,
+      "mean": 0.8687608733889647
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.74656081199646,
+      "max": 0.861277163028717,
+      "mean": 0.8004719926975667
+     },
+     "surface.roughness": {
+      "min": 0.0650833249092102,
+      "max": 0.14784002304077148,
+      "mean": 0.08439190004719421
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "surface.occlusion": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "brushed-steel": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.7625076770782471,
+      "max": 0.9089025855064392,
+      "mean": 0.7857157691614702
+     },
+     "albedo.g": {
+      "min": 0.7625076770782471,
+      "max": 0.9089025855064392,
+      "mean": 0.7857157691614702
+     },
+     "albedo.b": {
+      "min": 0.7820591926574707,
+      "max": 0.9322078227996826,
+      "mean": 0.8058623688411899
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.48862960934638977,
+      "max": 0.5038073658943176,
+      "mean": 0.4995356796425767
+     },
+     "surface.roughness": {
+      "min": 0.15000000596046448,
+      "max": 0.36695683002471924,
+      "mean": 0.2736799335689284
+     },
+     "surface.metallic": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.occlusion": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "denim": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.08720966428518295,
+      "max": 0.7029718160629272,
+      "mean": 0.3567380807289737
+     },
+     "albedo.g": {
+      "min": 0.1453494429588318,
+      "max": 0.7130143046379089,
+      "mean": 0.3957977068348555
+     },
+     "albedo.b": {
+      "min": 0.2761639356613159,
+      "max": 0.7029718160629272,
+      "mean": 0.4695361324411351
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.4363645017147064,
+      "max": 0.8121476769447327,
+      "mean": 0.6536679327837192
+     },
+     "surface.roughness": {
+      "min": 0.8433830142021179,
+      "max": 0.902290940284729,
+      "mean": 0.8748555653728545
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "surface.occlusion": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "form-wrangle": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.03999999910593033,
+      "max": 0.8600000143051147,
+      "mean": 0.5218372322560754
+     },
+     "albedo.g": {
+      "min": 0.03999999910593033,
+      "max": 0.8187800049781799,
+      "mean": 0.429489349542564
+     },
+     "albedo.b": {
+      "min": 0.03999999910593033,
+      "max": 0.8397744297981262,
+      "mean": 0.2442703964188695
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.44099998474121094,
+      "max": 0.6220020055770874,
+      "mean": 0.475120752962539
+     },
+     "surface.roughness": {
+      "min": 0.33260178565979004,
+      "max": 0.900049090385437,
+      "mean": 0.48083541728556156
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 1,
+      "mean": 0.27468784664172574
+     },
+     "surface.occlusion": {
+      "min": 0.8929930925369263,
+      "max": 1,
+      "mean": 0.9976899704779498
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "lava-rock": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.058212317526340485,
+      "max": 0.28503262996673584,
+      "mean": 0.13261535515266587
+     },
+     "albedo.g": {
+      "min": 0.052092455327510834,
+      "max": 0.2572180926799774,
+      "mean": 0.11718615878999117
+     },
+     "albedo.b": {
+      "min": 0.05134588107466698,
+      "max": 0.23158900439739227,
+      "mean": 0.10928957945361617
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.04479445144534111,
+      "max": 0.9125815629959106,
+      "mean": 0.41716784901655046
+     },
+     "surface.roughness": {
+      "min": 0.67507004737854,
+      "max": 0.9226073622703552,
+      "mean": 0.8037988962605596
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "surface.occlusion": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 1,
+      "mean": 0.2766457986155372
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0.5984023213386536,
+      "mean": 0.08237689088779658
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0.21140161156654358,
+      "mean": 0.01306608244584595
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "oak-floor": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.16178493201732635,
+      "max": 0.764225959777832,
+      "mean": 0.5358834447688423
+     },
+     "albedo.g": {
+      "min": 0.10544264316558838,
+      "max": 0.5814304947853088,
+      "mean": 0.37919575704290764
+     },
+     "albedo.b": {
+      "min": 0.05922660976648331,
+      "max": 0.3703736364841461,
+      "mean": 0.23056109909157385
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.3028542697429657,
+      "max": 0.8202221393585205,
+      "mean": 0.7634603829937987
+     },
+     "surface.roughness": {
+      "min": 0.4743902087211609,
+      "max": 0.8328787088394165,
+      "mean": 0.5265837958722841
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "surface.occlusion": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "old-brick": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.15847426652908325,
+      "max": 0.5781683325767517,
+      "mean": 0.3556675059662666
+     },
+     "albedo.g": {
+      "min": 0.08288443088531494,
+      "max": 0.4400064945220947,
+      "mean": 0.22269978519761935
+     },
+     "albedo.b": {
+      "min": 0.054678261280059814,
+      "max": 0.3650436997413635,
+      "mean": 0.13843168609309942
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.17614921927452087,
+      "max": 0.7912226915359497,
+      "mean": 0.5699585417896742
+     },
+     "surface.roughness": {
+      "min": 0.7214305400848389,
+      "max": 0.9681216478347778,
+      "mean": 0.8164878322859295
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "surface.occlusion": {
+      "min": 0.4899999797344208,
+      "max": 1,
+      "mean": 0.8624721869418863
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "painted-metal": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.12999999523162842,
+      "max": 0.6200000047683716,
+      "mean": 0.1896028902119724
+     },
+     "albedo.g": {
+      "min": 0.09024518728256226,
+      "max": 0.6200000047683716,
+      "mean": 0.339590655406937
+     },
+     "albedo.b": {
+      "min": 0.04010897874832153,
+      "max": 0.6399999856948853,
+      "mean": 0.382998966408195
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.47984999418258667,
+      "max": 0.7318040728569031,
+      "mean": 0.5123322420404293
+     },
+     "surface.roughness": {
+      "min": 0.3799999952316284,
+      "max": 0.9153759479522705,
+      "mean": 0.4916040940443054
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 1,
+      "mean": 0.0739648824910546
+     },
+     "surface.occlusion": {
+      "min": 0.7727693319320679,
+      "max": 1,
+      "mean": 0.9927823867183179
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "stucco": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.7081613540649414,
+      "max": 0.8338949084281921,
+      "mean": 0.8089371781679802
+     },
+     "albedo.g": {
+      "min": 0.6543725728988647,
+      "max": 0.7728781700134277,
+      "mean": 0.7491319549735636
+     },
+     "albedo.b": {
+      "min": 0.549321711063385,
+      "max": 0.6508448123931885,
+      "mean": 0.630309087166097
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.44977158308029175,
+      "max": 0.6972959637641907,
+      "mean": 0.6023370483308099
+     },
+     "surface.roughness": {
+      "min": 0.8298845291137695,
+      "max": 0.9065684676170349,
+      "mean": 0.8493519811891019
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "surface.occlusion": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  },
+  "wet-cobbles": {
+   "errors": {},
+   "output": {
+    "size": 32,
+    "channels": {
+     "albedo.r": {
+      "min": 0.0992799922823906,
+      "max": 0.47703734040260315,
+      "mean": 0.24830111522896914
+     },
+     "albedo.g": {
+      "min": 0.0806649923324585,
+      "max": 0.4695466458797455,
+      "mean": 0.2359297073999187
+     },
+     "albedo.b": {
+      "min": 0.062049996107816696,
+      "max": 0.4491080045700073,
+      "mean": 0.21779622022950207
+     },
+     "albedo.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     },
+     "surface.height": {
+      "min": 0.40372979640960693,
+      "max": 0.5699660778045654,
+      "mean": 0.42539513696101494
+     },
+     "surface.roughness": {
+      "min": 0.029999971389770508,
+      "max": 0.42701297998428345,
+      "mean": 0.07464999092917424
+     },
+     "surface.metallic": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "surface.occlusion": {
+      "min": 0.7420014142990112,
+      "max": 1,
+      "mean": 0.9176704905694351
+     },
+     "emissive.r": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.g": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.b": {
+      "min": 0,
+      "max": 0,
+      "mean": 0
+     },
+     "emissive.a": {
+      "min": 1,
+      "max": 1,
+      "mean": 1
+     }
+    }
+   }
+  }
+ }
+}

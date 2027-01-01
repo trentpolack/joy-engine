@@ -111,8 +111,13 @@ const PROJECT_DETAILS_HEIGHT_FRACTION: f32 = 0.5;
 const BAR_HEIGHT: f32 = 34.0;
 
 /// Asset type filters: value and label.
-const FILTERS: [(&str, &str); 4] =
-    [("form", "FORM"), ("joyfx", "Effects"), ("joylevel", "Levels"), ("joyobject", "Objects")];
+const FILTERS: [(&str, &str); 5] = [
+    ("form", "FORM"),
+    ("materiallab", "Materials"),
+    ("joyfx", "Effects"),
+    ("joylevel", "Levels"),
+    ("joyobject", "Objects"),
+];
 
 /// A modal dialog.
 #[derive(Clone, Debug, PartialEq)]
@@ -655,7 +660,7 @@ impl WorkspaceView {
                         self.new_asset_form(ui, workspace);
                     }
                     ui.label(
-                        RichText::new("Import .form, .forminst, .joyfx, .joylevel or .joyobject files.")
+                        RichText::new("Import .form, .forminst, .materiallab, .joyfx, .joylevel, or .joyobject files.")
                             .size(layout::TYPE_XS)
                             .color(colors::muted()),
                     );
@@ -817,6 +822,7 @@ impl WorkspaceView {
             }
             let (mark, fill, color) = match file.kind.as_str() {
                 "joyfx" => ("FX", Color32::from_rgb(0x34, 0x30, 0x47), Color32::from_rgb(0xc8, 0xb7, 0xeb)),
+                "materiallab" => ("M", Color32::from_rgb(0x4b, 0x33, 0x27), Color32::from_rgb(0xf0, 0xb0, 0x90)),
                 "joylevel" => ("L", Color32::from_rgb(0x24, 0x37, 0x4b), Color32::from_rgb(0x8a, 0xa9, 0xc6)),
                 "joyobject" => ("O", Color32::from_rgb(0x24, 0x37, 0x4b), Color32::from_rgb(0x8a, 0xa9, 0xc6)),
                 _ => ("F", Color32::from_rgb(0x24, 0x37, 0x4b), Color32::from_rgb(0x8a, 0xa9, 0xc6)),
@@ -1288,7 +1294,8 @@ impl WorkspaceView {
 
     /// Ask for a file to import through the platform file dialog.
     fn begin_import(&mut self, workspace: &mut Workspace) {
-        let filter = FileFilter::new("Joy assets", &["form", "forminst", "joyfx", "joylevel", "joyobject"]);
+        let filter =
+            FileFilter::new("Joy assets", &["form", "forminst", "materiallab", "joyfx", "joylevel", "joyobject"]);
         let request = OpenRequest::text("Import asset", filter).maximum_bytes(crate::server::MAXIMUM_ASSET_BYTES);
         if let Err(error) = self.file_dialogs.open(request) {
             workspace.set_status(error.to_string());
@@ -1329,7 +1336,7 @@ fn source_editor(path: &str) -> ScriptEditor {
         ".form" => ScriptEditor::new(id, ScriptSyntax::form())
             .with_catalog(joy_engine::form::form_language_catalog())
             .with_document_symbols(joy_engine::form::form_document_symbols),
-        ".forminst" | ".joyfx" | ".joylevel" | ".joyobject" | ".joyproject" | ".json" => {
+        ".forminst" | ".materiallab" | ".joyfx" | ".joylevel" | ".joyobject" | ".joyproject" | ".json" => {
             ScriptEditor::new(id, ScriptSyntax::json())
         }
         _ => ScriptEditor::new(id, ScriptSyntax::plain()),

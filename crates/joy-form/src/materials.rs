@@ -25,7 +25,8 @@ use joy_render_types::{
     UnlitSurface,
 };
 
-const MAX_MATERIALS: usize = 128;
+pub(crate) const MAX_MATERIALS: usize = 128;
+pub(crate) const MAX_MATERIAL_NAME_LENGTH: usize = 64;
 pub(crate) const MAX_TEXTURE_BYTES: usize = 4_000_000;
 pub(crate) const MAX_TOTAL_TEXTURE_BYTES: usize = 32_000_000;
 const MATERIAL_FIELDS: &[&str] =
@@ -33,7 +34,7 @@ const MATERIAL_FIELDS: &[&str] =
 const TEXTURE_FIELDS: &[&str] = &["baseColor", "normal", "emissive", "metallic", "roughness", "ao"];
 
 /// Name of the palette entry FORM always keeps first.
-pub(crate) const DEFAULT_MATERIAL_NAME: &str = "Default";
+pub const DEFAULT_MATERIAL_NAME: &str = "Default";
 const DEFAULT_BASE_COLOR: [f64; 4] = [1.0, 1.0, 1.0, 1.0];
 const DEFAULT_METALLIC: f64 = 0.0;
 const DEFAULT_ROUGHNESS: f64 = 1.0;
@@ -43,6 +44,15 @@ const DEFAULT_ALPHA_CUTOFF: f64 = 0.5;
 /// How a renderer combines a material's alpha with the framebuffer, following glTF: the engine's one alpha-mode
 /// vocabulary, serialized as `"OPAQUE"`, `"MASK"`, or `"BLEND"`.
 pub use joy_render_types::AlphaMode;
+
+/// Whether `name` can name a palette material: an ASCII identifier of at most 64 characters.
+pub fn is_material_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    !bytes.is_empty()
+        && bytes.len() <= MAX_MATERIAL_NAME_LENGTH
+        && (bytes[0].is_ascii_alphabetic() || bytes[0] == b'_')
+        && bytes[1..].iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+}
 
 /// Embedded texture sources for one material, each a `data:image/(png|jpeg|webp);base64,` URI.
 ///
@@ -243,17 +253,9 @@ fn read_material(value: &Json, index: usize) -> Result<Json, String> {
             return Err(format!("Material '{name}' has unsupported field '{field}'."));
         }
     }
-    let name = record
-        .get("name")
-        .and_then(Json::as_str)
-        .filter(|name| {
-            let bytes = name.as_bytes();
-            !bytes.is_empty()
-                && bytes.len() <= 64
-                && (bytes[0].is_ascii_alphabetic() || bytes[0] == b'_')
-                && bytes[1..].iter().all(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
-        })
-        .ok_or_else(|| format!("Material {index} name must be an ASCII identifier of at most 64 characters."))?;
+    let name = record.get("name").and_then(Json::as_str).filter(|name| is_material_name(name)).ok_or_else(|| {
+        format!("Material {index} name must be an ASCII identifier of at most {MAX_MATERIAL_NAME_LENGTH} characters.")
+    })?;
     let base_color = read_tuple(&value["baseColor"], 4, &format!("{name}.baseColor"))?;
     let emissive = read_emissive(&value["emissive"], &format!("{name}.emissive"))?;
     let metallic = read_unit_number(&value["metallic"], &format!("{name}.metallic"))?;

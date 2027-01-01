@@ -7,7 +7,7 @@
 //! owns one tool instance, starts it with the shared renderer the first time a frame can provide one, then hands it the
 //! document; captures call `save_document`, saves call `mark_saved`, and the workspace drives phases only for the
 //! active tab, so inactive previews suspend. [`ToolRegistry`] maps extensions to tool factories (FORM EDITOR for `.form`
-//! and `.forminst`, JOYFX EDITOR for `.joyfx`); tests register their own tools.
+//! and `.forminst`, JOYFX EDITOR for `.joyfx`, MATERIAL LAB for `.materiallab`); tests register their own tools.
 
 use joy_engine::development::{
     AuthoringTool,

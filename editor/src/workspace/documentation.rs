@@ -8,8 +8,9 @@ pub const SECTIONS: [(&str, &[&str]); 5] = [
     (
         "New and Import",
         &[
-            "New creates a starter asset in this project. A FORM script (.form) is a recipe; a FORM instance (.forminst) keeps a script (packed, or referenced by path) with parameter overrides, materials and variants. Level, Object and Particle effect create their respective documents.",
-            "Import copies an existing .form, .forminst, .joyfx, .joylevel or .joyobject file into the project without replacing project content. A .form keeps its script format: parameter sliders affect its preview; edit script defaults to persist values. Saved Inspector material edits and variants require a .forminst.",
+            "New creates a starter asset in this project. A FORM script (.form) is a recipe; a FORM instance (.forminst) keeps a script (packed, or referenced by path) with parameter overrides, materials and variants. Level, Object, Material, and Particle effect create their respective documents.",
+            "Import copies an existing .form, .forminst, .materiallab, .joyfx, .joylevel, or .joyobject file into the project without replacing project content. A .form keeps its script format: parameter sliders affect its preview; edit script defaults to persist values. Saved Inspector material edits and variants require a .forminst.",
+            "A Material (.materiallab) is an editable graph, not something a game loads: use Export in its tab to make an engine material, a FORM instance, or maps, or to add the material to a .forminst.",
             "GLB geometry can be loaded into a FORM mesh parameter. That geometry-only import does not preserve a full scene or its materials; workspace Import accepts the editable formats listed above.",
         ],
     ),

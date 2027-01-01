@@ -184,6 +184,7 @@ pub fn to_u32(value: f64) -> u32 {
     (if modulo < 0.0 { modulo + 4_294_967_296.0 } else { modulo }) as u32
 }
 
+/// FORM's `noise(x, y, z)`: smooth value noise from -1 to 1 on an integer lattice. It doesn't tile.
 pub fn noise(x: f64, y: f64, z: f64) -> f64 {
     let coordinates = [x, y, z];
     let base = coordinates.map(f64::floor);

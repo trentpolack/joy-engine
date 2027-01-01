@@ -72,6 +72,7 @@ joy-game-script = { workspace = true, optional = true }
 joy-gameplay.workspace = true
 joy-input.workspace = true
 joy-physics.workspace = true
+joy-node-graph = { workspace = true, optional = true }
 joy-project = { workspace = true, optional = true }
 joy-render-types.workspace = true
 joy-renderer.workspace = true
@@ -99,14 +100,19 @@ default = ["devtools"]
 # The development dock, overlay, console, config panels, live tuning, and effect editors (`development`), and the shell's
 # development UI.
 devtools = ["dep:joy-devtools", "joy-app/devtools"]
-# The authoring kit and project manifests behind Joy Editor, FORM EDITOR, and JOYFX EDITOR (`development`'s authoring
-# controls, native file dialogs, and `project`). Authoring tools are development applications, so it implies `devtools`.
-authoring = ["devtools", "dep:joy-authoring", "dep:joy-project"]
+# The authoring kit, node graphs, GPU compute, and project manifests behind Joy Editor, FORM EDITOR, JOYFX EDITOR, and
+# MATERIAL LAB (`development`'s authoring controls and native file dialogs, `node_graph`, `compute`, and `project`).
+# Authoring tools are development applications, so it implies `devtools`.
+authoring = ["devtools", "dep:joy-authoring", "dep:joy-compute", "dep:joy-node-graph", "dep:joy-project"]
 # Only consumers using gameplay scripts need the Lua VM and browser WASI runtime.
 game-script = ["dep:joy-game-script", "joy-gameplay/game-script", "joy-app/lua"]
 # Games enable this in `[dev-dependencies]` only (`joy-engine = { workspace = true, features = ["test-support"] }`),
 # so test helpers never reach game builds.
 test-support = ["dep:joy-test-support"]
+
+# GPU compute for authoring tools; it blocks on results, which browsers don't allow.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+joy-compute = { workspace = true, optional = true }
 
 # Re-exported for `web_main!`, which declares a game's browser entry point.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -130,6 +136,7 @@ default-members = [
   "crates/joy-app",
   "crates/joy-audio",
   "crates/joy-authoring",
+  "crates/joy-compute",
   "crates/joy-cook",
   "crates/joy-core",
   "crates/joy-dcc-gltf",
@@ -140,6 +147,7 @@ default-members = [
   "crates/joy-game-script",
   "crates/joy-gameplay",
   "crates/joy-input",
+  "crates/joy-node-graph",
   "crates/joy-physics",
   "crates/joy-project",
   "crates/joy-render-types",
@@ -167,6 +175,7 @@ repository = "https://github.com/trentpolack/joy-engine"
 joy-app = { path = "crates/joy-app" }
 joy-audio = { path = "crates/joy-audio" }
 joy-authoring = { path = "crates/joy-authoring" }
+joy-compute = { path = "crates/joy-compute" }
 joy-cook = { path = "crates/joy-cook" }
 joy-core = { path = "crates/joy-core" }
 joy-dcc-gltf = { path = "crates/joy-dcc-gltf" }
@@ -178,6 +187,7 @@ joy-fx = { path = "crates/joy-fx" }
 joy-game-script = { path = "crates/joy-game-script" }
 joy-gameplay = { path = "crates/joy-gameplay" }
 joy-input = { path = "crates/joy-input" }
+joy-node-graph = { path = "crates/joy-node-graph" }
 joy-physics = { path = "crates/joy-physics" }
 joy-project = { path = "crates/joy-project" }
 joy-render-types = { path = "crates/joy-render-types" }
@@ -358,6 +368,17 @@ debug = false
 [profile.dev.package.joy-renderer]
 # Workspace members are excluded from the dependency wildcard. Particle generation and submission need level 2's
 # loop optimization to stay interactive in the native editor and development web builds.
+opt-level = 2
+
+# Building a material records thousands of GPU dispatches, packs pixels on the CPU, and encodes PNG and WebP maps, which
+# takes minutes without optimization.
+[profile.dev.package.joy-node-graph]
+opt-level = 2
+
+[profile.dev.package.joy-compute]
+opt-level = 2
+
+[profile.dev.package.material-lab]
 opt-level = 2
 
 [profile.release]

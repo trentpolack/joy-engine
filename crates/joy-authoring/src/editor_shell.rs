@@ -173,11 +173,12 @@ impl ShellLayout {
     }
 }
 
-/// The short type glyph shown before a document's name in its tab (`F`, `FX`, `L`, `O`), from its file extension.
+/// The short type glyph shown before a document's name in its tab (`F`, `M`, `FX`, `L`, `O`), from its file extension.
 pub fn document_glyph(path: &str) -> &'static str {
     let extension = path.rsplit('.').next().unwrap_or_default();
     match extension {
         "form" | "forminst" => "F",
+        "materiallab" => "M",
         "joyfx" => "FX",
         "joylevel" => "L",
         "joyobject" => "O",
@@ -186,11 +187,13 @@ pub fn document_glyph(path: &str) -> &'static str {
     }
 }
 
-/// The tool name a document opens in, shown in the toolbar (`FORM`, `JOYFX`, `LEVEL`, `OBJECT`, `SOURCE`).
+/// The tool name a document opens in, shown in the toolbar (`FORM`, `MATERIAL`, `JOYFX`, `LEVEL`, `OBJECT`,
+/// `SOURCE`).
 pub fn document_tool_name(path: &str) -> &'static str {
     let extension = path.rsplit('.').next().unwrap_or_default();
     match extension {
         "form" | "forminst" => "FORM",
+        "materiallab" => "MATERIAL",
         "joyfx" => "JOYFX",
         "joylevel" => "LEVEL",
         "joyobject" => "OBJECT",

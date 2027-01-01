@@ -7,11 +7,11 @@
 //! their editors under `#[cfg(feature = "devtools")]`, while [`DevTools`] and the game asset table stay in
 //! [`runtime`](crate::runtime) for every build.
 //!
-//! With the `authoring` feature, the authoring kit shared by FORM EDITOR, JOYFX EDITOR, and Joy Editor lives here too
-//! (`joy-authoring`): lab controls (`NumberField`, `ScalarControl`, `ComponentGroup`, `ColorControl`) with
-//! `NumericDrafts`, `PropertyHistory`, `PanelLayout`, the `ScriptEditor`, and the shared Joy look in `components` (see
-//! `docs/rust-authoring.md`). `AuthoringTool` is the contract that lets authoring tools such as FORM EDITOR run
-//! standalone and as Joy Editor tabs.
+//! With the `authoring` feature, the authoring kit shared by FORM EDITOR, JOYFX EDITOR, MATERIAL LAB, and Joy Editor
+//! lives here too (`joy-authoring`): lab controls (`NumberField`, `ScalarControl`, `ComponentGroup`, `ColorControl`)
+//! with `NumericDrafts`, `PropertyHistory`, `PanelLayout`, the `ScriptEditor`, the node graph editor (`graph_editor`),
+//! and the shared Joy look in `components` (see `docs/rust-authoring.md`). `AuthoringTool` is the contract that lets
+//! authoring tools such as FORM EDITOR run standalone and as Joy Editor tabs.
 
 #[cfg(feature = "authoring")]
 pub use joy_authoring::{
@@ -65,6 +65,7 @@ pub use joy_authoring::{
     components,
     editor_shell,
     file_dialogs,
+    graph_editor,
     is_modified,
     lab_slider,
     lab_values,

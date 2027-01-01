@@ -1,0 +1,103 @@
+{
+  "assets": {},
+  "format": "joy-material-lab",
+  "graph": {
+    "edges": [
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n2",
+          "port": "material"
+        }
+      },
+      {
+        "from": {
+          "node": "n2",
+          "port": "out"
+        },
+        "to": {
+          "node": "n3",
+          "port": "material"
+        }
+      }
+    ],
+    "next": 4,
+    "nodes": [
+      {
+        "id": "n1",
+        "params": {
+          "brushing": 0.8,
+          "color": [
+            0.78,
+            0.78,
+            0.8
+          ],
+          "dentScale": 10,
+          "dents": 0.2,
+          "finish": "brushed",
+          "roughness": 0.28,
+          "scratches": 0.3,
+          "seed": 0,
+          "smudges": 0.5,
+          "variation": 0.3,
+          "vertical": false
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "material.surface.metal"
+      },
+      {
+        "id": "n2",
+        "params": {
+          "angle": 20,
+          "brightness": 0.15,
+          "cells": 10,
+          "density": 0.6,
+          "depth": 0.004,
+          "length": 0.12,
+          "roughness": 0.15,
+          "seed": 0,
+          "spread": 0.6,
+          "width": 0.0015
+        },
+        "position": {
+          "x": 200,
+          "y": 0
+        },
+        "type": "material.layer.scratches"
+      },
+      {
+        "id": "n3",
+        "params": {
+          "alphaCutoff": 0.5,
+          "alphaMode": "OPAQUE",
+          "normalStrength": 1,
+          "occlusion": 0.8,
+          "occlusionRadius": 0.02,
+          "relief": 0.008
+        },
+        "position": {
+          "x": 400,
+          "y": 0
+        },
+        "type": "material.output"
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Stainless sheet brushed in one direction, with fingerprints, smudges and fine scratches across the grain.",
+    "name": "Brushed Steel"
+  },
+  "settings": {
+    "previewResolution": 512,
+    "resolution": 1024,
+    "seed": 0,
+    "tileSize": 1
+  },
+  "version": 1
+}
