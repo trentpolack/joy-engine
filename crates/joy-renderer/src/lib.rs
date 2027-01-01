@@ -121,6 +121,8 @@ pub use frame::{
     FrameInputs,
     MAX_POINT_LIGHTS,
     PresentationTime,
+    SurfaceTriangles,
+    SurfaceVertex,
 };
 pub use geometry::{
     GroundRing,
@@ -136,7 +138,9 @@ pub use geometry::{
     add_shaded_shape,
     add_triangle,
     append_ground_ring,
+    celestial,
     decode_display_colors,
+    mechanical,
 };
 pub use gpu::{
     BackendPreference,

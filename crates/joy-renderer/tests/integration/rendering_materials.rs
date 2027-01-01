@@ -23,8 +23,10 @@ use joy_core::{
 };
 use joy_render_types::{
     AlphaMode,
+    CustomShading,
     Material,
     Mesh,
+    Shading,
     SurfaceLayer,
     SurfaceMaps,
 };
@@ -32,6 +34,7 @@ use joy_renderer::{
     BackendPreference,
     CAPTURE_FORMAT,
     Camera,
+    ColorVertex,
     DirectionalLight,
     EnvironmentData,
     EnvironmentLighting,
@@ -50,12 +53,191 @@ use joy_renderer::{
     Renderer,
     RendererOptions,
     Skylight,
+    SurfaceTriangles,
+    SurfaceVertex,
     TextureAsset,
     project_to_viewport,
 };
 
 const WIDTH: u32 = 256;
 const HEIGHT: u32 = 192;
+
+#[test]
+fn transient_material_matches_resident_geometry_in_forward_and_deferred_paths() {
+    let Some(gpu) = gpu() else {
+        return;
+    };
+    let material = MaterialAsset::new(Material::layered(SurfaceLayer {
+        base_color: LinearColor::rgb(0.42, 0.24, 0.10),
+        metallic: 0.6,
+        roughness: 0.42,
+        ..Default::default()
+    }))
+    .unwrap();
+    let mut mesh = quad(0.0, Material::default()).mesh;
+    mesh.normals = None;
+    let triangles: Vec<_> = mesh
+        .indices
+        .iter()
+        .map(|index| ColorVertex {
+            position: mesh.positions[*index as usize].as_vec3().to_array(),
+            color: [1.0; 4],
+        })
+        .collect();
+    let mut scene = RenderScene::new();
+    scene.create_mesh(MeshAsset::with_materials(&mesh, vec![material.clone()]).unwrap());
+    let camera = top_down();
+    for deferred in [false, true] {
+        let mut renderer = Renderer::new(
+            &gpu,
+            CAPTURE_FORMAT,
+            RendererOptions {
+                deferred,
+                ..Default::default()
+            },
+        );
+        let lighting = FrameInputs {
+            ambient: Some(0.2),
+            directional_light: Some(DirectionalLight::new(Vec3::new(0.3, 1.0, 0.4), LinearColor::WHITE, 2.0)),
+            ..Default::default()
+        };
+        let resident = render(&gpu, &mut renderer, &scene, &camera, &lighting, "resident-pbr");
+        let inputs = FrameInputs {
+            opaque_triangles: &triangles,
+            opaque_material: Some(&material),
+            ..lighting
+        };
+        let transient = render(&gpu, &mut renderer, &RenderScene::new(), &camera, &inputs, "transient-pbr");
+        let expected = pixel_at(&resident, &camera, Vec3::ZERO);
+        let actual = pixel_at(&transient, &camera, Vec3::ZERO);
+        assert!(actual.iter().any(|value| *value > 20), "surface must be visible");
+        for (a, b) in actual.into_iter().zip(expected) {
+            assert!(a.abs_diff(b) <= 3, "transient PBR must match resident PBR: {actual:?} / {expected:?}");
+        }
+        let blended =
+            MaterialAsset::new(Material::unlit(LinearColor::WHITE).with_alpha_mode(AlphaMode::Blend)).unwrap();
+        let target = OffscreenTarget::new(&gpu, WIDTH, HEIGHT).unwrap();
+        let invalid = FrameInputs {
+            opaque_material: Some(&blended),
+            ..inputs
+        };
+        assert!(renderer.render(&RenderScene::new(), &camera, &invalid, target.view()).is_err());
+        let missing = MaterialAsset::new(Material::new(Shading::Custom(CustomShading {
+            model: "not-registered".into(),
+            ..Default::default()
+        })))
+        .unwrap();
+        let unavailable = FrameInputs {
+            opaque_material: Some(&missing),
+            ..inputs
+        };
+        renderer.render(&RenderScene::new(), &camera, &unavailable, target.view()).unwrap();
+        assert_eq!(renderer.diagnostics().unavailable_materials, 1);
+    }
+}
+
+#[test]
+fn independent_transient_surfaces_preserve_uvs_normals_and_materials() {
+    let Some(gpu) = gpu() else {
+        return;
+    };
+    let texture = TextureAsset::from_rgba8(2, 1, vec![255, 30, 5, 255, 5, 30, 255, 255]).unwrap();
+    let first = MaterialAsset::with_textures(
+        Material::layered(SurfaceLayer {
+            roughness: 0.6,
+            maps: SurfaceMaps {
+                base_color: Some("surface".into()),
+                ..Default::default()
+            },
+            ..Default::default()
+        }),
+        |_| Some(texture.clone()),
+    )
+    .unwrap();
+    let second = MaterialAsset::new(Material::layered(SurfaceLayer {
+        base_color: LinearColor::rgb(0.12, 0.7, 0.2),
+        metallic: 0.7,
+        roughness: 0.3,
+        ..Default::default()
+    }))
+    .unwrap();
+    let mut scene = RenderScene::new();
+    let mut vertices = [Vec::new(), Vec::new()];
+    for (index, material) in [&first, &second].into_iter().enumerate() {
+        let mut mesh = quad(0.0, Material::default()).mesh;
+        mesh.indices = if index == 0 { vec![0, 2, 1] } else { vec![0, 3, 2] };
+        let normal = Vec3::new(0.35, 1.0, 0.15).normalize();
+        mesh.normals = Some(vec![normal; 4]);
+        vertices[index] = mesh
+            .indices
+            .iter()
+            .map(|i| SurfaceVertex {
+                position: mesh.positions[*i as usize].as_vec3().to_array(),
+                normal: normal.to_array(),
+                uv: mesh.uvs.as_ref().unwrap()[*i as usize].to_array(),
+                color: [1.0; 4],
+            })
+            .collect();
+        scene.create_mesh(MeshAsset::with_materials(&mesh, vec![material.clone()]).unwrap());
+    }
+    // An incomplete trailing triangle must not shift the following batch.
+    let trailing = vertices[0][0];
+    vertices[0].push(trailing);
+    let surfaces = [
+        SurfaceTriangles {
+            vertices: &vertices[0],
+            material: &first,
+        },
+        SurfaceTriangles {
+            vertices: &vertices[1],
+            material: &second,
+        },
+    ];
+    for deferred in [false, true] {
+        let mut renderer = Renderer::new(
+            &gpu,
+            CAPTURE_FORMAT,
+            RendererOptions {
+                deferred,
+                ..Default::default()
+            },
+        );
+        let camera = top_down();
+        let lighting = FrameInputs {
+            ambient: Some(0.4),
+            directional_light: Some(DirectionalLight::new(Vec3::new(0.4, 1.0, 0.2), LinearColor::WHITE, 2.0)),
+            ..Default::default()
+        };
+        let resident = render(&gpu, &mut renderer, &scene, &camera, &lighting, "surface-resident");
+        let inputs = FrameInputs {
+            opaque_surfaces: &surfaces,
+            ..lighting
+        };
+        let transient = render(&gpu, &mut renderer, &RenderScene::new(), &camera, &inputs, "surface-transient");
+        for z in [-0.7, 0.2, 0.7] {
+            for x in [-0.7, 0.2, 0.7] {
+                let p = Vec3::new(x, 0.0, z);
+                let expected = pixel_at(&resident, &camera, p);
+                let actual = pixel_at(&transient, &camera, p);
+                assert!(
+                    actual.into_iter().zip(expected).all(|(a, b)| a.abs_diff(b) <= 3),
+                    "surface mismatch at {p:?}: {actual:?} / {expected:?}"
+                );
+            }
+        }
+        let masked = MaterialAsset::new(Material::default().with_alpha_mode(AlphaMode::Mask)).unwrap();
+        let invalid_surfaces = [SurfaceTriangles {
+            vertices: &vertices[0],
+            material: &masked,
+        }];
+        let invalid = FrameInputs {
+            opaque_surfaces: &invalid_surfaces,
+            ..lighting
+        };
+        let target = OffscreenTarget::new(&gpu, WIDTH, HEIGHT).unwrap();
+        assert!(renderer.render(&RenderScene::new(), &camera, &invalid, target.view()).is_err());
+    }
+}
 
 fn gpu() -> Option<GpuContext> {
     match pollster::block_on(GpuContext::headless(BackendPreference::Auto)) {

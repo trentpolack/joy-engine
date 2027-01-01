@@ -307,7 +307,7 @@ pub struct RendererDiagnostics {
     /// Opaque batches shaded forward while deferred lighting ran: materials the G-buffer cannot hold, or models
     /// without deferred support.
     pub forward_opaque_batches: usize,
-    /// Submeshes left out because their material names a shading model nothing registered.
+    /// Submeshes and transient opaque streams left out because their material names an unregistered shading model.
     pub unavailable_materials: usize,
     /// Particle instances drawn this frame, after culling.
     pub particles: usize,
@@ -1271,6 +1271,12 @@ impl Renderer {
         let view_depth = ViewDepth::new(&camera_frame);
         let culled_meshes = batcher.cull_camera(&proxies, scene, camera_frame.view_projection());
         resources.prepare_default_materials()?;
+        if let Some(material) = inputs.opaque_material {
+            resources.materials.prepare(&resources.gpu, &mut resources.mipmaps, &resources.models, material)?;
+        }
+        for surface in inputs.opaque_surfaces {
+            resources.materials.prepare(&resources.gpu, &mut resources.mipmaps, &resources.models, surface.material)?;
+        }
         resources.upload_assets(instance_assets(scene, batcher.visible().iter().copied()))?;
 
         // Camera batches. Instances: identity (for transient triangles), opaque batches, blended meshes in queue order,
@@ -1292,8 +1298,48 @@ impl Renderer {
         // triangles after them.
         let transient = &mut scratch.transient;
         transient.clear();
-        append_opaque_transient(inputs.opaque_triangles, transient);
-        let transient_opaque = transient.len() as u32;
+        let transient_available =
+            inputs.opaque_material.is_none_or(|material| resources.materials.get(material.id()).is_some());
+        if transient_available {
+            append_opaque_transient(inputs.opaque_triangles, transient);
+        }
+        let mut surface_items = Vec::with_capacity(inputs.opaque_surfaces.len() + 1);
+        if !transient.is_empty() {
+            surface_items.push(resources.transient_item(0..transient.len() as u32, inputs.opaque_material));
+        }
+        let mut unavailable_surfaces = 0;
+        for surface in inputs.opaque_surfaces {
+            if resources.materials.get(surface.material.id()).is_none() {
+                unavailable_surfaces += usize::from(!surface.vertices.is_empty());
+                continue;
+            }
+            let start = transient.len() as u32;
+            transient.extend(surface.vertices.as_chunks::<3>().0.iter().flatten().map(|vertex| MeshVertex {
+                position: vertex.position,
+                normal: vertex.normal,
+                color: vertex.color,
+                uv: vertex.uv,
+            }));
+            let end = transient.len() as u32;
+            if end > start {
+                surface_items.push(resources.transient_item(start..end, Some(surface.material)));
+            }
+        }
+        // Shadow invalidation hashes the accepted positions, including independent
+        // surface batches. Missing models must neither occlude nor cast shadows.
+        let opaque_triangles: std::borrow::Cow<'_, [ColorVertex]> = if inputs.opaque_surfaces.is_empty() {
+            std::borrow::Cow::Borrowed(&inputs.opaque_triangles[..transient.len()])
+        } else {
+            std::borrow::Cow::Owned(
+                transient
+                    .iter()
+                    .map(|vertex| ColorVertex {
+                        position: vertex.position,
+                        color: vertex.color,
+                    })
+                    .collect(),
+            )
+        };
 
         // Particle integration (1 of 2): particles cull and sort for the stable camera, and their images upload before
         // any pass opens, like meshes and materials; each surviving batch then joins the transparent queue at one depth
@@ -1325,8 +1371,7 @@ impl Renderer {
         let transparent_items = resources.transparent_items(&transparent, &camera_batches.blends, blend_start);
 
         // Shadows: which maps render, and each rendering view's casters, batched once their materials are prepared.
-        let opaque_triangles = &inputs.opaque_triangles[..transient_opaque as usize];
-        let transient_bounds = triangle_bounds(opaque_triangles);
+        let transient_bounds = triangle_bounds(&opaque_triangles);
         let shadow_frame = ShadowFrame {
             options: resources.options.shadows,
             max_texture_dimension: resources.gpu.capabilities().max_texture_dimension,
@@ -1342,7 +1387,7 @@ impl Renderer {
             changes: ShadowInputs {
                 scene: scene.id(),
                 proxies: &proxies,
-                transient: opaque_triangles,
+                transient: &opaque_triangles,
                 transient_bounds,
                 terrain: TerrainShadowKey {
                     revision: scene.terrain_revision(),
@@ -1369,8 +1414,8 @@ impl Renderer {
         let mut view_casters = Vec::with_capacity(shadows.views.len());
         for view in &mut shadows.views {
             view_casters.push(batcher.batch_casters(&caster_inputs, &view.casters, raws, &mut view.items));
-            if view.transient && transient_opaque > 0 {
-                view.items.push(resources.transient_item(0..transient_opaque));
+            if view.transient {
+                view.items.extend(surface_items.iter().cloned());
             }
             view.items.push(terrain_item());
         }
@@ -1395,9 +1440,7 @@ impl Renderer {
             depth_order.push(terrain_item());
         }
         depth_order.extend(camera_batches.opaque.iter().cloned());
-        if transient_opaque > 0 {
-            depth_order.push(resources.transient_item(0..transient_opaque));
-        }
+        depth_order.extend(surface_items);
         let opaque = OpaqueQueues::new(depth_order, resources.options.depth_prepass);
         resources.write_instances(raws);
         resources.write_transient(transient);
@@ -1569,7 +1612,9 @@ impl Renderer {
         diagnostics.lighting_passes = lighting_passes;
         diagnostics.forward_opaque_batches = if deferred { opaque.forward_batches() } else { 0 };
         diagnostics.render_size = render_size;
-        diagnostics.unavailable_materials = camera_batches.unavailable;
+        diagnostics.unavailable_materials = camera_batches.unavailable
+            + unavailable_surfaces
+            + usize::from(!transient_available && !inputs.opaque_triangles.is_empty());
         diagnostics.particles = particle_counts.instances;
         diagnostics.particle_batches_culled = particle_counts.culled_batches;
         Ok(())
@@ -1620,16 +1665,18 @@ impl FrameResources {
     // --- Draw items -----------------------------------------------------------------------------------------------
 
     /// The item that draws `vertices` of the transient stream as lit opaque triangles.
-    fn transient_item(&self, vertices: std::ops::Range<u32>) -> DrawItem {
+    fn transient_item(&self, vertices: std::ops::Range<u32>, material: Option<&MaterialAsset>) -> DrawItem {
+        let material = material.unwrap_or(&self.default_lit);
+        let model = self.materials.get(material.id()).map_or(LIT_MODEL_ID, |(model, _)| model);
         DrawItem {
             geometry: DrawGeometry::Transient {
                 vertices,
             },
-            model: LIT_MODEL_ID,
-            material: self.default_lit.id(),
+            model,
+            material: material.id(),
             instances: 0..1,
             masked: false,
-            deferred: true,
+            deferred: self.materials.deferred(material.id()),
         }
     }
 
@@ -2415,6 +2462,11 @@ fn append_opaque_transient(triangles: &[ColorVertex], vertices: &mut Vec<MeshVer
 /// Reject frame values the shaders cannot use safely. Lights are not checked here: invalid point and directional lights
 /// are skipped instead (see [`FrameInputs`]).
 fn validate_frame(inputs: &FrameInputs<'_>) -> Result<(), RenderError> {
+    if inputs.opaque_material.is_some_and(|material| material.blends() || material.masks())
+        || inputs.opaque_surfaces.iter().any(|surface| surface.material.blends() || surface.material.masks())
+    {
+        return Err(RenderError::InvalidFrame("Transient opaque materials must use opaque coverage.".into()));
+    }
     let ambient = inputs.resolved_ambient();
     if !ambient.is_finite() || ambient < 0.0 {
         return Err(RenderError::InvalidFrame("ambient irradiance must be finite and nonnegative".into()));
