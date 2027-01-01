@@ -32,7 +32,7 @@
 // the lockfile's version; set JOY_WASM_BINDGEN to its path when it is not on PATH.
 
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync} from 'node:fs';
 import {basename, dirname, relative, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {parseArgs} from 'node:util';
@@ -55,6 +55,8 @@ const GAME_SCRIPT_CRATE = 'joy-game-script';
 const GAME_UI_CRATE = 'joy-game-ui';
 // Notices for Ruin and everything it brings along, shipped with the games that draw pages.
 const GAME_UI_NOTICES = 'crates/joy-game-ui/THIRD-PARTY-NOTICES.txt';
+// Where a package keeps the typefaces its pages bundle, each with its license in a text file beside it.
+const PAGE_FONTS = 'assets/ui/fonts';
 // Fonts the page's loading screen uses, copied into `fonts/` beside it; the engine already embeds and licenses them.
 const STATUS_FONTS = [
   'crates/joy-ui/fonts/ArchivoBlack-Regular.ttf',
@@ -90,6 +92,9 @@ if(!/^[A-Za-z0-9_-]+$/.test(options.canvas)) {
 const manifestPath = resolve(options['manifest-path']);
 const workspaceRoot = dirname(manifestPath);
 const bindgen = findBindgen(requiredBindgenVersion(resolve(workspaceRoot, 'Cargo.lock')));
+const metadata = cargoMetadata();
+const selectedPackage = metadata.packages.find(entry => entry.name === options.package);
+const featureArguments = exampleFeatureArguments();
 const linkedCrates = listLinkedCrates();
 // Games without scripting do not need a WASI toolchain.
 const cargoEnvironment = linkedCrates.has(GAME_SCRIPT_CRATE) ? luaWasmEnvironment() : process.env;
@@ -102,7 +107,7 @@ if(dropDefaultFeatures) {
   cargoArguments.push('--no-default-features');
 }
 if(options.example) {
-  cargoArguments.push('--example', options.example);
+  cargoArguments.push('--example', options.example, ...featureArguments);
 } else if(options.bin) {
   cargoArguments.push('--bin', options.bin);
 } else {
@@ -118,7 +123,7 @@ if(profile === 'web-release') {
 }
 run('cargo', cargoArguments, cargoEnvironment);
 
-const targetDirectory = cargoTargetDirectory();
+const targetDirectory = metadata.target_directory;
 const profileDirectory = resolve(targetDirectory, WASM_TARGET, profile === 'dev' ? 'debug' : profile);
 const artifact = options.example ?? options.bin ?? options.package;
 const wasmFile = options.example
@@ -191,7 +196,8 @@ function copyStatusFonts(directory) {
  */
 function thirdPartyNotices() {
   const paths = linkedCrates.has(GAME_UI_CRATE) ? [...THIRD_PARTY_LICENSES, GAME_UI_NOTICES] : THIRD_PARTY_LICENSES;
-  const notices = paths.map(path => readFileSync(resolve(engineRoot, path), 'utf8').trimEnd());
+  const licenses = [...paths.map(path => resolve(engineRoot, path)), ...pageFontLicenses()];
+  const notices = licenses.map(path => readFileSync(path, 'utf8').trimEnd());
   return `${notices.join('\n\n----------------------------------------\n\n')}\n`;
 }
 
@@ -222,19 +228,35 @@ function findBindgen(version) {
   return {path, version};
 }
 
-/** The workspace's target directory, honoring CARGO_TARGET_DIR and configuration. */
-function cargoTargetDirectory() {
+/** Cargo's description of the workspace: its packages, and its target directory with CARGO_TARGET_DIR honored. */
+function cargoMetadata() {
   const result = spawnSync('cargo', ['metadata', '--format-version', '1', '--no-deps', '--manifest-path', manifestPath], {encoding: 'utf8', maxBuffer: 64*1024*1024});
   if(result.status !== 0) {
     fail(result.stderr || 'cargo metadata failed.');
   }
-  return JSON.parse(result.stdout).target_directory;
+  return JSON.parse(result.stdout);
+}
+
+/** License texts beside the typefaces the package's pages bundle. */
+function pageFontLicenses() {
+  const folder = selectedPackage && resolve(dirname(selectedPackage.manifest_path), PAGE_FONTS);
+  if(!folder || !existsSync(folder)) {
+    return [];
+  }
+  return readdirSync(folder).filter(name => name.endsWith('.txt')).sort().map(name => resolve(folder, name));
+}
+
+/** The features an example's target requires, which Cargo skips the example without. */
+function exampleFeatureArguments() {
+  const target = selectedPackage?.targets.find(entry => entry.name === options.example && entry.kind.includes('example'));
+  const features = target?.['required-features'] ?? [];
+  return features.length > 0 ? ['--features', features.join(',')] : [];
 }
 
 /** Names of the crates the selected package links in a browser build, resolved without building. */
 function listLinkedCrates() {
   const dependencyArguments = ['tree', '--manifest-path', manifestPath, '--package', options.package, '--target', WASM_TARGET,
-    '--edges', 'normal', '--prefix', 'none', '--format', '{p}'];
+    '--edges', 'normal', '--prefix', 'none', '--format', '{p}', ...featureArguments];
   const result = spawnSync('cargo', dependencyArguments, {encoding: 'utf8', maxBuffer: 64*1024*1024});
   if(result.error || result.status !== 0) {
     fail(result.error?.message ?? result.stderr ?? 'cargo tree failed.');

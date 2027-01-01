@@ -28,6 +28,9 @@ thiserror.workspace = true
 wgpu.workspace = true
 winit.workspace = true
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+arboard.workspace = true
+
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 # Paint tests wait on a headless device and its readback.
 pollster.workspace = true

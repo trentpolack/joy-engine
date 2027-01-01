@@ -36,24 +36,22 @@ use crate::workbench::background_work::{
     Job,
     JobUpdate,
 };
+use crate::workbench::title_menu;
+use joy_engine::development::graph_editor::param_row;
+use joy_engine::development::page::{
+    self,
+    Action,
+    PageUi,
+    Tone,
+};
 use joy_engine::development::{
     FileFilter,
     OpenRequest,
     SaveRequest,
-    components,
-};
-use joy_engine::egui::{
-    self,
-    RichText,
-    Ui,
 };
 use joy_engine::node_graph::io::{
     ZipTimestamp,
     create_zip,
-};
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
 };
 use joy_engine::runtime::unix_time_milliseconds;
 use std::path::{
@@ -62,11 +60,12 @@ use std::path::{
 };
 use std::sync::Arc;
 
-/// Width of the option menus, in points.
-const MENU_WIDTH: f32 = 280.0;
+/// The name of the line that says how the export is going.
+const STATUS_LINE: &str = "export-status";
 
-/// A file the dialog offers.
+/// A file the dialog offers, chosen with the checkbox called `name`.
 struct FormatChoice {
+    name: &'static str,
     format: ExportFormat,
     title: &'static str,
     detail: &'static str,
@@ -74,26 +73,31 @@ struct FormatChoice {
 
 const FORMAT_CHOICES: [FormatChoice; 5] = [
     FormatChoice {
+        name: "export-form-instance",
         format: ExportFormat::FormInstance,
         title: "FORM instance",
         detail: ".forminst: the material on a swatch, ready to open in FORM EDITOR or Joy Editor",
     },
     FormatChoice {
+        name: "export-engine",
         format: ExportFormat::Engine,
         title: "Engine material",
         detail: ".material.json: a Joy Engine material with its maps embedded",
     },
     FormatChoice {
+        name: "export-maps",
         format: ExportFormat::Maps,
         title: "PNG maps",
         detail: "Base color, normal, roughness, metallic, AO, ORM, 16-bit height, and emissive",
     },
     FormatChoice {
+        name: "export-materialx",
         format: ExportFormat::Materialx,
         title: "MaterialX",
         detail: ".mtlx: a gltf_pbr material over the PNG maps, for DCC tools",
     },
     FormatChoice {
+        name: "export-document",
         format: ExportFormat::Document,
         title: "Material Lab document",
         detail: ".materiallab: the editable graph",
@@ -253,43 +257,37 @@ impl ExportDialog {
         self.report(message, true);
     }
 
-    /// Draw the dialog while it is open.
-    pub fn show(&mut self, context: &egui::Context, id: egui::Id) -> Option<ExportAction> {
+    /// Whether the dialog covers the page.
+    pub fn is_open(&self) -> bool {
+        self.visible
+    }
+
+    /// Build the dialog while it is open.
+    pub fn build(&mut self, ui: &mut PageUi<'_>) -> Option<ExportAction> {
         if !self.visible {
             return None;
         }
-        let mut action = None;
-        let mut close = false;
-        let modal = egui::Modal::new(id.with("export")).show(context, |ui| {
-            ui.set_width(520.0);
-            ui.heading(RichText::new("Export").strong());
-            components::guidance(
-                ui,
+        let mut open = true;
+        let pressed = page::dialog(ui, "material-export", "Export", &mut open, |ui| {
+            ui.class("hint").text(
                 "Builds the material at the chosen resolution on the GPU, bakes normals and occlusion from its height, \
                  and packs the files into one ZIP, or adds the engine material to a FORM instance you already have. \
                  Channels that are the same everywhere become plain values instead of maps.",
             );
-            ui.add_space(layout::SPACE_MD);
-            self.option_menus(ui);
-            ui.add_space(layout::SPACE_MD);
-            self.format_choices(ui);
-            if let Some(summary) = &self.summary {
-                budget(ui, summary);
-            }
-            if !self.status.is_empty() {
-                ui.add_space(layout::SPACE_SM);
-                if self.failed {
-                    components::error_text(ui, self.status.as_str());
-                } else {
-                    components::guidance(ui, self.status.as_str());
+            ui.class("scroll material-export").id("export-form").element("div", |ui| {
+                self.option_menus(ui);
+                self.format_choices(ui);
+                if let Some(summary) = &self.summary {
+                    budget(ui, summary);
                 }
+            });
+            if !self.status.is_empty() {
+                page::label(ui, if self.failed { "error-text" } else { "hint" }, STATUS_LINE, &self.status);
             }
-            ui.add_space(layout::SPACE_SM);
-            (action, close) = self.buttons(ui);
+            self.buttons(ui)
         });
-        if close || (modal.should_close() && !self.is_busy()) {
-            self.visible = false;
-        }
+        let (action, close) = pressed.unwrap_or_default();
+        self.visible = open && !close;
         action
     }
 
@@ -298,72 +296,68 @@ impl ExportDialog {
         self.failed = failed;
     }
 
-    fn option_menus(&mut self, ui: &mut Ui) {
-        egui::Grid::new("export-options").num_columns(2).spacing([12.0, 8.0]).show(ui, |ui| {
-            components::field_title(ui, "Resolution").on_hover_text(
-                "Texels per side. The engine embeds each map up to 4 MB; 1024 fits as PNG, and 2048 usually needs WebP.",
-            );
-            menu(ui, "export-resolution", &mut self.options.resolution, &RESOLUTIONS, |size| {
-                format!("{size} × {size}")
-            });
-            ui.end_row();
-
-            components::field_title(ui, "Engine maps")
-                .on_hover_text("How maps are embedded in the engine material and FORM instance.");
-            menu(ui, "export-encoding", &mut self.options.encoding, &ImageEncoding::ALL, |encoding| {
-                encoding_title(encoding).to_owned()
-            });
-            ui.end_row();
-
-            components::field_title(ui, "PNG normals")
-                .on_hover_text("Normal convention for the PNG maps only; engine exports are always OpenGL.");
+    fn option_menus(&mut self, ui: &mut PageUi<'_>) {
+        let help = "Texels per side. The engine embeds each map up to 4 MB; 1024 fits as PNG, and 2048 usually needs \
+                    WebP.";
+        param_row(ui, "export-resolution", "Resolution", Some(help), |ui| {
+            let size = |size: u32| format!("{size} × {size}");
+            title_menu(ui, "export-resolution", &mut self.options.resolution, &RESOLUTIONS, size);
+        });
+        let help = "How maps are embedded in the engine material and FORM instance.";
+        param_row(ui, "export-encoding", "Engine maps", Some(help), |ui| {
+            let title = |encoding| encoding_title(encoding).to_owned();
+            title_menu(ui, "export-encoding", &mut self.options.encoding, &ImageEncoding::ALL, title);
+        });
+        let help = "Normal convention for the PNG maps only; engine exports are always OpenGL.";
+        param_row(ui, "export-normals", "PNG normals", Some(help), |ui| {
             let conventions = [NormalFormat::OpenGl, NormalFormat::DirectX];
-            menu(ui, "export-normals", &mut self.options.normal_format, &conventions, |normals| {
-                normals_title(normals).to_owned()
-            });
-            ui.end_row();
+            let title = |normals| normals_title(normals).to_owned();
+            title_menu(ui, "export-normals", &mut self.options.normal_format, &conventions, title);
         });
     }
 
-    fn format_choices(&mut self, ui: &mut Ui) {
+    fn format_choices(&mut self, ui: &mut PageUi<'_>) {
         for choice in &FORMAT_CHOICES {
-            let mut chosen = self.options.formats.contains(&choice.format);
-            if components::checkbox(ui, &mut chosen, choice.title).changed() {
-                self.options.formats.retain(|format| *format != choice.format);
-                if chosen {
-                    self.options.formats.push(choice.format);
-                    self.options.formats.sort();
+            ui.class("material-format").id(choice.name).element("div", |ui| {
+                let mut chosen = self.options.formats.contains(&choice.format);
+                if page::checkbox(ui, choice.name, choice.title, &mut chosen) {
+                    self.options.formats.retain(|format| *format != choice.format);
+                    if chosen {
+                        self.options.formats.push(choice.format);
+                        self.options.formats.sort();
+                    }
                 }
-            }
-            ui.indent(choice.title, |ui| components::guidance(ui, choice.detail));
+                ui.class("hint").text(choice.detail);
+            });
         }
     }
 
     /// The buttons: what was asked for, and whether to close.
-    fn buttons(&mut self, ui: &mut Ui) -> (Option<ExportAction>, bool) {
+    fn buttons(&mut self, ui: &mut PageUi<'_>) -> (Option<ExportAction>, bool) {
         let busy = self.is_busy();
-        let mut action = None;
-        let mut close = false;
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if ui.add_enabled(!busy, components::primary_button("Export ZIP")).clicked() {
+        let (_, pressed) = ui.class("dialog-actions").id("export-actions").element("div", |ui| {
+            let mut action = None;
+            if busy {
+                page::element(ui, "i", "joy-busy", "export-busy", |_| {});
+            }
+            let close = Action::new("export-close", "Close").clicked(ui);
+            let instance = Action::new("export-instance", "Add to FORM instance…").enabled(!busy).tip(
+                "Add the material to a .forminst you already have, so its script can use it with material(geometry, \
+                 \"Name\").",
+            );
+            if instance.clicked(ui) {
+                action = Some(ExportAction::ChooseInstance);
+            }
+            if Action::new("export-zip", "Export ZIP").tone(Tone::Primary).enabled(!busy).clicked(ui) {
                 if self.options.formats.is_empty() {
                     self.report("Choose at least one file.", true);
                 } else {
                     action = Some(ExportAction::Archive);
                 }
             }
-            let instance = ui.add_enabled(!busy, components::button("Add to FORM instance…"));
-            let help = "Add the material to a .forminst you already have, so its script can use it with \
-                        material(geometry, \"Name\").";
-            if instance.on_hover_text(help).clicked() {
-                action = Some(ExportAction::ChooseInstance);
-            }
-            close = ui.add(components::button("Close")).clicked();
-            if busy {
-                ui.add(egui::Spinner::new().size(14.0).color(colors::accent()));
-            }
+            (action, close)
         });
-        (action, close)
+        pressed
     }
 }
 
@@ -474,25 +468,15 @@ fn normals_title(normals: NormalFormat) -> &'static str {
     }
 }
 
-/// A menu choosing one of `options`.
-fn menu<T: Copy + PartialEq>(ui: &mut Ui, id: &str, current: &mut T, options: &[T], title: impl Fn(T) -> String) {
-    egui::ComboBox::from_id_salt(id).selected_text(title(*current)).width(MENU_WIDTH).show_ui(ui, |ui| {
-        for option in options {
-            ui.selectable_value(current, *option, title(*option));
-        }
-    });
-}
-
 /// The engine material's maps against the engine's per-map and total limits.
-fn budget(ui: &mut Ui, summary: &ExportSummary) {
+fn budget(ui: &mut PageUi<'_>, summary: &ExportSummary) {
     let Some(material) = &summary.material else { return };
-    ui.add_space(layout::SPACE_MD);
-    components::field_title(ui, format!("Engine material \"{material}\""));
+    ui.class("caption material-subhead").text(format!("Engine material \"{material}\""));
     if summary.budget.is_empty() {
-        components::guidance(ui, "No maps needed: every channel is a plain value.");
+        ui.class("hint").text("No maps needed: every channel is a plain value.");
         return;
     }
-    egui::Grid::new("export-budget").num_columns(2).spacing([16.0, 4.0]).show(ui, |ui| {
+    ui.class("material-budget").id("export-budget").element("div", |ui| {
         for line in &summary.budget {
             let name = format!("{} ({})", line.slot.id(), line.mime.trim_start_matches("image/"));
             budget_row(ui, &name, line.bytes, engine_limits::TEXTURE_BYTES);
@@ -502,10 +486,10 @@ fn budget(ui: &mut Ui, summary: &ExportSummary) {
     });
 }
 
-fn budget_row(ui: &mut Ui, name: &str, bytes: usize, limit: usize) {
-    let color = if bytes > limit { colors::danger() } else { colors::muted() };
-    let amount = format!("{} / {}", format_bytes(bytes), format_bytes(limit));
-    ui.label(RichText::new(name).color(colors::text()).size(layout::TYPE_SM));
-    ui.label(RichText::new(amount).color(color).size(layout::TYPE_SM).monospace());
-    ui.end_row();
+fn budget_row(ui: &mut PageUi<'_>, name: &str, bytes: usize, limit: usize) {
+    ui.scope(name, |ui| {
+        ui.text(name);
+        ui.class(if bytes > limit { "code over" } else { "code" });
+        ui.text(format!("{} / {}", format_bytes(bytes), format_bytes(limit)));
+    });
 }

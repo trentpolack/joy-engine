@@ -27,8 +27,6 @@ use joy_node_graph::{
 };
 use joy_ui::theme::colors;
 
-use crate::components;
-
 /// Id salts of the menu and its search field within the canvas's `Ui`.
 const QUICK_ADD_ID: &str = "graph-quick-add";
 const QUICK_ADD_SEARCH_ID: &str = "graph-quick-add-search";
@@ -160,7 +158,7 @@ impl QuickAdd {
                                     if definition.category != category {
                                         category = &definition.category;
                                         ui.add_space(6.0);
-                                        components::caption(ui, category, style::faint());
+                                        style::caption(ui, category, style::faint());
                                         ui.add_space(2.0);
                                     }
                                     let row = item(ui, &definition.title, index == self.highlighted);

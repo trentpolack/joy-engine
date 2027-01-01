@@ -7,4 +7,5 @@
 
 pub mod asset;
 pub mod building_example;
+pub mod hud;
 pub mod presentation;

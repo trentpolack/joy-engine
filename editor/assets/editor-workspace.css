@@ -1,0 +1,125 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+/* Joy Editor's workspace: header, Content Browser, document tabs, and the level editor. */
+
+.workspace-header { display: flex; align-items: center; gap: 8px; flex: none; height: 52px; padding: 0 12px; background: var(--joy-color-header); border-bottom: 1px solid var(--joy-color-line); }
+.brand { display: flex; align-items: center; gap: 10px; margin-right: 8px; white-space: nowrap; }
+.brand-mark, .empty-mark { display: flex; align-items: center; justify-content: center; width: 31px; height: 33px; background: var(--joy-color-accent); color: var(--joy-color-canvas); font: 400 24px/1 var(--joy-type-display); }
+.brand-name { font-size: 15px; font-weight: 700; letter-spacing: 0.8px; }
+.brand-product { color: var(--joy-color-muted); font-size: 15px; font-weight: 500; letter-spacing: 0.8px; }
+.project-name { color: var(--joy-color-text); font-size: 12px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workspace-body { display: flex; flex: 1; min-height: 0; }
+
+.content-browser { flex: none; gap: 10px; padding: 6px 12px 12px; }
+.browser-title { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
+.browser-title .caption, .workspace-body .ru-popup .caption { color: var(--joy-color-muted); }
+.asset-search { display: flex; gap: 6px; }
+.asset-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.new-asset-form { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--joy-color-line); background: var(--joy-color-tabs); }
+.new-asset-form .field-row { grid-template-columns: 42px minmax(0, 1fr); }
+.new-asset-form .row { justify-content: flex-end; }
+.file-tree { margin: 0 -12px; }
+.folder-name { padding: 16px 16px 7px; color: var(--joy-color-muted); font-size: 10px; font-weight: 500; letter-spacing: 0.8px; text-transform: uppercase; }
+.file-item { position: relative; }
+.file-row { display: flex; align-items: center; gap: 9px; width: 100%; height: 35px; padding: 0 12px 0 10px; border: 0; border-left: 2px solid transparent; border-bottom: 1px solid var(--joy-color-line); background: color-mix(in srgb, var(--joy-color-surface) 78%, var(--joy-color-panel)); color: var(--joy-color-text); font: 500 12px/1 var(--joy-type-ui); text-align: left; cursor: pointer; }
+.file-row:hover { background: var(--joy-color-button); }
+.file-row:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: -1px; }
+.file-row.selected { border-left-color: var(--joy-color-accent); background: var(--joy-color-button); }
+.file-row .name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.asset-icon { display: flex; align-items: center; justify-content: center; flex: none; width: 21px; height: 21px; background: var(--joy-color-build-status); color: var(--joy-color-muted); font-size: 10px; font-weight: 700; }
+.asset-icon.kind-joyfx { background: #343047; color: #c8b7eb; }
+.asset-icon.kind-materiallab { background: #4b3327; color: #f0b090; }
+.file-actions { position: absolute; right: 4px; top: 4px; display: none; gap: 3px; }
+.file-item:hover .file-actions, .file-item:focus-within .file-actions, .file-item.selected .file-actions { display: flex; }
+.file-actions .joy-button, .file-actions .ru-menu-head { width: 26px; min-width: 26px; min-height: 26px; height: 26px; padding: 0; background-color: var(--joy-color-surface); }
+.project-details { flex: none; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--joy-color-line); }
+.project-details .joy-section > * > .ru-head { color: var(--joy-color-accent); }
+.project-details .ru-content { gap: 4px; padding: 0 0 8px; }
+.project-details strong { color: var(--joy-color-accent); font-size: 13px; }
+.capability { padding-top: 6px; font-size: 11px; font-weight: 600; }
+.documentation { justify-content: flex-start; }
+
+.document-area { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.document-tabs { display: flex; flex: none; min-height: 36px; overflow-x: auto; scrollbar-width: none; background: var(--joy-color-tabs); border-bottom: 1px solid var(--joy-color-line); }
+.document-tab { display: flex; align-items: center; flex: none; background: var(--joy-color-panel); border-right: 1px solid var(--joy-color-line); border-top: 2px solid transparent; }
+.document-tab.active { border-top-color: var(--joy-color-accent); background: var(--joy-color-surface); }
+.document-tab button { display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 4px 0 10px; border: 0; background: transparent; color: var(--joy-color-muted); font: 500 12px/1 var(--joy-type-ui); cursor: pointer; }
+.document-tab.active button { color: var(--joy-color-text); }
+.document-tab button:hover { color: var(--joy-color-accent-hover); }
+.document-tab button:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: -1px; }
+.document-tab .asset-icon { width: 18px; height: 18px; font-size: 9px; }
+.document-tab .close { padding: 0 9px 0 5px; }
+.document-tab .close svg { width: 11px; height: 11px; }
+.tab-marker { width: 6px; height: 6px; border-radius: 50%; background: var(--joy-color-accent-hover); }
+.tab-marker.conflict { background: var(--joy-color-danger); }
+.document-toolbar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 42px; padding: 5px 12px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); }
+.tool-badge { padding: 5px 8px; background: var(--joy-color-build-status); color: var(--joy-color-accent); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; line-height: 1; }
+.rule { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--joy-color-line); }
+.document-bar { display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 12px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); }
+.document-bar.conflict { background: color-mix(in srgb, var(--joy-color-danger) 22%, var(--joy-color-canvas)); }
+.document-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+
+.empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; flex: 1; background: var(--joy-color-document); text-align: center; pointer-events: auto; }
+.empty-mark { width: 48px; height: 51px; margin-bottom: 26px; font-size: 38px; }
+.empty-state h1 { font-size: 24px; font-weight: 500; letter-spacing: -0.5px; }
+.empty-line { color: var(--joy-color-muted); font-size: 13px; line-height: 1.8; }
+.empty-copy { margin: 18px 0 22px; }
+.empty-foot { margin-top: 20px; color: var(--joy-color-muted); font-size: 10px; opacity: 0.7; }
+.source-view { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.source-message { padding: 10px 14px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); font-size: 12px; pointer-events: auto; }
+
+.workspace-footer { display: flex; align-items: center; gap: 14px; flex: none; height: 28px; padding: 0 15px; background: color-mix(in srgb, var(--joy-color-panel) 70%, var(--joy-color-header)); border-top: 1px solid var(--joy-color-line); color: var(--joy-color-muted); font-size: 10px; }
+.status-dot { flex: none; width: 5px; height: 5px; border-radius: 50%; background: var(--joy-color-success); }
+.status-line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.footer-context { flex: none; letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap; }
+.help-section { padding-top: 12px; border-top: 1px solid var(--joy-color-line); }
+.help-section h3 { padding-bottom: 6px; color: var(--joy-color-accent); font-size: 13px; }
+.help-section .ru-text { padding-bottom: 8px; color: var(--joy-color-muted); }
+.prompt { font-size: 14px; line-height: 1.5; }
+
+/* Level editor. */
+.outliner { padding: 10px 12px; gap: 8px; }
+.outliner .scroll { margin: 0 -12px; }
+.entity-row { display: flex; align-items: center; gap: 10px; width: 100%; height: 32px; padding: 0 12px; border: 0; border-left: 2px solid transparent; background: transparent; color: var(--joy-color-text); font: 500 12px/1 var(--joy-type-ui); text-align: left; cursor: pointer; }
+.entity-row::before { content: ""; flex: none; width: 7px; height: 7px; background: var(--joy-color-slider-edge); transform: rotate(45deg); }
+.entity-row:hover { background: var(--joy-color-surface); }
+.entity-row:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: -1px; }
+.entity-row.selected { border-left-color: var(--joy-color-accent); background: var(--joy-color-button); }
+.entity-row.selected::before { background: var(--joy-color-accent); }
+.entity-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.entity-kind { flex: none; max-width: 45%; overflow: hidden; color: var(--joy-color-muted); font-size: 11px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.viewport-bar { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; justify-content: space-between; }
+.viewport-bar > * { pointer-events: auto; }
+.viewport-hints { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; justify-content: space-between; color: var(--joy-color-muted); font: 11px/1 var(--joy-type-code); }
+.viewport-axes { color: var(--joy-color-slider-edge); }
+.view-settings { min-width: 220px; }
+.inspector { padding: 12px 14px 20px; }
+.inspector .stack { gap: 7px; }
+.inspector-heading { display: flex; align-items: baseline; gap: 8px; padding-top: 12px; color: var(--joy-color-accent); font-size: 12px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+.linked-object { display: flex; flex-direction: column; gap: 6px; padding: 10px; border-left: 2px solid var(--joy-color-accent); background: var(--joy-color-surface); }
+.wrap { display: flex; flex-wrap: wrap; gap: 6px; }
+.channels { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; flex: 1; min-width: 0; }
+.channel { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.channel-label { color: var(--joy-color-muted); font: 10px/1 var(--joy-type-code); }
+.property { display: flex; flex-direction: column; gap: 3px; padding-bottom: 6px; }
+.property.inactive { opacity: 0.5; }
+.property-label { color: var(--joy-color-muted); font-size: 11px; }
+.property.issue > .property-label { color: var(--joy-color-danger); }
+.property-row { display: flex; align-items: center; gap: 6px; }
+.property-value { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.property-value > .joy-select { flex: 1; }
+.property-row > .remove { width: 22px; min-height: 22px; height: 22px; padding: 0; }
+.color-strip { height: 6px; }
+.component { padding: 2px 10px; border: 1px solid var(--joy-color-line); background: color-mix(in srgb, var(--joy-color-header) 60%, var(--joy-color-panel)); }
+.component .ru-content, .property-group .ru-content { padding: 2px 0 8px; gap: 4px; }
+.property-group > .joy-section > * > .ru-head { min-height: 30px; color: var(--joy-color-text); font-size: 12px; font-weight: 600; }
+.property-group.issue > .joy-section > * > .ru-head { color: var(--joy-color-danger); }
+/* The source editor draws under the page, so while it is open the panel is clear there, to the eye and the pointer, and
+   its shadow is the background around it. */
+.component-source { position: relative; height: 220px; display: flex; }
+.component-source::before { content: ""; position: absolute; inset: 0; z-index: -1; box-shadow: 0 0 0 4000px var(--joy-color-panel); }
+.pane-right:has(.component-source) { isolation: isolate; background: transparent; }
+.pane-right:has(.component-source), .pane-right :has(.component-source) { pointer-events: none; }
+.pane-right:has(.component-source) > :not(:has(.component-source)), .pane-right :has(.component-source) > :not(:has(.component-source)):not(.component-source) { pointer-events: auto; }
+.pane-right:has(.component-source) > .panel-heading { background: var(--joy-color-panel); }

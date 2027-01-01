@@ -58,12 +58,12 @@ The format began in JavaScript, and its bytes are fixed: numbers print as `Strin
 Give a tool its own `ComputeDevice` rather than the window's: wgpu will not reconfigure a surface while another thread submits to its device.
 
 ## Graph Editor
-`development::graph_editor` draws and edits a graph with the kit's look. `EditorSession<S, T>` owns the open document, selection, pinned preview node, clipboard, unsaved flag, and history; every edit is one labeled undo step. The panels borrow it each frame:
+`development::graph_editor` draws and edits a graph with the kit's look: the library and inspector build on the tool's [editor page](rust-authoring.md#editor-pages), and the canvas draws with egui in a slot of it. `EditorSession<S, T>` owns the open document, selection, pinned preview node, clipboard, unsaved flag, and history; every edit is one labeled undo step. The panels borrow it each frame:
 
 - `GraphCanvas`: pan and zoom, nodes with thumbnails and statuses, wiring with valid targets lit, marquee selection, the shortcuts, and quick-add (right-click, double-click, or Tab; a wire dropped on empty canvas opens it filtered to nodes that accept the wire). Set `wheel_zooms` for every wheel to zoom instead of pan.
 - `LibraryPanel`: every node type by category, searchable; click to add, or drag onto the canvas.
 - `NodeInspector`: the selected node's label, pin, parameters, and status. It returns `false` when no single node is selected, so the tool can draw its document's settings.
 - `NodeGallery`: the thumbnails and statuses a tool shows on its nodes, from evaluation reports.
-- `controls`: one control per parameter kind, built on the kit's numeric fields, for tools' own settings too.
+- `PageParams` and `param_row`: one control per parameter kind, and the titled row they sit in, for tools' own settings too.
 
 A tool implements `EditorHost<S>` for what differs: category colors, thumbnails, unit hints, ramp presets, file requests, and extra inspector content. Every method has a default. Read `EditorSession::take_events()` after drawing to start evaluation and report repairs. `crates/joy-authoring/src/graph_editor/mod.test.rs` holds a small complete editor.

@@ -2,11 +2,13 @@
 // Licensed under the MIT License.
 
 //! [`JoyEditor`]: the workspace as a `joy_engine::App`. The shell owns the window (or browser canvas), the renderer,
-//! and input; the editor draws its chrome with egui and drives only the active tab: the level editor renders its
+//! and input; the editor builds its chrome as an HTML page over egui and drives only the active tab: the level editor renders its
 //! viewport through the shared renderer, and a hosted tool receives its frame phases with the tab area as its hosting
 //! rectangle. Inactive tabs receive nothing, so their previews suspend.
 
+use joy_engine::development::page::EditorPage;
 use joy_engine::egui;
+use joy_engine::game_ui::GamePage;
 use joy_engine::rendering::GpuCapabilities;
 use joy_engine::runtime::{
     App,
@@ -23,7 +25,10 @@ use crate::workspace::main::{
     Workspace,
 };
 use crate::workspace::tool_bridge::ToolRegistry;
-use crate::workspace::ui::WorkspaceView;
+use crate::workspace::ui::{
+    self,
+    WorkspaceView,
+};
 
 /// How to build an editor.
 pub struct EditorOptions {
@@ -43,6 +48,7 @@ pub struct EditorOptions {
 pub struct JoyEditor {
     workspace: Workspace,
     view: WorkspaceView,
+    page: EditorPage,
     requested_project: Option<String>,
     startup_message: Option<String>,
     quit_confirmed: bool,
@@ -53,7 +59,10 @@ pub struct JoyEditor {
 impl JoyEditor {
     /// An editor over `options.store`; projects are discovered when the shell starts it.
     pub fn new(options: EditorOptions) -> Self {
+        let mut styles = vec![ui::STYLES];
+        styles.extend(options.tools.styles());
         Self {
+            page: EditorPage::new(&styles),
             view: WorkspaceView::new(options.storage.clone()),
             workspace: Workspace::new(options.store, options.storage, options.tools),
             requested_project: options.project,
@@ -82,7 +91,12 @@ impl JoyEditor {
     /// The rectangle of a named control from the latest UI pass (logical points), such as `save`, `search`,
     /// `row:assets/level.joylevel`, `add-box`, or `viewport`.
     pub fn control(&self, name: &str) -> Option<egui::Rect> {
-        self.view.controls.get(name)
+        self.page.rect(name).or_else(|| self.view.controls.get(name))
+    }
+
+    /// The editor's page.
+    pub fn page(&mut self) -> &mut GamePage {
+        self.page.page()
     }
 
     /// Whether the author confirmed quitting.
@@ -168,12 +182,16 @@ impl App for JoyEditor {
         Ok(())
     }
 
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        Some(self.page.page())
+    }
+
     fn ui(&mut self, context: &egui::Context, frame: &mut Frame<'_>) {
         if !self.themed {
             self.view.restore_theme(context);
             self.themed = true;
         }
-        self.view.show(context, &mut self.workspace);
+        self.view.show(context, &mut self.page, &mut self.workspace);
         if self.view.take_commands().quit {
             self.quit_confirmed = true;
             frame.request_exit();

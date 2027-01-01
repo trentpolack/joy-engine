@@ -100,6 +100,27 @@ pub struct RenderTarget<'a> {
 }
 
 impl RenderTarget<'_> {
+    /// Clear a frame the app left undrawn to black, so it never shows an earlier one. The shells call it after the
+    /// render phase.
+    pub(crate) fn finish(self) {
+        if self.drawn {
+            return;
+        }
+        self.encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("clear"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: self.output,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+                depth_slice: None,
+            })],
+            ..Default::default()
+        });
+    }
+
     /// Render `scene` from `camera` with this frame's lighting and transient geometry.
     pub fn draw(
         &mut self,

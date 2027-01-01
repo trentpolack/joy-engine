@@ -5,7 +5,7 @@
 //! outlines, temporal antialiasing, motion blur, reflections, fog, clustered volumetric lighting, adaptive exposure,
 //! and HDR bloom) over 27 shadowed point lights.
 //!
-//!     cargo run --example scene-effects
+//!     cargo run --features game-ui --example scene-effects
 //!     node scripts/rust/build-web.mjs --example scene-effects
 //!
 //! Drag to orbit and scroll to zoom. Scene effects need a WebGPU-class backend (Vulkan, Metal, DirectX 12, or browser
@@ -33,7 +33,7 @@ fn options() -> ShellOptions {
 }
 
 fn start() {
-    if let Err(error) = run(options(), SceneEffectsExample::new()) {
+    if let Err(error) = SceneEffectsExample::new().and_then(|lab| Ok(run(options(), lab)?)) {
         joy_engine::log::error!("{error}");
     }
 }

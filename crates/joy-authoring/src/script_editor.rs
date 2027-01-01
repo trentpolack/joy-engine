@@ -152,7 +152,6 @@ pub struct ScriptEditor {
     document_symbols: Option<DocumentSymbolProvider>,
     items: Vec<CompletionItem>,
     read_only: bool,
-    background: Color32,
     diagnostics: Vec<ScriptDiagnostic>,
     completion: Option<CompletionState>,
     pending_line: Option<usize>,
@@ -171,7 +170,6 @@ impl ScriptEditor {
             document_symbols: None,
             items: Vec::new(),
             read_only: false,
-            background: colors::script(),
             diagnostics: Vec::new(),
             completion: None,
             pending_line: None,
@@ -189,7 +187,6 @@ impl ScriptEditor {
     /// Read-only presentation: selectable text with highlighting, no language tools, on the surface fill (JSON views).
     pub fn read_only(mut self) -> Self {
         self.read_only = true;
-        self.background = colors::surface();
         self
     }
 
@@ -438,7 +435,8 @@ impl ScriptEditor {
         }
         let scrolling = ui.input(|input| input.is_scrolling());
 
-        let frame = egui::Frame::new().fill(self.background).stroke(Stroke::new(layout::BORDER_THIN, colors::line()));
+        let background = if self.read_only { colors::surface() } else { colors::script() };
+        let frame = egui::Frame::new().fill(background).stroke(Stroke::new(layout::BORDER_THIN, colors::line()));
         let scroll_id = self.id.with("scroll");
         let mut drawn = None;
         frame.show(ui, |ui| {

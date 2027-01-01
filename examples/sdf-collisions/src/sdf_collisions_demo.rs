@@ -7,10 +7,12 @@
 //!
 //! Drag orbits, the wheel zooms, Space drops more props, P pauses, and R empties both bins and starts over.
 
+use joy_engine::game_ui::GamePage;
 use joy_engine::prelude::*;
 use joy_engine::rendering::ShiftedCamera;
 use joy_engine::runtime::{
     Stopwatch,
+    development_dock_height,
     launch_parameter,
 };
 
@@ -26,7 +28,7 @@ use super::config::sdf_collisions_config::{
     VIEW,
 };
 use super::hud::{
-    self,
+    Hud,
     HudCommand,
     HudView,
     sidebar_width,
@@ -97,6 +99,10 @@ pub struct SdfCollisionsDemo {
     render_samples: Vec<f64>,
     backend: &'static str,
     benchmark: Option<String>,
+
+    // The sidebar, and the height the development dock covered in the last frame, in logical pixels.
+    hud: Hud,
+    dock_height: f32,
 }
 
 impl SdfCollisionsDemo {
@@ -129,6 +135,8 @@ impl SdfCollisionsDemo {
             render_samples: Vec::new(),
             backend: "starting",
             benchmark: None,
+            hud: Hud::new()?,
+            dock_height: 0.0,
         })
     }
 
@@ -210,6 +218,14 @@ impl App for SdfCollisionsDemo {
             self.reset();
         }
 
+        for command in self.hud.take_commands() {
+            self.apply(command);
+        }
+
+        // Scrolling over the sidebar stays with it.
+        let distance = self.camera.distance * (frame.input.scroll().y * VIEW.zoom_sensitivity).exp();
+        self.camera.distance = distance.clamp(VIEW.distance_limits.0, VIEW.distance_limits.1);
+
         let pointer = frame.input.pointer();
         if frame.input.action(ORBIT_ACTION).down && pointer.active {
             if let Some(previous) = self.drag {
@@ -259,7 +275,7 @@ impl App for SdfCollisionsDemo {
         Ok(())
     }
 
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
+    fn presentation(&mut self, frame: &mut Frame<'_>) -> AppResult {
         let sdf = self.sdf_bin.snapshot();
         let boxes = self.box_bin.snapshot();
         let render_milliseconds = if self.render_samples.is_empty() {
@@ -277,15 +293,16 @@ impl App for SdfCollisionsDemo {
             render_milliseconds,
             benchmark: self.benchmark.as_deref(),
         };
-        for command in hud::draw(context, &view) {
-            self.apply(command);
-        }
+        self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
+        self.hud.publish(&view, self.dock_height);
+        Ok(())
+    }
 
-        // Wheel zoom belongs to the canvas, not to the scrolling sidebar.
-        let scroll = context.input(|input| input.smooth_scroll_delta.y);
-        if scroll != 0.0 && !context.is_pointer_over_egui() {
-            let distance = self.camera.distance * (-scroll * VIEW.zoom_sensitivity).exp();
-            self.camera.distance = distance.clamp(VIEW.distance_limits.0, VIEW.distance_limits.1);
-        }
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        Some(self.hud.page_mut())
+    }
+
+    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
+        self.dock_height = development_dock_height(context);
     }
 }

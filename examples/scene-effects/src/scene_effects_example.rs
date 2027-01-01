@@ -10,21 +10,10 @@
 //! fog needs compute shaders; on WebGL 2 the controls report it unavailable while the other effects and HDR bloom run.
 
 use joy_engine::development::{
-    EffectPreset,
     EffectQuality,
     SceneEffectsControls,
-    dock,
 };
-use joy_engine::egui::{
-    Align2,
-    Color32,
-    FontId,
-    Id,
-    Margin,
-    RichText,
-    Stroke,
-    Vec2 as UiVec2,
-};
+use joy_engine::game_ui::GamePage;
 use joy_engine::math::deterministic;
 use joy_engine::prelude::*;
 use joy_engine::rendering::scene_effects::SceneEffectsOptions;
@@ -32,7 +21,10 @@ use joy_engine::rendering::{
     RendererDiagnostics,
     ShiftedCamera,
 };
-use joy_engine::runtime::Stopwatch;
+use joy_engine::runtime::{
+    Stopwatch,
+    development_dock_height,
+};
 
 use super::config::{
     AMBIENT,
@@ -48,7 +40,6 @@ use super::config::{
     CAMERA_TARGET,
     CAMERA_YAW,
     CLEAR_COLOR,
-    EFFECT_NOTES,
     MAXIMUM_STEP_SECONDS,
     OBJECT_MOTION,
     ORBIT_SENSITIVITY,
@@ -59,6 +50,11 @@ use super::config::{
     ZOOM_SENSITIVITY,
     post_process_settings,
     quality_config,
+};
+use super::hud::{
+    Hud,
+    HudView,
+    LabCommand,
 };
 use super::room::{
     MOVING_POSITION,
@@ -77,31 +73,6 @@ const MEDIUM_VIEWPORT: f32 = 850.0;
 /// Viewports narrower than this stack the controls in a bottom sheet of [`SHEET_FRACTION`] of the height.
 const NARROW_VIEWPORT: f32 = 600.0;
 const SHEET_FRACTION: f32 = 0.4;
-
-/// Overlay text inset from the viewport edges.
-const OVERLAY_MARGIN: UiVec2 = UiVec2::new(30.0, 24.0);
-
-// The lab's palette.
-const SIDEBAR_FILL: Color32 = Color32::from_rgb(0x19, 0x1e, 0x29);
-const SIDEBAR_LINE: Color32 = Color32::from_rgb(0x2b, 0x33, 0x43);
-const TEXT: Color32 = Color32::from_rgb(0xe8, 0xed, 0xf5);
-const MUTED: Color32 = Color32::from_rgb(0xb7, 0xc0, 0xd3);
-const DETAIL: Color32 = Color32::from_rgb(0x9b, 0xa9, 0xc0);
-const ACCENT: Color32 = Color32::from_rgb(0xfe, 0xa4, 0x65);
-
-/// A user request from the sidebar, applied after drawing it.
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum LabCommand {
-    Baseline,
-    Combined,
-    Motion { object: bool, camera: bool },
-    Paused(bool),
-    Time(f64),
-    Step,
-    CameraCut,
-    ReplaceScene,
-    ResetHistory,
-}
 
 /// Where the controls cover the canvas, in logical pixels.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -156,6 +127,8 @@ pub struct LabSnapshot {
     pub alternate_room: bool,
     /// Camera heading in radians.
     pub camera_yaw: f32,
+    /// Distance from the camera to its target in world units.
+    pub camera_distance: f32,
     /// Point lights in the room.
     pub lights: usize,
     /// Point lights set to cast shadows.
@@ -197,17 +170,15 @@ pub struct SceneEffectsExample {
     color_format: String,
     stats: String,
     capabilities: String,
-}
 
-impl Default for SceneEffectsExample {
-    fn default() -> Self {
-        Self::new()
-    }
+    hud: Hud,
+    /// The height the development dock covered in the last frame, in logical pixels.
+    dock_height: f32,
 }
 
 impl SceneEffectsExample {
     /// The lab with every effect off, the clock frozen at two seconds, and the default camera.
-    pub fn new() -> Self {
+    pub fn new() -> AppResult<Self> {
         let camera = OrbitCamera {
             target: CAMERA_TARGET,
             radius: CAMERA_RADIUS,
@@ -218,11 +189,8 @@ impl SceneEffectsExample {
             pitch: CAMERA_PITCH,
             ..OrbitCamera::default()
         };
-        let controls = SceneEffectsControls::new()
-            .with_tuning(quality_config)
-            .with_bloom_strength(BLOOM_STRENGTH)
-            .with_default_open(true);
-        Self {
+        let controls = SceneEffectsControls::new().with_tuning(quality_config).with_bloom_strength(BLOOM_STRENGTH);
+        Ok(Self {
             room: create_room(false),
             camera,
             controls,
@@ -243,7 +211,9 @@ impl SceneEffectsExample {
             color_format: "unknown".to_owned(),
             stats: "Initializing renderer…".to_owned(),
             capabilities: "Awaiting device…".to_owned(),
-        }
+            hud: Hud::new()?,
+            dock_height: 0.0,
+        })
     }
 
     /// Turn deterministic sine motion of the block and the camera on or off.
@@ -293,12 +263,12 @@ impl SceneEffectsExample {
 
     fn apply(&mut self, command: LabCommand) {
         match command {
-            LabCommand::Baseline => self.controls.select_preset(EffectPreset::Off),
-            LabCommand::Combined => self.controls.select_preset(EffectPreset::Combined),
-            LabCommand::Motion {
-                object,
-                camera,
-            } => self.set_motion(object, camera),
+            LabCommand::Preset(preset) => self.controls.select_preset(preset),
+            LabCommand::Quality(quality) => self.controls.select_quality(quality),
+            LabCommand::Effect(name, enabled) => self.controls.toggle(name, enabled),
+            LabCommand::Bloom(enabled) => self.controls.toggle_bloom(enabled),
+            LabCommand::ObjectMotion(object) => self.set_motion(object, self.camera_motion),
+            LabCommand::CameraMotion(camera) => self.set_motion(self.object_motion, camera),
             LabCommand::Paused(paused) => self.set_paused(paused),
             LabCommand::Time(seconds) => self.set_time(seconds),
             LabCommand::Step => self.step(),
@@ -335,148 +305,6 @@ impl SceneEffectsExample {
             self.time_seconds,
             mean(&self.encode_samples),
             mean(&self.cadence_samples),
-        );
-    }
-
-    // -----------------------------------------------------------------------------------------------------------------
-    // Interface
-    // -----------------------------------------------------------------------------------------------------------------
-
-    /// The CONFIG, editor, and capabilities sections, beside the canvas or stacked beneath it.
-    fn sidebar(&mut self, context: &egui::Context, layout: Layout, commands: &mut Vec<LabCommand>) {
-        let screen = context.content_rect();
-        let (anchor, size) = if layout.bottom > 0.0 {
-            (Align2::LEFT_BOTTOM, UiVec2::new(screen.width(), layout.bottom))
-        } else {
-            (Align2::RIGHT_TOP, UiVec2::new(layout.right, screen.height()))
-        };
-        let margin = if layout.right == SIDEBAR_WIDTH { 18 } else { 12 };
-        let reserved = dock::reserved_height(context);
-        egui::Area::new(Id::new("scene-effects-sidebar")).anchor(anchor, UiVec2::ZERO).constrain(false).show(
-            context,
-            |ui| {
-                egui::Frame::new()
-                    .fill(SIDEBAR_FILL)
-                    .stroke(Stroke::new(1.0, SIDEBAR_LINE))
-                    .inner_margin(Margin::same(margin))
-                    .show(ui, |ui| {
-                        let inner = size - UiVec2::splat(f32::from(margin) * 2.0);
-                        ui.set_width(inner.x);
-                        ui.set_height(inner.y);
-                        ui.visuals_mut().override_text_color = Some(TEXT);
-                        ui.visuals_mut().selection.bg_fill = ACCENT;
-                        egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                            self.sidebar_contents(ui, commands);
-                            // The development dock sits over the bottom-right corner.
-                            ui.add_space(reserved);
-                        });
-                    });
-            },
-        );
-    }
-
-    fn sidebar_contents(&mut self, ui: &mut egui::Ui, commands: &mut Vec<LabCommand>) {
-        egui::CollapsingHeader::new(RichText::new("CONFIG").strong()).default_open(true).show(ui, |ui| {
-            self.controls.ui(ui);
-            ui.horizontal(|ui| {
-                if ui.button("All off").clicked() {
-                    commands.push(LabCommand::Baseline);
-                }
-                if ui.button("Combined").clicked() {
-                    commands.push(LabCommand::Combined);
-                }
-            });
-
-            ui.add_space(10.0);
-            ui.label(RichText::new("Temporal tests").strong().color(TEXT));
-            let (mut object, mut camera) = (self.object_motion, self.camera_motion);
-            let object_changed = ui.checkbox(&mut object, "Moving object").changed();
-            let camera_changed = ui.checkbox(&mut camera, "Camera motion").changed();
-            if object_changed || camera_changed {
-                commands.push(LabCommand::Motion {
-                    object,
-                    camera,
-                });
-            }
-            let mut paused = self.paused;
-            if ui.checkbox(&mut paused, "Fixed simulation time").changed() {
-                commands.push(LabCommand::Paused(paused));
-            }
-            ui.horizontal(|ui| {
-                ui.label("Time (seconds)");
-                let mut seconds = self.time_seconds;
-                let field =
-                    egui::DragValue::new(&mut seconds).speed(STEP_SECONDS).range(0.0..=f64::MAX).fixed_decimals(4);
-                if ui.add(field).changed() {
-                    commands.push(LabCommand::Time(seconds));
-                }
-            });
-            ui.horizontal_wrapped(|ui| {
-                for (label, command) in [
-                    ("Step 1/60 s", LabCommand::Step),
-                    ("Camera cut", LabCommand::CameraCut),
-                    ("Replace scene", LabCommand::ReplaceScene),
-                    ("Reset history", LabCommand::ResetHistory),
-                ] {
-                    if ui.button(label).clicked() {
-                        commands.push(command);
-                    }
-                }
-            });
-        });
-        ui.separator();
-        egui::CollapsingHeader::new(RichText::new("EFFECT GUIDE").strong()).show(ui, |ui| {
-            for (label, detail) in EFFECT_NOTES {
-                ui.label(RichText::new(label).color(TEXT));
-                ui.label(RichText::new(detail).small().color(DETAIL));
-                ui.add_space(4.0);
-            }
-        });
-        egui::CollapsingHeader::new(RichText::new("JOY-EDITOR").strong()).show(ui, |ui| {
-            ui.label(
-                RichText::new(
-                    "This procedural test scene is configured here. Launch the separate editor with npm run dev:editor.",
-                )
-                .small()
-                .color(DETAIL),
-            );
-        });
-        egui::CollapsingHeader::new(RichText::new("Capabilities").strong()).show(ui, |ui| {
-            ui.label(RichText::new(&self.capabilities).monospace().size(11.0).color(DETAIL));
-        });
-        ui.add_space(8.0);
-        ui.label(
-            RichText::new(
-                "CPU frame encoding and frame cadence are measured separately. GPU execution time is unavailable in \
-                 this example.",
-            )
-            .small()
-            .color(DETAIL),
-        );
-    }
-
-    /// Title and subtitle over the top-left of the viewport.
-    fn header(context: &egui::Context) {
-        egui::Area::new(Id::new("scene-effects-header"))
-            .anchor(Align2::LEFT_TOP, OVERLAY_MARGIN)
-            .interactable(false)
-            .show(context, |ui| {
-                ui.label(RichText::new("JOY ENGINE / RENDERING LAB").size(11.0).color(MUTED));
-                ui.label(RichText::new("LIGHT / SPACE").font(FontId::proportional(40.0)).color(TEXT));
-                ui.label(RichText::new("A reproducible room for scene effects.").size(13.0).color(MUTED));
-            });
-    }
-
-    /// Controls hint and statistics over the bottom-left of the viewport.
-    fn footer(&self, context: &egui::Context, layout: Layout) {
-        let offset = UiVec2::new(OVERLAY_MARGIN.x, -OVERLAY_MARGIN.y - layout.bottom);
-        egui::Area::new(Id::new("scene-effects-footer")).anchor(Align2::LEFT_BOTTOM, offset).interactable(false).show(
-            context,
-            |ui| {
-                ui.label(RichText::new("Drag to orbit · scroll to zoom").size(13.0).color(MUTED));
-                // Statistics keep their lines, as the page's preformatted block does.
-                ui.add(egui::Label::new(RichText::new(&self.stats).monospace().size(11.0).color(TEXT)).extend());
-            },
         );
     }
 }
@@ -551,6 +379,7 @@ impl SceneEffectsExample {
             delta_seconds: self.delta_seconds,
             alternate_room: self.alternate_room,
             camera_yaw: self.camera.yaw,
+            camera_distance: self.camera.distance,
             lights: self.room.lights.len(),
             casting_lights: self.room.lights.iter().filter(|light| light.casts_shadow).count(),
             meshes: self.room.scene.len(),
@@ -567,6 +396,14 @@ impl App for SceneEffectsExample {
     }
 
     fn input(&mut self, frame: &mut Frame<'_>) -> AppResult {
+        for command in self.hud.take_commands(&self.controls) {
+            self.apply(command);
+        }
+
+        // Scrolling over the controls stays with them.
+        let distance = self.camera.distance * (frame.input.scroll().y * ZOOM_SENSITIVITY).exp();
+        self.camera.distance = distance.clamp(CAMERA_DISTANCE_LIMITS.0, CAMERA_DISTANCE_LIMITS.1);
+
         let pointer = frame.input.pointer();
         if frame.input.action(ORBIT_ACTION).down && pointer.active {
             if let Some(previous) = self.drag {
@@ -642,22 +479,27 @@ impl App for SceneEffectsExample {
         Ok(())
     }
 
-    fn ui(&mut self, context: &egui::Context, frame: &mut Frame<'_>) {
-        let layout = Layout::for_viewport(frame.viewport.logical_size);
-        let mut commands = Vec::new();
-        self.sidebar(context, layout, &mut commands);
-        Self::header(context);
-        self.footer(context, layout);
-        for command in commands {
-            self.apply(command);
-        }
+    fn presentation(&mut self, frame: &mut Frame<'_>) -> AppResult {
+        let view = HudView {
+            controls: &self.controls,
+            object_motion: self.object_motion,
+            camera_motion: self.camera_motion,
+            paused: self.paused,
+            time_seconds: self.time_seconds,
+            stats: &self.stats,
+            capabilities: &self.capabilities,
+        };
+        self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
+        self.hud.publish(&view, self.dock_height);
+        Ok(())
+    }
 
-        // Wheel zoom belongs to the canvas, not to scrolling panels.
-        let scroll = context.input(|input| input.smooth_scroll_delta.y);
-        if scroll != 0.0 && !context.is_pointer_over_egui() {
-            let distance = self.camera.distance * (-scroll * ZOOM_SENSITIVITY).exp();
-            self.camera.distance = distance.clamp(CAMERA_DISTANCE_LIMITS.0, CAMERA_DISTANCE_LIMITS.1);
-        }
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        Some(self.hud.page_mut())
+    }
+
+    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
+        self.dock_height = development_dock_height(context);
     }
 }
 

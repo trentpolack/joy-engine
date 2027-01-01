@@ -28,6 +28,11 @@ use joy_engine::{
     HeadlessShell,
 };
 
+use super::page_driver::{
+    PageDriver,
+    WINDOWS,
+};
+
 #[test]
 fn props_bake_into_colliders_that_fit_their_meshes() {
     let library = PropLibrary::load().unwrap();
@@ -114,4 +119,31 @@ fn press(shell: &mut HeadlessShell, demo: &mut SdfCollisionsDemo, code: &str) {
     shell.run_frames(demo, 1).unwrap();
     shell.input().handle_key(code, false);
     shell.run_frames(demo, 1).unwrap();
+}
+
+/// The sidebar's buttons do what the keys do, and give the keyboard back.
+#[test]
+fn the_sidebar_drops_pauses_and_resets_props() {
+    for (width, height, window) in WINDOWS {
+        let options = HeadlessOptions {
+            width,
+            height,
+            input: input_map(),
+            ..Default::default()
+        };
+        let Some(mut driver) = PageDriver::start(options, SdfCollisionsDemo::new().unwrap()) else {
+            return;
+        };
+        driver.click("pause");
+        assert!(driver.app.snapshot().paused);
+        press(&mut driver.shell, &mut driver.app, key::SPACE);
+        driver.settle();
+        assert!(driver.app.snapshot().paused, "Space no longer presses the button");
+        assert_eq!(driver.app.snapshot().sdf.target, SPAWN.initial_count + SPAWN.burst);
+        driver.click("drop-more");
+        assert_eq!(driver.app.snapshot().sdf.target, SPAWN.initial_count + (SPAWN.burst * 2));
+        driver.capture(&format!("page-sdf-collisions-{window}.png"));
+        driver.click("reset");
+        assert_eq!(driver.app.snapshot().sdf.target, SPAWN.initial_count);
+    }
 }

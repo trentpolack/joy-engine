@@ -1,18 +1,16 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Tests for the graph editor: a small editor laid out as tools lay it out, driven headlessly through egui's
-//! accessibility tree: quick-add, wiring, parameter edits with undo and redo, marquee and delete, and copy and paste.
+//! Tests for the graph editor: a small editor laid out as tools lay it out, with the library and inspector on a page and
+//! the canvas in egui, driven headlessly: quick-add, wiring, parameter edits with undo and redo, marquee and delete, and
+//! copy and paste.
 
 use std::collections::HashMap;
 use std::sync::Arc;
 
-use egui::accesskit::Role;
 use egui::{
     Event,
-    Frame,
     Key,
-    Margin,
     Modifiers,
     PointerButton,
     Pos2,
@@ -21,6 +19,7 @@ use egui::{
     pos2,
     vec2,
 };
+use joy_game_ui::PageModifiers;
 use joy_node_graph::{
     CurvePoint,
     Graph,
@@ -41,6 +40,15 @@ use joy_node_graph::{
 use serde::Serialize;
 
 use super::*;
+use crate::page::{
+    self,
+    EditorPage,
+};
+
+/// The window, with the library and inspector columns beside the canvas.
+const WINDOW: Vec2 = vec2(1280.0, 800.0);
+const LIBRARY_WIDTH: f32 = 180.0;
+const INSPECTOR_WIDTH: f32 = 330.0;
 
 /// How far the clock moves per pass: slow enough that separate clicks never read as a double-click.
 const PASS_SECONDS: f64 = 0.25;
@@ -260,23 +268,29 @@ impl Editor {
         }
     }
 
-    fn ui(&mut self, ui: &mut egui::Ui) {
+    /// Build the library and the inspector.
+    fn build(&mut self, page: &mut EditorPage) {
         self.host.refresh(&self.session);
-        egui::Panel::left("library")
-            .exact_size(180.0)
-            .resizable(false)
-            .frame(Frame::new())
-            .show(ui, |ui| self.library.ui(ui, &mut self.session, &mut self.canvas, &self.host));
-        egui::Panel::right("inspector")
-            .exact_size(330.0)
-            .resizable(false)
-            .frame(Frame::new().inner_margin(Margin::same(14)))
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    self.inspector.ui(ui, &mut self.session, &mut self.host);
-                });
+        let column = |side: &str, width: f32| {
+            format!(
+                "position: absolute; {side}: 0; top: 0; width: {width}px; height: 100%; display: flex; overflow: auto"
+            )
+        };
+        page.build(|ui, fields| {
+            ui.style(&column("left", LIBRARY_WIDTH));
+            page::element(ui, "div", "panel", "library", |ui| {
+                self.library.build(ui, fields, &mut self.session, &mut self.canvas, &self.host);
             });
-        egui::CentralPanel::no_frame().show(ui, |ui| {
+            ui.style(&column("right", INSPECTOR_WIDTH));
+            page::element(ui, "div", "panel", "inspector", |ui| {
+                self.inspector.build(ui, fields, &mut self.session, &mut self.host);
+            });
+        });
+    }
+
+    fn ui(&mut self, ui: &mut egui::Ui) {
+        let canvas = Rect::from_min_max(pos2(LIBRARY_WIDTH, 0.0), pos2(WINDOW.x - INSPECTOR_WIDTH, WINDOW.y));
+        ui.scope_builder(egui::UiBuilder::new().max_rect(canvas), |ui| {
             self.canvas.ui(ui, &mut self.session, &mut self.host);
         });
         undo_shortcuts(ui, &mut self.session);
@@ -286,13 +300,14 @@ impl Editor {
 
 /// One widget of the accessibility tree.
 struct Widget {
-    role: Role,
     label: String,
     rect: Rect,
 }
 
-/// The editor in a headless egui context: events queue until the next pass, and widgets are found by their label.
+/// The editor in a headless egui context under its page: events queue until the next pass, and widgets are found by their
+/// label.
 struct Harness {
+    page: EditorPage,
     context: egui::Context,
     editor: Editor,
     events: Vec<Event>,
@@ -305,6 +320,7 @@ fn editor_harness(graph: Graph) -> Harness {
     joy_ui::theme::apply_editor(&context);
     context.enable_accesskit();
     let mut harness = Harness {
+        page: EditorPage::new(&[]),
         context,
         editor: Editor::new(graph),
         events: Vec::new(),
@@ -331,8 +347,12 @@ impl Harness {
 
     fn pass(&mut self, seconds: f64, event: Option<Event>) {
         self.time += seconds;
+        let event = event.filter(|event| !self.page_takes(event));
+        self.page.page().begin_frame(self.time);
+        self.editor.build(&mut self.page);
+        self.page.page().layout(WINDOW.into_page());
         let input = egui::RawInput {
-            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1280.0, 800.0))),
+            screen_rect: Some(Rect::from_min_size(Pos2::ZERO, WINDOW)),
             time: Some(self.time),
             events: event.into_iter().collect(),
             ..Default::default()
@@ -347,7 +367,6 @@ impl Harness {
             .filter_map(|(_, node)| {
                 let bounds = node.bounds()?;
                 Some(Widget {
-                    role: node.role(),
                     label: node.label().or_else(|| node.value())?.to_owned(),
                     rect: Rect::from_min_max(
                         pos2(bounds.x0 as f32, bounds.y0 as f32),
@@ -356,6 +375,38 @@ impl Harness {
                 })
             })
             .collect();
+    }
+
+    /// Offers `event` to the page, which is above egui, as the shell does; returns whether it keeps it.
+    fn page_takes(&mut self, event: &Event) -> bool {
+        let typing = self.page.is_typing();
+        let page = self.page.page();
+        match event {
+            Event::PointerMoved(at) => page.pointer_move(at.into_page()),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: true,
+                ..
+            } => page.pointer_press(pos.into_page()),
+            Event::PointerButton {
+                pos,
+                button: PointerButton::Primary,
+                pressed: false,
+                ..
+            } => page.pointer_release(pos.into_page()),
+            Event::Text(text) if typing => page.type_text(text),
+            Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } if typing => {
+                let name = if *key == Key::A { "a" } else { key.name() };
+                page.press_key(name, PageModifiers::NONE.with_ctrl(modifiers.command))
+            }
+            _ => false,
+        }
     }
 
     /// Runs passes until the queued events have taken effect.
@@ -405,24 +456,49 @@ impl Harness {
         self.widgets.iter().filter(|widget| widget.label == label).count()
     }
 
-    fn shows(&self, label: &str) -> bool {
-        self.count(label) > 0
-    }
-
     fn rect(&self, label: &str) -> Rect {
         let widget = self.widgets.iter().find(|widget| widget.label == label);
         widget.unwrap_or_else(|| panic!("no widget is labeled {label:?}")).rect
     }
 
-    fn click_label(&mut self, label: &str) {
-        let at = self.rect(label).center();
+    /// Clicks a control of the library or the inspector.
+    fn click_control(&mut self, name: &str) {
+        let at = self.control(name).center();
         click(self, at);
     }
 
-    fn click_widget(&mut self, role: Role, label: &str) {
-        let widget = self.widgets.iter().find(|widget| widget.role == role && widget.label == label);
-        let at = widget.unwrap_or_else(|| panic!("no {role:?} is labeled {label:?}")).rect.center();
-        click(self, at);
+    /// Where a control of the page is.
+    fn control(&mut self, name: &str) -> Rect {
+        if !self
+            .page
+            .covers(self.page.rect(name).unwrap_or_else(|| panic!("no control is called {name}")).center().into_page())
+        {
+            self.page.page().reveal(name);
+            self.step();
+        }
+        self.page.rect(name).unwrap()
+    }
+
+    /// What an element of the page says.
+    fn page_text(&mut self, name: &str) -> String {
+        self.page.page().text(name).unwrap_or_else(|| panic!("no element is called {name}"))
+    }
+}
+
+/// egui's points as the page's.
+trait IntoPage {
+    fn into_page(self) -> joy_core::math::Vec2;
+}
+
+impl IntoPage for Vec2 {
+    fn into_page(self) -> joy_core::math::Vec2 {
+        joy_core::math::Vec2::new(self.x, self.y)
+    }
+}
+
+impl IntoPage for Pos2 {
+    fn into_page(self) -> joy_core::math::Vec2 {
+        joy_core::math::Vec2::new(self.x, self.y)
     }
 }
 
@@ -510,9 +586,8 @@ fn quick_add_adds_a_node_where_it_opened() {
     // Typing narrows the list; Enter adds the highlighted node.
     harness.text("noise");
     harness.run_ok();
-    // Matching rows show beside the library's own.
-    assert_eq!(harness.count("Noise"), 2);
-    assert_eq!(harness.count("Combine"), 1);
+    assert_eq!(harness.count("Noise"), 1);
+    assert_eq!(harness.count("Combine"), 0);
     harness.key_press(Key::Enter);
     harness.run_ok();
     let editor = &harness.editor;
@@ -540,21 +615,21 @@ fn quick_add_adds_a_node_where_it_opened() {
 #[test]
 fn library_clicks_add_and_unique_types_gray_out() {
     let mut harness = editor_harness(Graph::new());
-    harness.click_label("Terrain Output");
+    harness.click_control("node:toy.output");
     harness.run_ok();
     assert_eq!(harness.editor.session.graph().nodes.len(), 1);
     assert_eq!(harness.editor.session.undo_label(), Some("Add Terrain Output"));
     // The output is unique: its row is disabled now.
-    harness.click_label("Terrain Output");
+    harness.click_control("node:toy.output");
     harness.run_ok();
     assert_eq!(harness.editor.session.graph().nodes.len(), 1);
 
     // Search narrows the library; a dragged row lands where it's dropped.
-    harness.click_label("Search nodes");
+    harness.click_control("node-search");
     harness.text("perlin");
     harness.run_ok();
-    assert!(!harness.shows("Combine"));
-    let row = harness.rect("Noise").center();
+    assert!(harness.page.rect("node:toy.combine").is_none());
+    let row = harness.control("node:toy.noise").center();
     let target = empty_spot(&harness);
     drag(&mut harness, row, target);
     let editor = &harness.editor;
@@ -589,8 +664,8 @@ fn wires_connect_between_ports_and_come_off_inputs() {
     drag(&mut harness, from, spot);
     assert!(harness.editor.canvas.is_quick_add_open());
     // Only nodes that take a height are offered (Shape has no inputs).
-    assert_eq!(harness.count("Shape"), 1);
-    assert_eq!(harness.count("Curve"), 2);
+    assert_eq!(harness.count("Shape"), 0);
+    assert_eq!(harness.count("Curve"), 1);
     harness.text("curve");
     harness.key_press(Key::Enter);
     harness.run_ok();
@@ -607,12 +682,12 @@ fn parameters_edit_through_the_inspector_with_undo_and_redo() {
     let at = node_rect(&harness, "n1").center();
     click(&mut harness, at);
     assert_eq!(harness.editor.session.selected_node().map(|node| node.id.as_str()), Some("n1"));
-    assert!(harness.shows("Scale"));
-    assert!(harness.shows("Built in 4 ms · range 0.000 … 1.000"));
-    assert!(harness.shows("≈ 2867 m"));
+    assert_eq!(harness.page_text("node-status"), "Built in 4 ms · range 0.000 … 1.000");
+    let inspector = harness.page_text("inspector");
+    assert!(inspector.contains("Scale") && inspector.contains("≈ 2867 m"), "{inspector}");
 
     // A typed value is one undo step.
-    harness.click_label("Scale value");
+    harness.click_control("param:scale");
     harness.run_ok();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
     harness.text("2");
@@ -625,19 +700,17 @@ fn parameters_edit_through_the_inspector_with_undo_and_redo() {
     // Options show and hide other parameters.
     let at = node_rect(&harness, "n2").center();
     click(&mut harness, at);
-    assert!(!harness.shows("Rotation"));
-    harness.click_widget(Role::ComboBox, "Shape");
-    harness.run_ok();
-    harness.click_label("Ridge");
-    harness.run_ok();
-    assert!(harness.shows("Rotation"));
+    assert!(harness.page.rect("param:rotation").is_none());
+    harness.click_control("param:shape");
+    harness.click_control("param:shape:ridge");
+    assert!(harness.page.rect("param:rotation").is_some());
 
     // ⌘Z and ⇧⌘Z, with the pointer over the canvas.
     harness.hover_at(empty_spot(&harness));
     harness.run_ok();
     harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     harness.run_ok();
-    assert!(!harness.shows("Rotation"));
+    assert!(harness.page.rect("param:rotation").is_none());
     harness.key_press_modifiers(Modifiers::COMMAND, Key::Z);
     harness.run_ok();
     assert_eq!(scale(&harness), ParamValue::Number(0.35));
@@ -770,13 +843,12 @@ fn pins_frames_errors_and_assets() {
     // A failing node shows its error in the node and the inspector.
     harness.editor.host.failing = Some("n1".into());
     harness.run_ok();
-    assert!(harness.shows("Connect the In input."));
+    assert_eq!(harness.page_text("node-status"), "Connect the In input.");
 
     // Asset parameters ask the host for a file, which is embedded when it arrives.
     let image = harness.editor.session.add_node("toy.image", GraphPosition::new(0.0, 500.0), &ParamValues::new(), None);
     harness.run_ok();
-    harness.click_label("Image: Choose image…");
-    harness.run_ok();
+    harness.click_control("param:image");
     let request = harness.editor.host.requests.pop().expect("the host is asked for a file");
     assert_eq!(request.filter().extensions, ["png"]);
     let file = PickedFile {
@@ -790,7 +862,7 @@ fn pins_frames_errors_and_assets() {
     let id = session.graph().node(image.as_deref().unwrap()).unwrap().params["image"].as_str().unwrap().to_owned();
     assert!(id.starts_with("image-"));
     assert_eq!(session.document().assets[&id].name, "ridge.png");
-    assert!(harness.shows("ridge.png"));
+    assert!(harness.page_text("inspector").contains("ridge.png"));
 }
 
 #[test]
@@ -889,32 +961,28 @@ fn ramp_and_curve_editors_change_their_parameters() {
     let ramp = |harness: &Harness| harness.editor.session.graph().node("n5").unwrap().params["ramp"].clone();
 
     // Clicking the bar adds a stop with the ramp's color there.
-    let bar = harness.rect("Ramp bar");
+    let bar = harness.control("param:ramp:bar");
     click(&mut harness, bar.left_center() + vec2(bar.width() * 0.2, 0.0));
     let stops = ramp(&harness).as_ramp().unwrap().to_vec();
     assert_eq!(stops.len(), 6);
     assert!((stops[1].position - 0.2).abs() < 0.01, "{stops:?}");
     assert_eq!(harness.editor.session.undo_label(), Some("Change Colorize"));
-    harness.click_label("Remove");
-    harness.run_ok();
+    harness.click_control("param:ramp:remove");
     assert_eq!(ramp(&harness).as_ramp().unwrap().len(), 5);
-    harness.click_label("Ramp presets");
-    harness.run_ok();
-    harness.click_label("Lava");
-    harness.run_ok();
+    harness.click_control("param:ramp:presets");
+    harness.click_control("param:ramp:presets:Lava");
     assert_eq!(ramp(&harness), ParamValue::Ramp(LAVA.to_vec()));
 
     // The curve: click empty space to add a point, Linear to start over.
     let at = node_rect(&harness, "n4").center();
     click(&mut harness, at);
-    let area = harness.rect("Curve editor");
+    let area = harness.control("param:curve:plot");
     click(&mut harness, area.min + vec2(area.width() * 0.5, area.height() * 0.1));
     let curve = |harness: &Harness| harness.editor.session.graph().node("n4").unwrap().params["curve"].clone();
     let points = curve(&harness).as_curve().unwrap().to_vec();
     assert_eq!(points.len(), 5);
     assert!((points[2].x - 0.5).abs() < 0.01 && (points[2].y - 0.9).abs() < 0.01, "{points:?}");
-    harness.click_label("Linear");
-    harness.run_ok();
+    harness.click_control("param:curve:linear");
     assert_eq!(curve(&harness), ParamValue::Curve(vec![CurvePoint::new(0.0, 0.0), CurvePoint::new(1.0, 1.0)]));
 }
 

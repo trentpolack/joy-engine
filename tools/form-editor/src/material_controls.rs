@@ -6,51 +6,56 @@
 //! renaming, and deleting materials, and MaterialX import and export. Scripts select materials with `material(Name)`;
 //! edits never touch compiled geometry, and every change is validated against FORM's palette budget before it applies.
 
-use std::collections::HashMap;
-
-use joy_engine::development::components;
-use joy_engine::development::{
-    ColorControl,
-    ComponentGroup,
-    EditPhase,
-    NumericDrafts,
-    ScalarControl,
+use joy_engine::core::{
+    decode_base64,
+    encode_base64,
+    json_number,
 };
-use joy_engine::egui::{
+use joy_engine::development::page::{
     self,
-    RichText,
-    Ui,
+    Action,
+    PageColor,
+    PageComponents,
+    PageEdit,
+    PageFields,
+    PageNumber,
+    PageUi,
+    TextField,
+    Tone,
 };
 use joy_engine::form::{
     DOCUMENT_TEXTURE_BYTES,
     default_material,
     read_materials,
 };
-use joy_engine::rendering::{
-    ImageFormat,
-    TextureAsset,
-};
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-};
+use joy_engine::rendering::ImageFormat;
 use joy_engine::serde_json::{
     Value as Json,
     json,
 };
 
+use crate::page_controls::{
+    guidance,
+    limit_length,
+};
+
+/// The palette's fixed first material, which cannot be renamed or deleted.
+const DEFAULT_MATERIAL: &str = "Default";
+
+/// Longest material name, in characters.
+const NAME_LIMIT: usize = 64;
+
+/// The new material's name field.
+const NEW_NAME_CONTROL: &str = "material-new-name";
+
+/// The alpha policy that shows a cutoff.
+const MASK_MODE: &str = "MASK";
+
+/// Every alpha policy.
+const ALPHA_MODES: [&str; 3] = ["OPAQUE", MASK_MODE, "BLEND"];
+
 /// Largest emissive channel the material editor accepts (linear HDR).
 const MAXIMUM_EMISSIVE: f64 = 1000.0;
-
-/// Texture slots in inspector order with their titles.
-pub const TEXTURE_FIELDS: [(&str, &str); 6] = [
-    ("baseColor", "Base Color"),
-    ("emissive", "Emissive"),
-    ("metallic", "Metallic"),
-    ("roughness", "Roughness"),
-    ("normal", "Normal"),
-    ("ao", "Ambient Occlusion"),
-];
 
 /// What the author did in the Materials inspector.
 #[derive(Clone, Debug, PartialEq)]
@@ -70,7 +75,7 @@ pub enum MaterialAction {
     ExportMaterialX,
 }
 
-/// Inspector state: the selected material, the new-material name, the status message, and map thumbnails.
+/// Inspector state: the selected material, the new-material name, and the status message.
 #[derive(Default)]
 pub struct MaterialControls {
     /// The selected material's name.
@@ -79,287 +84,270 @@ pub struct MaterialControls {
     pub new_name: String,
     /// Status or error line.
     pub message: String,
-    thumbnails: HashMap<String, Option<egui::TextureHandle>>,
 }
 
 impl MaterialControls {
     /// Controls with Default selected.
     pub fn new() -> Self {
         Self {
-            selected: "Default".into(),
+            selected: DEFAULT_MATERIAL.into(),
             ..Self::default()
         }
     }
 
     /// Select Default and clear messages (a new document).
     pub fn reset(&mut self) {
-        self.selected = "Default".into();
+        self.selected = DEFAULT_MATERIAL.into();
         self.message.clear();
-        self.thumbnails.clear();
     }
 
-    /// Draw the Materials tab for `materials` (validated, Default first) and return the author's actions.
-    pub fn show(&mut self, ui: &mut Ui, materials: &[Json], drafts: &mut NumericDrafts) -> Vec<MaterialAction> {
+    /// Build the Materials tab for `materials` (validated, Default first) and return the author's actions.
+    pub fn build(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, materials: &[Json]) -> Vec<MaterialAction> {
         let mut actions = Vec::new();
-        components::field_title(ui, "MATERIALS");
-        components::guidance(
-            ui,
-            "Linear RGB · Select in script with material(Name). Vertex colors multiply base color.",
-        );
-        ui.add_space(layout::SPACE_SM);
+        page::caption(ui, "Materials");
+        guidance(ui, "Linear RGB · Select in script with material(Name). Vertex colors multiply base color.");
         if !materials.iter().any(|material| material["name"] == self.selected.as_str()) {
-            self.selected = "Default".into();
+            self.selected = DEFAULT_MATERIAL.into();
         }
-        egui::ComboBox::from_id_salt("form-editor-material-select")
-            .selected_text(self.selected.clone())
-            .width(ui.available_width())
-            .show_ui(ui, |ui| {
-                for material in materials {
-                    let name = material["name"].as_str().unwrap_or_default();
-                    if ui.selectable_label(name == self.selected, name).clicked() {
-                        self.selected = name.to_owned();
-                    }
-                }
-            });
+        let names = materials.iter().filter_map(|material| material["name"].as_str());
+        if let Some(name) = page::choice(ui, "material-select", &self.selected, names.map(|name| (name, name))) {
+            self.selected = name.to_owned();
+        }
         let Some(index) = materials.iter().position(|material| material["name"] == self.selected.as_str()) else {
             return actions;
         };
+
+        self.name_field(ui, fields, materials, index, &mut actions);
         let mut palette = materials.to_vec();
-        let changed = ui.push_id(("form-editor-material", self.selected.clone()), |ui| {
-            self.material_fields(ui, &mut palette, index, drafts, &mut actions)
-        });
-        if changed.inner {
-            self.commit(palette, &mut actions);
+        let (_, changed) = ui
+            .class("form-material")
+            .id(&self.selected)
+            .element("div", |ui| self.material_fields(ui, fields, &mut palette[index], &mut actions));
+        if changed && let Ok(validated) = self.validated(palette) {
+            self.message.clear();
+            actions.push(MaterialAction::SetMaterials(validated));
         }
 
-        ui.add_space(layout::SPACE_SM);
-        ui.horizontal(|ui| {
-            ui.add(
-                egui::TextEdit::singleline(&mut self.new_name)
-                    .hint_text("NewMaterial")
-                    .desired_width(110.0)
-                    .char_limit(64),
-            );
-            if ui.button("Add Material").clicked() {
+        self.palette_actions(ui, materials, &mut actions);
+        if !self.message.is_empty() {
+            page::label(ui, "form-message", "material-message", &self.message);
+        }
+        guidance(ui, "GPU metallic/roughness lighting. MaterialX supports constant gltf_pbr inputs only.");
+        actions
+    }
+
+    /// A validated palette, or an error with the reason in the message line.
+    fn validated(&mut self, palette: Vec<Json>) -> Result<Vec<Json>, ()> {
+        read_materials(Some(&Json::Array(palette))).map_err(|error| self.message = error.0)
+    }
+
+    /// The selected material's name; entering another renames it.
+    fn name_field(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        materials: &[Json],
+        index: usize,
+        actions: &mut Vec<MaterialAction>,
+    ) {
+        let name = self.selected.clone();
+        let control = format!("material-name:{name}");
+        let entered =
+            TextField::new(&control, &name).label("Material name").enabled(name != DEFAULT_MATERIAL).show(ui, fields);
+        limit_length(ui, &control, NAME_LIMIT);
+        let Some(next) = entered.map(|entered| entered.trim().to_owned()).filter(|next| *next != name) else {
+            return;
+        };
+        let mut palette = materials.to_vec();
+        palette[index]["name"] = json!(next);
+        if let Ok(validated) = self.validated(palette) {
+            self.message = format!("Renamed {name} to {next}. Update material({name}) in the script.");
+            self.selected = next;
+            actions.push(MaterialAction::SetMaterials(validated));
+        }
+    }
+
+    /// Adding, deleting, importing, and exporting materials.
+    fn palette_actions(&mut self, ui: &mut PageUi<'_>, materials: &[Json], actions: &mut Vec<MaterialAction>) {
+        ui.class("row").id("add").element("div", |ui| {
+            TextField::live(NEW_NAME_CONTROL, &mut self.new_name, "NewMaterial", ui);
+            limit_length(ui, NEW_NAME_CONTROL, NAME_LIMIT);
+            if Action::new("material-add", "Add Material").clicked(ui) {
                 let mut material = default_material();
                 material["name"] = json!(self.new_name.trim());
                 let mut next = materials.to_vec();
                 next.push(material);
-                match read_materials(Some(&Json::Array(next))) {
-                    Ok(validated) => {
-                        self.selected = self.new_name.trim().to_owned();
-                        self.new_name.clear();
-                        self.message.clear();
-                        actions.push(MaterialAction::SetMaterials(validated));
-                    }
-                    Err(error) => self.message = error.0,
+                if let Ok(validated) = self.validated(next) {
+                    self.selected = self.new_name.trim().to_owned();
+                    self.new_name.clear();
+                    self.message.clear();
+                    actions.push(MaterialAction::SetMaterials(validated));
                 }
             }
         });
-        ui.horizontal(|ui| {
-            if ui.add_enabled(self.selected != "Default", egui::Button::new("Delete Material")).clicked() {
-                let removed = self.selected.clone();
-                let next: Vec<Json> = materials.iter().filter(|material| material["name"] != removed.as_str()).cloned().collect();
-                if let Ok(validated) = read_materials(Some(&Json::Array(next))) {
-                    self.selected = "Default".into();
-                    actions.push(MaterialAction::SetMaterials(validated));
-                    self.message = format!(
-                        "Deleted {removed}. Replace material({removed}) in the script with material() or another material name."
-                    );
-                }
-            }
-            if ui.button("Import .mtlx").clicked() {
+        ui.class("form-button-row").id("files").element("div", |ui| {
+            if Action::new("material-import", "Import .mtlx").clicked(ui) {
                 actions.push(MaterialAction::ImportMaterialX);
             }
-            if ui.button("Export .mtlx").clicked() {
+            if Action::new("material-export", "Export .mtlx").clicked(ui) {
                 actions.push(MaterialAction::ExportMaterialX);
             }
         });
-        if !self.message.is_empty() {
-            components::guidance(ui, self.message.clone());
-        }
-        ui.add_space(layout::SPACE_SM);
-        components::guidance(ui, "GPU metallic/roughness lighting. MaterialX supports constant gltf_pbr inputs only.");
-        actions
-    }
-
-    /// Validate and publish an edited palette, keeping the current one (with a message) when it is rejected.
-    fn commit(&mut self, palette: Vec<Json>, actions: &mut Vec<MaterialAction>) {
-        match read_materials(Some(&Json::Array(palette))) {
-            Ok(validated) => {
-                self.message.clear();
+        let delete = Action::new("material-delete", "Delete Material").tone(Tone::Danger);
+        if delete.enabled(self.selected != DEFAULT_MATERIAL).clicked(ui) {
+            let removed = self.selected.clone();
+            let next: Vec<Json> =
+                materials.iter().filter(|material| material["name"] != removed.as_str()).cloned().collect();
+            if let Ok(validated) = self.validated(next) {
+                self.selected = DEFAULT_MATERIAL.into();
                 actions.push(MaterialAction::SetMaterials(validated));
+                self.message = format!(
+                    "Deleted {removed}. Replace material({removed}) in the script with material() or another material \
+                     name."
+                );
             }
-            Err(error) => self.message = error.0,
         }
     }
 
     /// The selected material's fields; returns whether a value changed.
     fn material_fields(
         &mut self,
-        ui: &mut Ui,
-        palette: &mut [Json],
-        index: usize,
-        drafts: &mut NumericDrafts,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        material: &mut Json,
         actions: &mut Vec<MaterialAction>,
     ) -> bool {
+        // Each material's fields have names of their own, so a draft stays with the material it was typed for.
+        let prefix = format!("material:{}", self.selected);
         let mut changed = false;
-        let material = &mut palette[index];
-        let name = material["name"].as_str().unwrap_or_default().to_owned();
-        let mut draft_name = ui
-            .data_mut(|data| data.get_temp::<String>(egui::Id::new(("material-name", &name))))
-            .unwrap_or_else(|| name.clone());
-        let field = ui.add_enabled(
-            name != "Default",
-            egui::TextEdit::singleline(&mut draft_name).char_limit(64).desired_width(f32::INFINITY),
-        );
-        ui.data_mut(|data| data.insert_temp(egui::Id::new(("material-name", &name)), draft_name.clone()));
-        if field.lost_focus() && draft_name.trim() != name {
-            let next = draft_name.trim().to_owned();
-            material["name"] = json!(next);
-            ui.data_mut(|data| data.remove::<String>(egui::Id::new(("material-name", &name))));
-            self.selected = next.clone();
-            self.message = format!("Renamed {name} to {next}. Update material({name}) in the script.");
-            changed = true;
-        }
-
         for (field, title, channels) in [("baseColor", "Base Color", 4usize), ("emissive", "Emissive", 3usize)] {
-            section(ui, title);
             let mut values: Vec<f64> =
                 (0..channels).map(|channel| material[field][channel].as_f64().unwrap_or(1.0)).collect();
             // Base color is a reflectance in 0–1; emission is linear light and may exceed one for HDR glow.
             let minimums = vec![0.0; channels];
-            let maximum = if field == "emissive" { MAXIMUM_EMISSIVE } else { 1.0 };
-            let maximums = vec![maximum; channels];
-            let mut edited = false;
-            let mut committed = false;
-            ui.horizontal(|ui| {
-                let picked = ColorControl::new(("picker", field), &mut values, &minimums, &maximums).show(ui, drafts);
-                edited |= picked.changed;
-                committed |= picked.committed();
-                self.texture_row(ui, material, &name, field, actions, &mut changed);
+            let maximums = vec![if field == "emissive" { MAXIMUM_EMISSIVE } else { 1.0 }; channels];
+            let mut edit = PageEdit::default();
+            property(ui, title, |ui| {
+                ui.class("form-texture").element("div", |ui| {
+                    let picker = format!("{prefix}:{field}:picker");
+                    edit = PageColor::new(&picker, &mut values, &minimums, &maximums).show(ui, fields);
+                    changed |= texture_row(ui, fields, &self.selected, material, field, actions);
+                });
+                if !material["textures"][field].is_null() {
+                    guidance(ui, "Color factor × texture");
+                }
+                let labels = &["R", "G", "B", "A"][..channels];
+                let components = PageComponents::new(&format!("{prefix}:{field}"), &mut values, labels)
+                    .bounds(&minimums, &maximums)
+                    .step(0.01)
+                    .without_sliders()
+                    .show(ui, fields);
+                edit = edit.merge(components);
             });
-            if !material["textures"][field].is_null() {
-                components::guidance(ui, "Color factor × texture");
-            }
-            let group = if channels == 4 {
-                ComponentGroup::rgba(("channels", field), &mut values)
-            } else {
-                ComponentGroup::new(("channels", field), &mut values, &["R", "G", "B"])
-            };
-            let response = group.bounds(&minimums, &maximums).step(0.01).without_sliders().show(ui, drafts);
-            edited |= response.changed;
-            committed |= response.committed() || response.phase == EditPhase::Committed;
-            if edited || committed {
-                material[field] =
-                    Json::Array(values.iter().map(|value| joy_engine::core::json_number(*value)).collect());
+            if edit.changed {
+                material[field] = Json::Array(values.iter().map(|value| json_number(*value)).collect());
                 changed = true;
             }
         }
         for (field, title) in [("metallic", "Metallic"), ("roughness", "Roughness")] {
-            section(ui, title);
-            ui.horizontal(|ui| self.texture_row(ui, material, &name, field, actions, &mut changed));
-            let mut value = material[field].as_f64().unwrap_or_default();
-            let label = if material["textures"][field].is_null() {
-                format!("{title} value")
-            } else {
-                format!("{title} factor × texture")
-            };
-            let response = ScalarControl::new(field, &mut value)
-                .range(0.0, 1.0)
-                .step(0.01)
-                .show(ui, drafts)
-                .response
-                .on_hover_text(label);
-            let _ = response;
-            if material[field].as_f64() != Some(value) {
-                material[field] = joy_engine::core::json_number(value);
-                changed = true;
-            }
-        }
-        for (field, title) in [("normal", "Normal"), ("ao", "Ambient Occlusion")] {
-            section(ui, title);
-            ui.horizontal(|ui| self.texture_row(ui, material, &name, field, actions, &mut changed));
-        }
-        section(ui, "Alpha Mode");
-        let mut mode = material["alphaMode"].as_str().unwrap_or("OPAQUE").to_owned();
-        egui::ComboBox::from_id_salt("alpha-mode").selected_text(mode.clone()).show_ui(ui, |ui| {
-            for candidate in ["OPAQUE", "MASK", "BLEND"] {
-                ui.selectable_value(&mut mode, candidate.to_owned(), candidate);
-            }
-        });
-        if material["alphaMode"] != mode.as_str() {
-            material["alphaMode"] = json!(mode);
-            changed = true;
-        }
-        if mode == "MASK" {
-            let mut cutoff = material["alphaCutoff"].as_f64().unwrap_or(0.5);
-            ScalarControl::new("alpha-cutoff", &mut cutoff).range(0.0, 1.0).step(0.01).label("Cutoff").show(ui, drafts);
-            if material["alphaCutoff"].as_f64() != Some(cutoff) {
-                material["alphaCutoff"] = joy_engine::core::json_number(cutoff);
-                changed = true;
-            }
-        }
-        changed
-    }
-
-    /// Choose/Replace, Clear, and a thumbnail (or "Not Set") for one texture slot.
-    fn texture_row(
-        &mut self,
-        ui: &mut Ui,
-        material: &mut Json,
-        name: &str,
-        field: &'static str,
-        actions: &mut Vec<MaterialAction>,
-        changed: &mut bool,
-    ) {
-        let source = material["textures"][field].as_str().map(str::to_owned);
-        let label = if source.is_some() { "Replace Texture" } else { "Choose Texture" };
-        if ui.small_button(label).clicked() {
-            actions.push(MaterialAction::ChooseTexture {
-                material: name.to_owned(),
-                field,
+            property(ui, title, |ui| {
+                ui.class("form-texture")
+                    .element("div", |ui| changed |= texture_row(ui, fields, &self.selected, material, field, actions));
+                let mut value = material[field].as_f64().unwrap_or_default();
+                let label = if material["textures"][field].is_null() {
+                    format!("{title} value")
+                } else {
+                    format!("{title} factor × texture")
+                };
+                let edit = PageNumber::new(&format!("{prefix}:{field}"), &mut value)
+                    .range(0.0, 1.0)
+                    .step(0.01)
+                    .label(&label)
+                    .show(ui, fields);
+                if edit.changed {
+                    material[field] = json_number(value);
+                    changed = true;
+                }
             });
         }
-        if ui.add_enabled(source.is_some(), egui::Button::new("Clear").small()).clicked() {
-            material["textures"][field] = Json::Null;
-            *changed = true;
+        for (field, title) in [("normal", "Normal"), ("ao", "Ambient Occlusion")] {
+            property(ui, title, |ui| {
+                ui.class("form-texture")
+                    .element("div", |ui| changed |= texture_row(ui, fields, &self.selected, material, field, actions));
+            });
         }
-        match source {
-            Some(source) => {
-                let thumbnail =
-                    self.thumbnails.entry(source.clone()).or_insert_with(|| thumbnail(ui.ctx(), &source)).clone();
-                match thumbnail {
-                    Some(texture) => {
-                        ui.add(egui::Image::new(&texture).fit_to_exact_size(egui::vec2(28.0, 28.0)))
-                            .on_hover_text(format!("{field} texture preview"));
-                    }
-                    None => {
-                        ui.label(RichText::new("Unreadable").color(colors::danger()).size(layout::TYPE_XS));
-                    }
-                }
+        property(ui, "Alpha Mode", |ui| {
+            let mode = material["alphaMode"].as_str().unwrap_or(ALPHA_MODES[0]).to_owned();
+            if let Some(chosen) = page::choice(ui, "material-alpha-mode", &mode, ALPHA_MODES.map(|mode| (mode, mode))) {
+                material["alphaMode"] = json!(chosen);
+                changed = true;
             }
-            None => {
-                ui.label(RichText::new("Not Set").color(colors::muted()).size(layout::TYPE_XS));
+            if material["alphaMode"] != MASK_MODE {
+                return;
             }
-        }
+            let mut cutoff = material["alphaCutoff"].as_f64().unwrap_or(0.5);
+            let edit = PageNumber::new(&format!("{prefix}:alphaCutoff"), &mut cutoff)
+                .range(0.0, 1.0)
+                .step(0.01)
+                .label("Cutoff")
+                .show(ui, fields);
+            if edit.changed {
+                material["alphaCutoff"] = json_number(cutoff);
+                changed = true;
+            }
+        });
+        changed
     }
 }
 
-/// A material property heading.
-fn section(ui: &mut Ui, title: &str) {
-    ui.add_space(layout::SPACE_XS);
-    ui.label(RichText::new(title).color(colors::muted()).size(layout::TYPE_SM).strong());
+/// Choose or Replace, Clear, and a thumbnail (or "Not Set") for one texture slot of the material called `name`; returns
+/// whether it was cleared.
+fn texture_row(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    name: &str,
+    material: &mut Json,
+    field: &'static str,
+    actions: &mut Vec<MaterialAction>,
+) -> bool {
+    let source = material["textures"][field].as_str();
+    let label = if source.is_some() { "Replace Texture" } else { "Choose Texture" };
+    if Action::new(&format!("texture:{field}:choose"), label).clicked(ui) {
+        actions.push(MaterialAction::ChooseTexture {
+            material: name.to_owned(),
+            field,
+        });
+    }
+    let clear = Action::new(&format!("texture:{field}:clear"), "Clear").enabled(source.is_some()).clicked(ui);
+    let embedded = |source: &str| source.split_once(',').and_then(|(_, encoded)| decode_base64(encoded));
+    match source.map(|source| fields.image(ui, source, || embedded(source))) {
+        Some(Some(image)) => {
+            let (preview, ()) = ui
+                .class("form-thumbnail")
+                .id("thumbnail")
+                .style(&format!("background-image: url(\"{image}\")"))
+                .element("div", |_| {});
+            ui.tooltip(&preview, &format!("{field} texture preview"));
+        }
+        Some(None) => {
+            ui.class("form-texture-state error-text").text("Unreadable");
+        }
+        None => {
+            ui.class("form-texture-state").text("Not Set");
+        }
+    }
+    if clear {
+        material["textures"][field] = Json::Null;
+    }
+    clear
 }
 
-/// Decode an embedded map into a small UI texture.
-fn thumbnail(context: &egui::Context, source: &str) -> Option<egui::TextureHandle> {
-    let texture = TextureAsset::decode_data_url(source).ok()?;
-    let image = egui::ColorImage::from_rgba_unmultiplied(
-        [texture.width() as usize, texture.height() as usize],
-        texture.pixels(),
-    );
-    Some(context.load_texture(format!("form-editor-map-{}", texture.id()), image, egui::TextureOptions::LINEAR))
+/// One material property under its title.
+fn property(ui: &mut PageUi<'_>, title: &str, build: impl FnOnce(&mut PageUi<'_>)) {
+    ui.class("form-setting").id(title).element("section", |ui| {
+        ui.class("form-parameter-title").text(title);
+        build(ui);
+    });
 }
 
 /// Turn an opened image file into an embedded data URL, refusing unsupported formats and files over the per-map
@@ -369,7 +357,7 @@ pub fn image_data_url(bytes: &[u8]) -> Result<String, String> {
         return Err("Textures must be 4 MB or smaller.".into());
     }
     let format = ImageFormat::sniff(bytes).ok_or("Textures must be PNG, JPEG, or WebP images.")?;
-    Ok(format!("data:{};base64,{}", format.media_type(), joy_engine::core::encode_base64(bytes)))
+    Ok(format!("data:{};base64,{}", format.media_type(), encode_base64(bytes)))
 }
 
 /// A palette with one material's texture slot set, validated against FORM's budgets.

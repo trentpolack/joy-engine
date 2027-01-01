@@ -58,6 +58,11 @@ use joy_engine::{
     HeadlessShell,
 };
 
+use super::page_driver::{
+    PageDriver,
+    WINDOWS,
+};
+
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 400;
 
@@ -105,7 +110,7 @@ fn the_room_renders_with_shadowed_point_lights_and_effect_presets() {
     let Some(mut shell) = shell() else {
         return;
     };
-    let mut lab = SceneEffectsExample::new();
+    let mut lab = SceneEffectsExample::new().unwrap();
     shell.start(&mut lab).expect("lab starts");
     let baseline = frames(&mut shell, &mut lab, 3, "example-scene-effects-baseline");
     let snapshot = lab.snapshot();
@@ -157,7 +162,7 @@ fn replacing_the_scene_swaps_the_wall_colors() {
     let Some(mut shell) = shell() else {
         return;
     };
-    let mut lab = SceneEffectsExample::new();
+    let mut lab = SceneEffectsExample::new().unwrap();
     shell.start(&mut lab).expect("lab starts");
     frames(&mut shell, &mut lab, 1, "example-scene-effects-room");
     lab.replace_scene();
@@ -174,7 +179,7 @@ fn the_shadow_fixture_casts_from_an_off_camera_blocker() {
     let Some(mut shell) = shell() else {
         return;
     };
-    let mut lab = SceneEffectsExample::new();
+    let mut lab = SceneEffectsExample::new().unwrap();
     shell.start(&mut lab).expect("lab starts");
     lab.shadow_fixture(true);
     let shadowed = frames(&mut shell, &mut lab, 2, "example-scene-effects-off-camera-caster");
@@ -391,4 +396,43 @@ fn masked_layered_casters_shadow_receivers_through_alpha_holes() {
     );
     let darkest = *colored_receiver[..4].iter().max().unwrap();
     assert!(colored_receiver[4] > darkest.saturating_add(100), "normal bias preserves unoccluded light: {report}");
+}
+
+/// The controls switch effects, freeze and step the clock, and keep scrolling that happens over them.
+#[test]
+fn the_controls_drive_the_lab_through_the_page() {
+    for (width, height, window) in WINDOWS {
+        let options = HeadlessOptions {
+            width,
+            height,
+            renderer: config::renderer_options(),
+            ..Default::default()
+        };
+        let Some(mut driver) = PageDriver::start(options, SceneEffectsExample::new().unwrap()) else {
+            return;
+        };
+        driver.capture(&format!("page-scene-effects-{window}.png"));
+        driver.click("effect-taa");
+        assert!(driver.app.snapshot().effects.taa.is_some());
+        driver.click("effect-taa");
+        assert!(driver.app.snapshot().effects.taa.is_none());
+
+        // Scrolling over the room zooms; scrolling over the controls moves them instead.
+        let distance = driver.app.snapshot().camera_distance;
+        driver.scroll(Vec2::new(60.0, 200.0), 100.0);
+        let zoomed = driver.app.snapshot().camera_distance;
+        assert!(zoomed > distance, "scrolling down backs away");
+        driver.scroll(Vec2::new(width as f32 - 40.0, height as f32 - 60.0), 400.0);
+        assert_eq!(driver.app.snapshot().camera_distance, zoomed);
+        driver.scroll(Vec2::new(width as f32 - 40.0, height as f32 - 60.0), 4000.0);
+
+        let time = driver.app.snapshot().time_seconds;
+        driver.click("step");
+        assert!(driver.app.snapshot().time_seconds > time, "the frozen clock steps");
+        driver.click("replace");
+        assert!(driver.app.snapshot().alternate_room);
+        driver.click("capabilities-toggle");
+        assert!(driver.is_shown("capabilities"));
+        driver.capture(&format!("page-scene-effects-{window}-scrolled.png"));
+    }
 }

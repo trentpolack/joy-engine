@@ -80,7 +80,7 @@ impl Drop for Folder {
 struct Harness {
     shell: HeadlessShell,
     tool: MaterialLab,
-    /// Accessible widgets from the last frame: name and bounds.
+    /// Accessible egui widgets from the last frame, in the page's slots: name and bounds.
     widgets: Vec<(String, egui::Rect)>,
 }
 
@@ -151,8 +151,20 @@ impl Harness {
         self.frames(2);
     }
 
+    /// Where a page control (by its name) or an egui widget (by its label) is.
     fn rect(&self, name: &str) -> Option<egui::Rect> {
+        let on_page = self.tool.page.as_ref().and_then(|page| page.rect(name)).filter(egui::Rect::is_positive);
+        on_page.or_else(|| self.widget(name))
+    }
+
+    fn widget(&self, name: &str) -> Option<egui::Rect> {
         self.widgets.iter().find(|(label, rect)| label == name && rect.is_positive()).map(|(_, rect)| *rect)
+    }
+
+    /// The text of the page element called `name`.
+    fn page_text(&mut self, name: &str) -> String {
+        let page = self.tool.page.as_mut().expect("a window of its own has a page").page();
+        page.text(name).unwrap_or_else(|| panic!("nothing on the page is named {name:?}"))
     }
 
     fn has(&self, name: &str) -> bool {
@@ -206,9 +218,11 @@ impl Harness {
         self.frames(1);
     }
 
-    /// Keep a screenshot, once dialogs have faded in.
+    /// Keep a screenshot of a page without problems, once dialogs have faded in.
     fn capture(&mut self, name: &str) {
         self.frames(12);
+        let page = self.tool.page.as_mut().expect("a window of its own has a page").page();
+        assert!(page.problems().is_empty(), "{name}: {:?}", page.problems());
         self.shell.save_capture(&format!("material-lab-{name}.png"));
     }
 
@@ -269,19 +283,13 @@ fn the_first_session_shows_an_example_built_and_lit() {
     for node in &editor.session.graph().nodes {
         assert!(editor.host.gallery.has_thumbnail(&node.id), "{} has no thumbnail", node.id);
     }
-    for name in ["Search nodes", "Material name", "Follow selection", "Rough"] {
+    for name in ["node-search", "material-name", "follow-selection", "channel:Rough"] {
         assert!(harness.has(name), "{name} is missing");
     }
 
     // The preview draws under the panels: a lit ball, not the background on its own.
     let pixels = harness.shell.capture().unwrap();
-    let view = harness
-        .widgets
-        .iter()
-        .filter(|(name, _)| name == "Preview")
-        .map(|(_, rect)| *rect)
-        .max_by(|a, b| a.area().total_cmp(&b.area()))
-        .expect("the preview is drawn");
+    let view = harness.expect_rect("preview-slot");
     let at = |point: Pos2| {
         let index = ((point.y as u32 * WIDTH + point.x as u32) * 4) as usize;
         [pixels[index], pixels[index + 1], pixels[index + 2]]
@@ -304,7 +312,7 @@ fn layers_edit_delete_undo_and_wire_in_through_the_graph() {
     harness.click(at, PointerButton::Primary);
     harness.settle();
     assert!(harness.tool.editor.session.is_selected(&rust));
-    assert!(harness.has("Amount"));
+    assert!(harness.has("param:amount"));
     assert_eq!(harness.tool.editor.session.preview_node(), Some(rust.as_str()));
 
     // Delete (with the graph focused), then undo.
@@ -337,13 +345,52 @@ fn layers_edit_delete_undo_and_wire_in_through_the_graph() {
     // Edits are unsaved work, so closing asks first, and discarding them closes.
     assert!(!harness.tool.close_requested());
     harness.frames(2);
-    harness.click_named("Cancel");
+    harness.click_named("unsaved-cancel");
     assert!(harness.tool.editor.session.is_dirty());
     assert!(!harness.tool.close_requested());
     harness.frames(2);
     harness.capture("unsaved");
-    harness.click_named("Don't save");
+    harness.click_named("unsaved-discard");
     assert!(harness.tool.exiting);
+}
+
+/// The library and the inspector are on the page, and the graph under it has to hear of their edits, but not of typing.
+#[test]
+fn page_panels_add_and_edit_nodes_without_typing_into_the_graph() {
+    let Some(mut harness) = Harness::showing("Old Brick") else { return };
+    let (nodes, edges) = harness.counts();
+    let output = harness.node_of_type(node_type::OUTPUT);
+    let at = harness.tool.editor.canvas.node_screen_rect(&output).unwrap().center();
+    harness.click(at, PointerButton::Primary);
+    assert!(harness.tool.editor.session.is_selected(&output));
+
+    // Keys typed into a field stay there, though the graph has a selection to delete.
+    harness.click_named("node-search");
+    harness.type_text("curves");
+    harness.key(Key::Backspace, Modifiers::NONE);
+    harness.key(Key::Delete, Modifiers::NONE);
+    assert_eq!(harness.counts(), (nodes, edges));
+
+    // A node dragged out of the library lands where it is dropped.
+    let drop = harness.expect_rect("Graph").left_top() + vec2(120.0, 120.0);
+    harness.drag(harness.expect_rect(&format!("node:{}", node_type::CURVE)).center(), drop);
+    harness.settle();
+    assert_eq!(harness.counts(), (nodes + 1, edges));
+    let curve = harness.node_of_type(node_type::CURVE);
+    assert!(harness.tool.editor.canvas.node_screen_rect(&curve).unwrap().expand(4.0).contains(drop));
+
+    // A press on its curve adds a point, and undo works from the page too.
+    let points = |harness: &Harness| {
+        let graph = harness.tool.editor.session.graph();
+        format!("{:?}", graph.node(&curve).unwrap().params.get("curve"))
+    };
+    let before = points(&harness);
+    let plot = harness.expect_rect("param:curve:plot").center();
+    harness.click(plot, PointerButton::Primary);
+    assert_ne!(points(&harness), before);
+    harness.key(Key::Z, Modifiers::COMMAND);
+    assert_eq!(points(&harness), before);
+    harness.capture("curve");
 }
 
 #[test]
@@ -367,7 +414,7 @@ fn script_edits_apply_after_checking_and_errors_show() {
     std::thread::sleep(SCRIPT_PAUSE);
     harness.frames(3);
     assert_eq!(source(&harness), before);
-    assert!(harness.widgets.iter().any(|(name, _)| name.contains("Line ")), "the diagnostic names the line");
+    assert!(harness.page_text("script-check").contains("Line "), "the diagnostic names the line");
 
     // Fixing it applies after a pause, as one undo step.
     for _ in 0.."\nlet broken = (".len() {
@@ -380,8 +427,22 @@ fn script_edits_apply_after_checking_and_errors_show() {
     assert!(source(&harness).contains("# tuned\n"), "{}", source(&harness));
     harness.assert_built();
 
+    // The source is drawn under the page; once it is at its end, the wheel over it scrolls the inspector around it.
+    let source_top = harness.expect_rect("script-source").top();
+    harness.frame(vec![
+        Event::PointerMoved(editor.left_top() + vec2(60.0, 30.0)),
+        Event::MouseWheel {
+            unit: egui::MouseWheelUnit::Point,
+            delta: vec2(0.0, -400.0),
+            phase: egui::TouchPhase::Move,
+            modifiers: Modifiers::NONE,
+        },
+    ]);
+    harness.frames(10);
+    assert!(harness.expect_rect("script-source").top() < source_top, "the inspector scrolled");
+
     // The script's own parameters have controls; values never recompile.
-    assert!(harness.has("stripes"), "the stripes parameter has a control");
+    assert!(harness.has("script:stripes"), "the stripes parameter has a control");
     harness.tool.editor.session.set_param(&script, "values", ParamValue::from("{\"stripes\":6}"), true);
     harness.settle();
     harness.assert_built();
@@ -390,7 +451,7 @@ fn script_edits_apply_after_checking_and_errors_show() {
 #[test]
 fn channels_show_flat_and_settings_rebuild() {
     let Some(mut harness) = Harness::showing("Old Brick") else { return };
-    harness.click_named("Rough");
+    harness.click_named("channel:Rough");
     harness.settle();
     harness.capture("roughness");
     assert_eq!(harness.tool.editor.preview.mode(), PreviewMode::Flat);
@@ -441,13 +502,13 @@ fn files_open_save_and_recover() {
     // came from, so Save can't write over it.
     harness.tool.request(Replacement::Open(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(MATERIALGEN_BRICKS)));
     harness.frames(2);
-    harness.click_named("Don't save");
+    harness.click_named("unsaved-discard");
     harness.settle();
     assert_eq!(harness.tool.editor.name(), "Bricks");
     assert_eq!(harness.tool.file, None);
     assert!(harness.tool.editor.import_report.is_some());
     harness.capture("import");
-    harness.click_named("Close");
+    harness.click_named("close-import");
     assert!(!harness.tool.editor.import_report.is_some());
     assert_eq!(std::fs::read_to_string(&path).unwrap(), saved);
 }
@@ -459,7 +520,7 @@ fn exports_pack_files_the_engine_reads_and_join_form_instances() {
     harness.settle();
 
     harness.key(Key::E, Modifiers::COMMAND);
-    assert!(harness.has("Export ZIP") && harness.has("Add to FORM instance…"));
+    assert!(harness.has("export-zip") && harness.has("export-instance"));
     harness.tool.editor.start_export(ExportTarget::Archive);
     let ExportOutcome::Save(request) = finish_export(&mut harness) else { panic!("the export built no ZIP") };
     assert_eq!(request.suggested_name, "old-brick.zip");

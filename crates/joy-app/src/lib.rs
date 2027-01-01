@@ -15,7 +15,8 @@
 //! builds; it lives here because release and browser builds need it too.
 //!
 //! With the `game-ui` feature an app can return an HTML and CSS page (`joy-game-ui`) from `App::game_page`; the shell
-//! draws it over the scene, under egui, and offers it input before gameplay.
+//! draws it over the scene, under egui, and offers it input before gameplay. [`AuthoredPage`] opens one from the
+//! game's assets and reloads it as its files are edited.
 //!
 //! The shell composes the other platform crates (`joy-input`, `joy-ui`, and, with the `devtools` feature,
 //! `joy-devtools`) with `joy-renderer`; apps reach all of them through `joy_engine::runtime`. Without `devtools`
@@ -25,6 +26,8 @@
 mod app;
 #[cfg(not(target_arch = "wasm32"))]
 mod asset_fetch;
+#[cfg(feature = "game-ui")]
+mod authored_page;
 mod clock;
 mod development;
 mod fixed_tick;
@@ -33,6 +36,8 @@ mod game_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod launch;
+#[cfg(feature = "game-ui")]
+mod pointer_owner;
 mod shell;
 mod surface;
 #[cfg(target_arch = "wasm32")]
@@ -51,6 +56,11 @@ pub use app::{
 };
 #[cfg(not(target_arch = "wasm32"))]
 pub use asset_fetch::AssetFetcher;
+#[cfg(feature = "game-ui")]
+pub use authored_page::{
+    AuthoredPage,
+    EmbeddedFile,
+};
 pub use clock::{
     DEFAULT_MAXIMUM_FRAME_SECONDS,
     FrameClock,

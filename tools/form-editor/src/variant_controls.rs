@@ -5,14 +5,26 @@
 //! overrides (meshes and materials included). Apply replaces current overrides; the script and the document material
 //! palette stay shared by every take, and script defaults stay live for parameters a take leaves out.
 
-use joy_engine::development::components;
-use joy_engine::egui::{
+use joy_engine::development::page::{
     self,
-    Ui,
+    Action,
+    PageUi,
+    TextField,
+    Tone,
 };
-use joy_engine::runtime::theme::layout;
 
 use crate::document::ParameterVariant;
+use crate::page_controls::{
+    choice_with_tip,
+    guidance,
+    limit_length,
+};
+
+/// Longest variant name, in characters.
+const NAME_LIMIT: usize = 64;
+
+/// The name field's control name.
+const NAME_CONTROL: &str = "variant-name";
 
 /// What the author did in the Variants inspector.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -46,56 +58,50 @@ impl VariantControls {
         self.selected = 0;
     }
 
-    /// Draw the Variants tab and return the author's action.
-    pub fn show(&mut self, ui: &mut Ui, variants: &[ParameterVariant]) -> Option<VariantAction> {
+    /// Build the Variants tab and return the author's action.
+    pub fn build(&mut self, ui: &mut PageUi<'_>, variants: &[ParameterVariant]) -> Option<VariantAction> {
         let mut action = None;
-        components::guidance(
+        guidance(
             ui,
             "Keep different takes on the same script. Variants store parameter overrides, including mesh and material \
              inputs; script defaults stay live.",
         );
-        ui.add_space(layout::SPACE_SM);
-        components::field_title(ui, "NAME THIS TAKE");
-        ui.add(
-            egui::TextEdit::singleline(&mut self.name)
-                .hint_text("Weathered, tall, winter…")
-                .char_limit(64)
-                .desired_width(f32::INFINITY),
-        );
-        if ui.button("Save new variant +").clicked() {
-            action = Some(VariantAction::Save(self.name.clone()));
-        }
-        ui.add_space(layout::SPACE_SM);
-        components::field_title(ui, "SAVED VARIANTS");
+        page::element(ui, "section", "stack", "new-variant", |ui| {
+            page::caption(ui, "Name this take");
+            TextField::live(NAME_CONTROL, &mut self.name, "Weathered, tall, winter…", ui);
+            limit_length(ui, NAME_CONTROL, NAME_LIMIT);
+            if Action::new("variant-save", "Save new variant +").clicked(ui) {
+                action = Some(VariantAction::Save(self.name.clone()));
+            }
+        });
+
         self.selected = self.selected.min(variants.len().saturating_sub(1));
-        let selected_text =
-            variants.get(self.selected).map_or("No variants saved yet".to_owned(), |variant| variant.name.clone());
-        ui.add_enabled_ui(!variants.is_empty(), |ui| {
-            egui::ComboBox::from_id_salt("variant-select")
-                .selected_text(selected_text)
-                .width(ui.available_width())
-                .show_ui(ui, |ui| {
-                    for (index, variant) in variants.iter().enumerate() {
-                        ui.selectable_value(&mut self.selected, index, variant.name.clone());
-                    }
-                });
-            ui.horizontal(|ui| {
-                if ui.button("Apply").clicked() {
+        let has_variants = !variants.is_empty();
+        page::element(ui, "section", "stack", "saved-variants", |ui| {
+            page::caption(ui, "Saved variants");
+            let options: Vec<(String, String)> =
+                variants.iter().enumerate().map(|(index, variant)| (index.to_string(), variant.name.clone())).collect();
+            let current = if has_variants { self.selected.to_string() } else { "No variants saved yet".to_owned() };
+            let chosen = choice_with_tip(ui, "variant-select", &current, &options, has_variants, None);
+            if let Some(index) = chosen.and_then(|index| index.parse().ok()) {
+                self.selected = index;
+            }
+            ui.class("form-button-row").element("div", |ui| {
+                if Action::new("variant-apply", "Apply").enabled(has_variants).clicked(ui) {
                     action = Some(VariantAction::Apply(self.selected));
                 }
-                if ui.button("Rename").clicked() {
+                if Action::new("variant-rename", "Rename").enabled(has_variants).clicked(ui) {
                     action = Some(VariantAction::Rename(self.selected, self.name.clone()));
                 }
-                if ui.button("Delete").clicked() {
+                if Action::new("variant-delete", "Delete").tone(Tone::Danger).enabled(has_variants).clicked(ui) {
                     action = Some(VariantAction::Delete(self.selected));
                 }
             });
         });
         if !self.status.is_empty() {
-            components::guidance(ui, self.status.clone());
+            page::label(ui, "form-message", "variant-status", &self.status);
         }
-        ui.add_space(layout::SPACE_SM);
-        components::guidance(
+        guidance(
             ui,
             "Apply replaces current overrides. Rename uses the name above. Your script and global material palette are \
              shared by every variant. Save to keep them together.",

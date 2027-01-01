@@ -4,16 +4,22 @@
 //! FORM EDITOR's composition root and workbench (UI module).
 //!
 //! [`FormEditor`] owns the session (document, compile lifecycle, history, recovery), the engine preview, the Output
-//! inspector, and the workbench UI: header, project bar, and the Script, Preview, and Inspector panes. It is a [`App`]
+//! inspector, and the workbench: header, project bar, and the Script, Preview, and Inspector panes, which `page` builds
+//! from page controls. egui draws only the script editor and reads the preview's pointer input. It is a [`App`]
 //! for standalone runs and an [`AuthoringTool`] for Joy Editor tabs, with the same implementation and formats in both.
 
-use joy_engine::development::components;
+mod page;
+
+use joy_engine::development::page::{
+    EditorPage,
+    PageFields,
+    PageUi,
+};
 use joy_engine::development::{
     AuthoringTool,
     FileDialogEvent,
     FileDialogs,
     FileFilter,
-    NumericDrafts,
     OpenRequest,
     PanelLayout,
     SaveRequest,
@@ -23,6 +29,7 @@ use joy_engine::development::{
     ToolFileReader,
     ToolHosting,
     ToolPreviewState,
+    ViewportActions,
     ViewportGesture,
     ViewportShortcut,
     editor_shell,
@@ -30,20 +37,15 @@ use joy_engine::development::{
 };
 use joy_engine::egui::{
     self,
-    Color32,
-    RichText,
-    Ui,
     UiBuilder,
 };
+use joy_engine::game_ui::GamePage;
 use joy_engine::math::Vec2;
 use joy_engine::rendering::{
     GpuBackend,
     PostProcessSettings,
 };
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-};
+use joy_engine::runtime::theme::colors;
 use joy_engine::runtime::{
     App,
     AppResult,
@@ -58,7 +60,6 @@ use crate::artifact_dialog::{
     ArtifactKind,
     ArtifactRequest,
 };
-use crate::constants::ViewMode;
 use crate::document::{
     FormDocument,
     file_stem,
@@ -76,38 +77,23 @@ use crate::form_library::{
     open_form_library_asset,
 };
 use crate::material_controls::{
-    MaterialAction,
     MaterialControls,
     image_data_url,
     merge_materialx,
     with_texture,
 };
-use crate::materialx::{
-    export_materialx,
-    import_materialx,
-};
+use crate::materialx::import_materialx;
 use crate::output_inspection::OutputInspection;
-use crate::output_inspector::{
-    attribute_panel,
-    result_toolbar,
-};
 use crate::parameter_controls::{
-    ParameterAction,
     ParameterControls,
+    parameter_targets,
 };
-use crate::parameter_values::{
-    MAXIMUM_GLB_BYTES,
-    import_glb_mesh,
-};
+use crate::parameter_values::import_glb_mesh;
 use crate::preview_lighting_controls::PreviewLightingControls;
 use crate::reference_dialog::ReferenceDialog;
 use crate::rendering::viewport::{
     PaneRect,
     Viewport,
-};
-use crate::script_guide::{
-    RECIPES,
-    append_recipe,
 };
 use crate::session::{
     ExportFormat,
@@ -116,24 +102,18 @@ use crate::session::{
     Session,
     SessionEvent,
     StatusState,
-    group_thousands,
 };
-use crate::variant_controls::{
-    VariantAction,
-    VariantControls,
-};
+use crate::variant_controls::VariantControls;
 use crate::workspace_layout::{
     InspectorTab,
     create_panel_layout,
-    inspector_tabs,
-    view_menu,
 };
 
 /// The tool's version, shown beside its name.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// Product name shown in the standalone header.
-const PRODUCT_NAME: &str = "FORM EDITOR";
+/// The tool's style sheet, which adds its panels to the shared editor look.
+const STYLES: &str = include_str!("../assets/form-editor.css");
 
 /// Storage folder (natively) for recovery and layout preferences; keeps the FORM LAB spelling so existing recovery
 /// drafts and saved layouts keep loading after the FORM EDITOR rename.
@@ -141,9 +121,6 @@ pub const STORAGE_APPLICATION: &str = "form-lab";
 
 /// Largest MaterialX file imported, in bytes.
 const MAXIMUM_MATERIALX_BYTES: usize = 1_000_000;
-
-/// Below this preview width, give the camera actions their own row instead of covering the heading.
-const COMPACT_PREVIEW_WIDTH: f32 = 540.0;
 
 /// What the pending file dialog is for.
 #[derive(Clone, Debug, PartialEq)]
@@ -184,10 +161,17 @@ pub struct FormEditor {
     inspection: OutputInspection,
     assets: Vec<FormLibraryAsset>,
 
-    // Workbench UI state.
+    // Workbench UI state. A standalone tool owns its page; hosted, it builds into a tab of the host's.
+    page: Option<EditorPage>,
     editor: ScriptEditor,
     layout: PanelLayout,
-    drafts: NumericDrafts,
+    // Whether the page's number fields hold only valid text, as of the last frame.
+    drafts: Result<(), String>,
+    // The document was replaced, so what was typed into its fields goes with the next frame.
+    drafts_replaced: bool,
+    // Where the page left room for the script editor and the preview.
+    script_rect: Option<egui::Rect>,
+    viewport_rect: Option<egui::Rect>,
     tab: InspectorTab,
     parameters: ParameterControls,
     materials: MaterialControls,
@@ -205,7 +189,7 @@ pub struct FormEditor {
     cursor: (usize, usize),
     project_info: bool,
     title_open: bool,
-    reveal_attributes: bool,
+    attributes_open: bool,
     gpu_error: Option<String>,
     backend: String,
     hosting: ToolHosting,
@@ -217,9 +201,6 @@ pub struct FormEditor {
     themed: bool,
     // Where the standalone theme choice persists (also used when hosted, where the host owns the theme).
     theme_storage: Option<Storage>,
-    // Where the main controls were drawn last frame, for hosts and interface tests.
-    targets: std::collections::HashMap<&'static str, egui::Rect>,
-    panes: joy_engine::development::PanelRects,
 }
 
 impl FormEditor {
@@ -251,12 +232,16 @@ impl FormEditor {
         let file_name = (!session.has_edits()).then(|| file_name_of(DEFAULT_FORM_ASSET_PATH));
         Self {
             session,
+            page: (hosting == ToolHosting::Standalone).then(|| EditorPage::new(&[STYLES])),
             viewport: Viewport::new(),
             inspection: OutputInspection::new(),
             assets,
             editor: create_editor(),
             layout: create_panel_layout(storage.clone()),
-            drafts: NumericDrafts::default(),
+            drafts: Ok(()),
+            drafts_replaced: false,
+            script_rect: None,
+            viewport_rect: None,
             tab: InspectorTab::Parameters,
             parameters: ParameterControls::default(),
             materials: MaterialControls::new(),
@@ -272,7 +257,7 @@ impl FormEditor {
             cursor: (1, 1),
             project_info: true,
             title_open: false,
-            reveal_attributes: false,
+            attributes_open: false,
             gpu_error: None,
             backend: "STARTING JOY ENGINE".into(),
             hosting,
@@ -281,8 +266,6 @@ impl FormEditor {
             disk_root: None,
             themed: false,
             theme_storage: storage,
-            targets: std::collections::HashMap::new(),
-            panes: joy_engine::development::PanelRects::default(),
         }
     }
 
@@ -355,30 +338,24 @@ impl FormEditor {
         self.gpu_error.as_deref()
     }
 
-    /// Where a named control was drawn last frame (`run`, `save`, `export`, `view`, `shaded`, `points`, …).
-    pub fn control_rect(&self, name: &str) -> Option<egui::Rect> {
-        self.targets.get(name).copied()
+    /// The standalone tool's page; `None` when hosted, where the host owns it.
+    pub fn page(&mut self) -> Option<&mut EditorPage> {
+        self.page.as_mut()
     }
 
-    /// Where a parameter's main control (or the Parameters tab's `search`, `undo`, and `redo`) was drawn last frame.
+    /// Where a named control was last drawn on the standalone page (`run`, `save`, `export`, `view`, `shaded`, …).
+    pub fn control_rect(&self, name: &str) -> Option<egui::Rect> {
+        self.page.as_ref()?.rect(name)
+    }
+
+    /// Where a parameter's main control (or the Parameters tab's `search`, `undo`, and `redo`) was last drawn.
     pub fn parameter_rect(&self, name: &str) -> Option<egui::Rect> {
-        self.parameters.control_rect(name)
+        parameter_targets(name).iter().find_map(|target| self.control_rect(target))
     }
 
     /// Open a file the author chose, as the Open dialog does (hosts that read files themselves, and tests).
     pub fn open_file(&mut self, name: &str, text: &str) {
         self.handle_opened(FilePurpose::OpenDocument, name, text.as_bytes(), None);
-    }
-
-    /// The panes drawn last frame.
-    pub fn panes(&self) -> joy_engine::development::PanelRects {
-        self.panes
-    }
-
-    /// Remember where a control was drawn and pass its response through.
-    fn track(&mut self, name: &'static str, response: egui::Response) -> egui::Response {
-        self.targets.insert(name, response.rect);
-        response
     }
 
     /// The Examples library.
@@ -440,7 +417,9 @@ impl FormEditor {
         } = source;
         self.disk_root = disk_root;
         self.session.set_files(files, &path);
-        self.parameters.clear(&mut self.drafts);
+        self.drafts = Ok(());
+        self.drafts_replaced = true;
+        self.parameters.clear();
         self.materials.reset();
         self.variants.reset();
         self.inspection.reset(&mut self.viewport);
@@ -683,7 +662,7 @@ impl FormEditor {
         let produced = match request.kind {
             ArtifactKind::Save => {
                 let format = if request.format.id == "form" { SaveFormat::Form } else { SaveFormat::Instance };
-                let ready = if format == SaveFormat::Instance { self.drafts.require_valid() } else { Ok(()) };
+                let ready = if format == SaveFormat::Instance { self.drafts.clone() } else { Ok(()) };
                 ready.and_then(|()| self.instance_contents(format)).map(|text| (text.clone().into_bytes(), Some(text)))
             }
             ArtifactKind::Export => {
@@ -726,142 +705,84 @@ impl FormEditor {
     }
 
     // -----------------------------------------------------------------------------------------------------------------
-    // Drawing
+    // Interface
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// Draw the whole tool inside `area` (logical points).
-    pub fn draw(&mut self, context: &egui::Context, area: egui::Rect) {
-        if !self.themed {
-            // A hosting editor owns the theme; standalone, the saved choice applies.
-            if self.hosting == ToolHosting::Standalone {
-                editor_shell::restore_theme(context, self.theme_storage.as_ref());
-            } else {
-                joy_engine::runtime::theme::apply_editor(context);
-            }
-            self.themed = true;
-        }
-        let standalone = self.hosting == ToolHosting::Standalone;
-        if standalone
-            && self.replacement.is_none()
-            && context.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::S))
+    /// Draw what the page leaves to egui and the renderer: the script editor and the preview's pointer input.
+    fn draw_surfaces(&mut self, context: &egui::Context) {
+        if self.has_dialog()
+            && let Some(focused) = context.memory(|memory| memory.focused())
         {
-            self.artifact.open(ArtifactKind::Save, &self.document_stem());
+            // The keyboard belongs to the dialog, so that Escape closes it even when the author was writing script.
+            context.memory_mut(|memory| memory.surrender_focus(focused));
         }
-        if standalone
-            && self.replacement.is_none()
-            && context.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, egui::Key::O))
-        {
-            self.open_document();
-        }
-        egui::Area::new(egui::Id::new("form-editor-root"))
-            .fixed_pos(area.min)
-            .order(egui::Order::Background)
-            .fade_in(false)
-            .show(context, |ui| {
-                ui.set_clip_rect(area);
-                ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
-                    egui::Panel::top("form-editor-header")
-                        .exact_size(if standalone { 58.0 } else { 44.0 })
-                        .frame(egui::Frame::new().fill(colors::panel()).inner_margin(egui::Margin::symmetric(16, 8)))
-                        .show(ui, |ui| self.header(ui, standalone));
-                    egui::Panel::top("form-editor-project")
-                        .exact_size(46.0)
-                        .frame(egui::Frame::new().fill(colors::surface()).inner_margin(egui::Margin::symmetric(16, 6)))
-                        .show(ui, |ui| self.project_bar(ui, standalone));
-                    let workbench = ui.available_rect_before_wrap();
-                    let panes = self.layout.panes(workbench);
-                    self.panes = panes;
-                    if let Some(rect) = panes.left {
-                        joy_engine::runtime::ui_layout::show_region(ui, "script-pane", rect, |ui| self.script_pane(ui));
-                    }
-                    match panes.center {
-                        Some(rect) => {
-                            joy_engine::runtime::ui_layout::show_region(ui, "preview-pane", rect, |ui| {
-                                self.preview_pane(ui)
-                            });
-                        }
-                        None => self.viewport.set_pane(None, {
-                            let size = context.content_rect().size();
-                            Vec2::new(size.x, size.y)
-                        }),
-                    }
-                    if let Some(rect) = panes.right {
-                        joy_engine::runtime::ui_layout::show_region(ui, "inspector-pane", rect, |ui| {
-                            self.inspector_pane(ui)
-                        });
-                    }
-                    for rect in [panes.left, panes.center, panes.right].into_iter().flatten() {
-                        ui.painter().rect_stroke(
-                            rect,
-                            0.0,
-                            egui::Stroke::new(1.0, colors::border()),
-                            egui::StrokeKind::Inside,
-                        );
-                    }
-                    self.layout.dividers(ui, &panes);
-                });
+        if let Some(rect) = self.script_rect {
+            let response = surface(context, "form-editor-script-area", rect, |ui| {
+                ui.painter().rect_filled(rect, 0.0, colors::script());
+                self.editor.show(ui, &mut self.session.source)
             });
-        self.dialogs_ui(context);
+            self.cursor = (response.line, response.column);
+            if response.changed {
+                self.session.source_changed();
+            }
+            if response.run_requested {
+                self.session.compile();
+            }
+        }
+        let window = context.content_rect().size();
+        let pane = self.viewport_rect.map(|rect| PaneRect {
+            min: Vec2::new(rect.min.x, rect.min.y),
+            size: Vec2::new(rect.width(), rect.height()),
+        });
+        self.viewport.set_pane(pane, Vec2::new(window.x, window.y));
+        if let Some(rect) = self.viewport_rect {
+            let actions = surface(context, "form-editor-viewport-area", rect, |ui| {
+                viewport_input(ui, rect, egui::Id::new("form-editor-viewport"))
+            });
+            self.apply_viewport_actions(actions);
+        }
     }
 
-    fn header(&mut self, ui: &mut Ui, standalone: bool) {
-        ui.horizontal_centered(|ui| {
-            if standalone {
-                components::app_title(ui, PRODUCT_NAME, VERSION);
-                ui.add_space(layout::SPACE_LG);
-            }
-            let view = view_menu(ui, &mut self.layout);
-            self.track("view", view);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if standalone {
-                    let theme = editor_shell::theme_menu(ui, self.theme_storage.as_ref());
-                    self.track("theme-menu", theme);
-                }
-                // Documentation: the language reference and the recipes are separate pages.
-                let reference = ui.add(components::button("REFERENCE")).on_hover_text("FORM SCRIPT language reference");
-                if self.track("script-reference", reference).clicked() {
-                    self.reference.open();
-                }
-                let recipes = ui.add(components::button("RECIPES")).on_hover_text("Append a recipe to the script");
-                if self.track("recipes", recipes).clicked() {
-                    self.reference.open_recipes();
-                }
-                ui.add_space(layout::SPACE_LG);
-                let export = ui.add_enabled(self.session.data().is_some(), components::button("EXPORT"));
-                let export = self.track("export", export);
-                if export.clicked() {
-                    self.artifact.open(ArtifactKind::Export, &self.document_stem());
-                }
-                if standalone {
-                    if self
-                        .track(
-                            "save",
-                            ui.add(components::button("SAVE"))
-                                .on_hover_text("Save a FORM script or FORM instance (Ctrl/Command+S)"),
-                        )
-                        .clicked()
-                    {
-                        self.artifact.open(ArtifactKind::Save, &self.document_stem());
-                    }
-                    if self
-                        .track(
-                            "open",
-                            ui.add(components::button("OPEN"))
-                                .on_hover_text("Open a .form script or .forminst instance (Ctrl/Command+O)"),
-                        )
-                        .clicked()
-                    {
-                        self.open_document();
-                    }
-                }
+    /// Move the camera and select elements as the author's gestures ask.
+    fn apply_viewport_actions(&mut self, actions: ViewportActions) {
+        match actions.drag {
+            Some((ViewportGesture::Orbit, delta)) => self.viewport.orbit(Vec2::new(delta.x, delta.y)),
+            Some((ViewportGesture::Pan, delta)) => self.viewport.pan(Vec2::new(delta.x, delta.y)),
+            None => {}
+        }
+        if actions.zoom != 0.0 {
+            self.viewport.zoom(actions.zoom);
+        }
+        for shortcut in actions.shortcuts {
+            self.viewport.shortcut(match shortcut {
+                ViewportShortcut::Frame => "f",
+                ViewportShortcut::Reset => "0",
+                ViewportShortcut::Left => "arrowleft",
+                ViewportShortcut::Right => "arrowright",
+                ViewportShortcut::Up => "arrowup",
+                ViewportShortcut::Down => "arrowdown",
             });
-        });
-        let rect = ui.max_rect();
-        let line = egui::Rect::from_min_max(
-            egui::pos2(rect.left() - 16.0, rect.bottom() + 6.0),
-            egui::pos2(rect.right() + 16.0, rect.bottom() + 8.0),
-        );
-        ui.painter().rect_filled(line, 0.0, colors::accent());
+        }
+        if let Some(point) = actions.click {
+            let picked = self.viewport.pick(Vec2::new(point.x, point.y));
+            // A pick opens the attribute table on the element it selected.
+            self.attributes_open |= picked.is_some();
+            self.inspection.pick(picked, &mut self.viewport);
+        }
+    }
+
+    /// Save and Open's keyboard shortcuts, which a host keeps for its own.
+    fn handle_shortcuts(&mut self, context: &egui::Context) {
+        if self.replacement.is_some() {
+            return;
+        }
+        let pressed = |key| context.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, key));
+        if pressed(egui::Key::S) {
+            self.artifact.open(ArtifactKind::Save, &self.document_stem());
+        }
+        if pressed(egui::Key::O) {
+            self.choose_document();
+        }
     }
 
     /// The open document's file name, or an untitled `.form` name from the study's display name.
@@ -879,7 +800,7 @@ impl FormEditor {
     }
 
     /// Ask for a `.form` script or `.forminst` instance (or an older `.formlab` document) to open.
-    fn open_document(&mut self) {
+    fn choose_document(&mut self) {
         let request = OpenRequest::text(
             "Open",
             FileFilter::new("FORM documents", &["forminst", "form", "formlab", "txt", "json"]),
@@ -887,641 +808,6 @@ impl FormEditor {
         .maximum_bytes(joy_engine::form::DOCUMENT_FILE_BYTES);
         let started = self.dialogs.open(request);
         self.start_file(FilePurpose::OpenDocument, started);
-    }
-
-    fn project_bar(&mut self, ui: &mut Ui, standalone: bool) {
-        ui.horizontal_centered(|ui| {
-            // The open file and what kind of document it is; the display name lives in the script's `project` line.
-            components::project_marker(ui);
-            let file_name = self.document_file_name();
-            let label = RichText::new(&file_name)
-                .color(colors::text())
-                .size(layout::TYPE_MD)
-                .family(joy_engine::runtime::theme::text_styles::strong_family());
-            let path = self.session.document_path();
-            let location = if path.is_empty() { file_name.clone() } else { path.to_owned() };
-            let hover = if self.session.has_edits() { format!("{location} · unsaved edits") } else { location };
-            ui.add(egui::Label::new(label).truncate()).on_hover_text(hover);
-            if self.session.has_edits() {
-                // An unsaved-edits dot, as editor tabs show it.
-                let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                ui.painter().circle_filled(dot.center(), 3.0, colors::accent());
-            }
-            ui.label(RichText::new(document_kind(&file_name)).color(colors::muted()).size(layout::TYPE_XS));
-            ui.add_space(layout::SPACE_MD);
-            if standalone && let Some((text, title)) = self.session.save_state() {
-                let label = ui.label(RichText::new(text).color(colors::muted()).size(layout::TYPE_SM));
-                if !title.is_empty() {
-                    label.on_hover_text(title);
-                }
-            }
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let mut chosen = None;
-                let examples = egui::ComboBox::from_id_salt("form-editor-examples")
-                    .selected_text("Choose an example")
-                    .width(180.0)
-                    .show_ui(ui, |ui| {
-                        let mut folder = "";
-                        for asset in &self.assets {
-                            if asset.folder != folder {
-                                folder = &asset.folder;
-                                ui.label(RichText::new(folder).color(colors::muted()).size(layout::TYPE_XS));
-                            }
-                            if ui.selectable_label(false, &asset.filename).on_hover_text(&asset.path).clicked() {
-                                chosen = Some(asset.path.clone());
-                            }
-                        }
-                    });
-                self.targets.insert("examples", examples.response.rect);
-                ui.label(RichText::new("EXAMPLES").color(colors::text()).size(layout::TYPE_SM));
-                if let Some(path) = chosen
-                    && let Err(error) = self.open_example(&path)
-                {
-                    self.session.set_status(error, StatusState::Error);
-                }
-            });
-        });
-    }
-
-    fn script_pane(&mut self, ui: &mut Ui) {
-        egui::Panel::top("script-heading")
-            .exact_size(48.0)
-            .frame(components::panel_frame().fill(colors::surface()).inner_margin(egui::Margin::symmetric(12, 8)))
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    components::panel_heading(ui, "Script");
-                    // A hosting editor shows Run and Live in its toolbar (`AuthoringTool::toolbar_actions`).
-                    if self.hosting != ToolHosting::Standalone {
-                        return;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if self
-                            .track(
-                                "run",
-                                ui.add(components::button("Run ▶")).on_hover_text("Build now (Ctrl/Command+Enter)"),
-                            )
-                            .clicked()
-                        {
-                            self.session.compile();
-                        }
-                        let mut live = self.session.live();
-                        if components::checkbox(ui, &mut live, "Live").changed() {
-                            self.session.set_live(live);
-                        }
-                    });
-                });
-            });
-        // One status bar, styled like the preview's statistics bar: the build status on the left (with Go to error when
-        // a diagnostic has a location) and the cursor position on the right.
-        egui::Panel::bottom("script-status").frame(components::toolbar_frame()).show(ui, |ui| {
-            let status = self.session.status().clone();
-            let color = match status.state {
-                StatusState::Ready => colors::success(),
-                StatusState::Busy => colors::accent_hover(),
-                StatusState::Error => colors::danger(),
-            };
-            // One interaction row high, like a line of the preview's statistics bar, so the two bars line up.
-            let row = egui::vec2(ui.available_width(), ui.spacing().interact_size.y);
-            // The panel sizes itself from what it used last frame; reserve the row so it never shrinks under the text.
-            ui.set_min_height(row.y);
-            ui.allocate_ui_with_layout(row, egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
-                    RichText::new(format!("Ln {}, Col {}", self.cursor.0, self.cursor.1))
-                        .color(colors::muted())
-                        .size(layout::TYPE_XS)
-                        .monospace(),
-                );
-                if let Some((line, _column)) = self.session.error_location() {
-                    let go_to = egui::Button::new(RichText::new("Go to error").size(layout::TYPE_XS)).small();
-                    let go_to = ui.add(go_to).on_hover_text(format!("Move the cursor to line {line}"));
-                    if self.track("go-to-error", go_to).clicked() {
-                        self.editor.go_to_line(line);
-                    }
-                }
-                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 3.5, color);
-                    let message =
-                        egui::Label::new(RichText::new(&status.message).color(color).size(layout::TYPE_XS).monospace())
-                            .truncate();
-                    ui.add(message).on_hover_text(&status.message);
-                });
-            });
-        });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(colors::script())).show(ui, |ui| {
-            let response = self.editor.show(ui, &mut self.session.source);
-            self.cursor = (response.line, response.column);
-            if response.changed {
-                self.session.source_changed();
-            }
-            if response.run_requested {
-                self.session.compile();
-            }
-        });
-    }
-
-    fn preview_pane(&mut self, ui: &mut Ui) {
-        let compact = ui.available_width() < COMPACT_PREVIEW_WIDTH;
-        egui::Panel::top("preview-heading")
-            .min_size(if compact { 78.0 } else { 48.0 })
-            .frame(components::panel_frame().fill(colors::surface()).inner_margin(egui::Margin::symmetric(12, 8)))
-            .show(ui, |ui| {
-                if compact {
-                    self.preview_heading(ui);
-                    ui.horizontal_wrapped(|ui| {
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center).with_main_wrap(true), |ui| {
-                            self.preview_actions(ui);
-                        });
-                    });
-                } else {
-                    ui.horizontal_centered(|ui| {
-                        ui.vertical(|ui| self.preview_heading(ui));
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.preview_actions(ui));
-                    });
-                }
-            });
-        egui::Panel::top("preview-toolbar").frame(components::toolbar_frame()).show(ui, |ui| {
-            if let Some(error) = result_toolbar(ui, &mut self.inspection, &mut self.viewport) {
-                self.gpu_error = Some(error);
-            }
-        });
-        egui::Panel::bottom("preview-generation")
-            .frame(components::toolbar_frame())
-            .show(ui, |ui| self.generation_summary(ui));
-        egui::Panel::bottom("preview-attributes")
-            .frame(egui::Frame::new().fill(colors::panel()).inner_margin(egui::Margin::symmetric(10, 4)))
-            .show(ui, |ui| {
-                let reveal = std::mem::take(&mut self.reveal_attributes);
-                attribute_panel(ui, &mut self.inspection, &mut self.viewport, reveal);
-            });
-        egui::Panel::bottom("preview-bottom")
-            .frame(egui::Frame::new().fill(colors::panel()).inner_margin(egui::Margin::symmetric(10, 6)))
-            .show(ui, |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    components::checkbox(ui, &mut self.project_info, "Project info");
-                    components::checkbox(ui, &mut self.viewport.show_grid, "Line grid")
-                        .on_hover_text("Editor-only line grid; minor spacing follows 1/2/5 world units, major lines mark five divisions");
-                    let point_size_label = ui.label("Point Size");
-                    let previous_style = ui.style().clone();
-                    ui.spacing_mut().slider_width = 60.0;
-                    ui.spacing_mut().slider_rail_height = 7.0;
-                    ui.spacing_mut().interact_size.y = 16.0;
-                    ui.visuals_mut().selection.bg_fill = colors::accent();
-                    ui.visuals_mut().widgets.inactive.bg_fill = colors::button();
-                    ui.visuals_mut().widgets.inactive.fg_stroke = egui::Stroke::new(2.0, colors::slider_edge());
-                    ui.add(
-                        egui::Slider::new(&mut self.viewport.point_size, 1.0..=6.0)
-                            .show_value(false)
-                            .step_by(0.5)
-                            .handle_shape(egui::style::HandleShape::Circle)
-                            .trailing_fill(true),
-                    )
-                    .labelled_by(point_size_label.id)
-                    .on_hover_text("Point size");
-                    ui.set_style(previous_style);
-                    ui.label(RichText::new(&self.backend).color(colors::success()).size(layout::TYPE_XS).monospace());
-                });
-            });
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            let rect = ui.max_rect();
-            let viewport_size = ui.ctx().content_rect().size();
-            self.viewport.set_pane(
-                Some(PaneRect {
-                    min: Vec2::new(rect.min.x, rect.min.y),
-                    size: Vec2::new(rect.width(), rect.height()),
-                }),
-                Vec2::new(viewport_size.x, viewport_size.y),
-            );
-            let actions = viewport_input(ui, rect, egui::Id::new("form-editor-viewport"));
-            match actions.drag {
-                Some((ViewportGesture::Orbit, delta)) => self.viewport.orbit(Vec2::new(delta.x, delta.y)),
-                Some((ViewportGesture::Pan, delta)) => self.viewport.pan(Vec2::new(delta.x, delta.y)),
-                None => {}
-            }
-            if actions.zoom != 0.0 {
-                self.viewport.zoom(actions.zoom);
-            }
-            for shortcut in actions.shortcuts {
-                self.viewport.shortcut(match shortcut {
-                    ViewportShortcut::Frame => "f",
-                    ViewportShortcut::Reset => "0",
-                    ViewportShortcut::Left => "arrowleft",
-                    ViewportShortcut::Right => "arrowright",
-                    ViewportShortcut::Up => "arrowup",
-                    ViewportShortcut::Down => "arrowdown",
-                });
-            }
-            if let Some(point) = actions.click {
-                let picked = self.viewport.pick(Vec2::new(point.x, point.y));
-                if picked.is_some() {
-                    self.reveal_attributes = true;
-                }
-                self.inspection.pick(picked, &mut self.viewport);
-            }
-            self.viewport_overlays(ui, rect);
-        });
-    }
-
-    fn viewport_overlays(&mut self, ui: &mut Ui, rect: egui::Rect) {
-        if self.project_info {
-            let project = self.session.project();
-            let title = project
-                .and_then(|project| project.get("title"))
-                .and_then(|title| title.as_str())
-                .map_or_else(|| self.session.name.to_uppercase(), str::to_owned);
-            let info = project
-                .and_then(|project| project.get("info"))
-                .and_then(|info| info.as_str())
-                .unwrap_or("PROCEDURAL STUDY")
-                .to_owned();
-            let position = rect.min + egui::vec2(14.0, 14.0);
-            egui::Area::new(ui.id().with("project-title"))
-                .fixed_pos(position)
-                .order(egui::Order::Middle)
-                .fade_in(false)
-                .show(ui.ctx(), |ui| {
-                    egui::Frame::new()
-                        .fill(Color32::from_rgba_unmultiplied(16, 23, 34, 200))
-                        .stroke(egui::Stroke::new(1.0, colors::accent()))
-                        .inner_margin(egui::Margin::symmetric(10, 6))
-                        .show(ui, |ui| {
-                            let response = ui
-                                .horizontal(|ui| {
-                                    // Draw the disclosure arrow instead of depending on the font's triangle glyphs.
-                                    let arrow = ui
-                                        .scope(|ui| {
-                                            let widgets = &mut ui.visuals_mut().widgets;
-                                            widgets.inactive.fg_stroke.color = colors::accent();
-                                            widgets.hovered.fg_stroke.color = colors::accent_hover();
-                                            widgets.active.fg_stroke.color = colors::accent();
-                                            let response =
-                                                ui.allocate_response(egui::vec2(12.0, 12.0), egui::Sense::click());
-                                            egui::collapsing_header::paint_default_icon(
-                                                ui,
-                                                if self.title_open { 1.0 } else { 0.0 },
-                                                &response,
-                                            );
-                                            response
-                                        })
-                                        .inner;
-                                    let label = ui.add(
-                                        egui::Label::new(
-                                            RichText::new(title.replace('\n', " ")).color(colors::accent()).strong(),
-                                        )
-                                        .wrap_mode(egui::TextWrapMode::Extend)
-                                        .sense(egui::Sense::click()),
-                                    );
-                                    arrow.union(label)
-                                })
-                                .inner;
-                            if response.clicked() {
-                                self.title_open = !self.title_open;
-                            }
-                            if self.title_open {
-                                ui.label(RichText::new(info).color(colors::muted()).size(layout::TYPE_XS));
-                            }
-                        });
-                });
-        }
-        let painter = ui.painter_at(rect);
-        let mono = egui::FontId::monospace(layout::TYPE_XS);
-        painter.text(
-            rect.right_top() + egui::vec2(-30.0, 22.0),
-            egui::Align2::CENTER_CENTER,
-            "Y ↑",
-            mono.clone(),
-            colors::success(),
-        );
-        painter.text(
-            rect.right_top() + egui::vec2(-46.0, 40.0),
-            egui::Align2::CENTER_CENTER,
-            "Z ↙",
-            mono.clone(),
-            Color32::from_rgb(0x87, 0xb5, 0xe3),
-        );
-        painter.text(
-            rect.right_top() + egui::vec2(-16.0, 40.0),
-            egui::Align2::CENTER_CENTER,
-            "X →",
-            mono.clone(),
-            colors::accent(),
-        );
-        painter.text(
-            rect.center_bottom() + egui::vec2(0.0, -22.0),
-            egui::Align2::CENTER_CENTER,
-            if rect.width() < COMPACT_PREVIEW_WIDTH {
-                "DRAG TO ORBIT · SCROLL TO ZOOM"
-            } else {
-                "DRAG TO ORBIT  ·  SHIFT + DRAG TO PAN  ·  SCROLL TO ZOOM  ·  CLICK TO INSPECT"
-            },
-            mono,
-            colors::muted(),
-        );
-        if let Some(error) = &self.gpu_error {
-            let error_rect = egui::Rect::from_min_size(
-                rect.min + egui::vec2(14.0, rect.height() - 90.0),
-                egui::vec2(rect.width() - 28.0, 40.0),
-            );
-            painter.rect_filled(error_rect, 0.0, Color32::from_rgba_unmultiplied(60, 20, 20, 220));
-            painter.text(
-                error_rect.left_center() + egui::vec2(10.0, 0.0),
-                egui::Align2::LEFT_CENTER,
-                error,
-                egui::FontId::proportional(layout::TYPE_SM),
-                colors::danger(),
-            );
-        }
-    }
-
-    fn preview_heading(&self, ui: &mut Ui) {
-        components::panel_heading(ui, "Preview");
-        let color = match self.session.preview_state() {
-            PreviewState::Accepted => colors::success(),
-            PreviewState::Pending => colors::muted(),
-            PreviewState::Failed => colors::danger(),
-        };
-        ui.label(RichText::new(self.session.preview_text()).color(color).size(layout::TYPE_XS));
-    }
-
-    fn preview_actions(&mut self, ui: &mut Ui) {
-        let reset = components::shortcut_button(ui, "Reset", "0").on_hover_text("Reset camera");
-        if self.track("reset-camera", reset).clicked() {
-            self.viewport.reset_camera();
-        }
-        let frame = components::shortcut_button(ui, "Frame", "F").on_hover_text("Frame all geometry");
-        if self.track("frame", frame).clicked() {
-            self.viewport.frame();
-        }
-        let points = components::toggle_button(ui, self.viewport.mode == ViewMode::Points, "Points");
-        if self.track("points", points).clicked() {
-            self.viewport.set_mode(ViewMode::Points);
-        }
-        let shaded = components::toggle_button(ui, self.viewport.mode == ViewMode::Shaded, "Shaded");
-        if self.track("shaded", shaded).clicked() {
-            self.viewport.set_mode(ViewMode::Shaded);
-        }
-    }
-
-    fn generation_summary(&mut self, ui: &mut Ui) {
-        let statistics = self.session.statistics();
-        let has_data = self.session.data().is_some();
-        let value = |text: String| if has_data { text } else { "—".to_owned() };
-        ui.horizontal_wrapped(|ui| {
-            let mono = |text: String| RichText::new(text).color(colors::muted()).size(layout::TYPE_XS).monospace();
-            ui.label(mono(format!("Generation Time: {}", value(format!("{:.1} ms", statistics.milliseconds)))));
-            ui.label(mono(format!(
-                "Data Size: {}",
-                value(format!("{:.1} KiB", statistics.data_bytes as f64 / 1024.0))
-            )))
-            .on_hover_text("Numeric geometry payload, excluding array overhead, preview buffers, and exports");
-            ui.label(mono(format!("Vertices: {}", value(group_thousands(statistics.vertices)))));
-            ui.label(mono(format!("Polygons: {}", value(group_thousands(statistics.triangles)))));
-            let points = ui.label(mono(format!("Points: {}", value(group_thousands(statistics.points)))));
-            points.on_hover_text(if self.viewport.mode == ViewMode::Points {
-                "Point preview samples at most 40,000 markers. Exports contain every point."
-            } else {
-                "Total points in the accepted build."
-            });
-        });
-    }
-
-    fn inspector_pane(&mut self, ui: &mut Ui) {
-        egui::Panel::top("inspector-heading")
-            .exact_size(48.0)
-            .frame(components::panel_frame().fill(colors::surface()).inner_margin(egui::Margin::symmetric(12, 8)))
-            .show(ui, |ui| {
-                ui.horizontal_centered(|ui| {
-                    components::panel_heading(ui, "Inspector");
-                    if self.tab != InspectorTab::Parameters {
-                        return;
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let reset = ui.add(components::button("Reset params")).on_hover_text(
-                            "Restore all parameter defaults; materials and preview lighting are unchanged",
-                        );
-                        if self.track("reset-params", reset).clicked() {
-                            self.drafts.clear();
-                            self.session.reset_parameters();
-                        }
-                    });
-                });
-            });
-        egui::Panel::top("inspector-tabs")
-            .frame(egui::Frame::new().fill(colors::panel()).inner_margin(egui::Margin::symmetric(6, 6)))
-            .show(ui, |ui| inspector_tabs(ui, &mut self.tab));
-        egui::CentralPanel::default()
-            .frame(components::panel_frame().fill(colors::surface()).inner_margin(egui::Margin::same(12)))
-            .show(ui, |ui| {
-                egui::ScrollArea::vertical().id_salt(("inspector", self.tab.label())).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    match self.tab {
-                        InspectorTab::Parameters => self.parameters_tab(ui),
-                        InspectorTab::Variants => self.variants_tab(ui),
-                        InspectorTab::Materials => self.materials_tab(ui),
-                        InspectorTab::Lighting => {
-                            let current = self.viewport.lighting();
-                            if let Some(next) = self.lighting.show(ui, current, &mut self.drafts)
-                                && let Err(error) = self.viewport.set_lighting(next)
-                            {
-                                self.lighting.message = error;
-                            }
-                        }
-                    }
-                });
-            });
-    }
-
-    fn parameters_tab(&mut self, ui: &mut Ui) {
-        let overridden = self.session.overrides().keys().cloned().collect();
-        let signature = self.session.parameter_signature();
-        let (can_undo, can_redo) = (self.session.can_undo_properties(), self.session.can_redo_properties());
-        let guidance = self.override_guidance();
-        let actions = self.parameters.show(
-            ui,
-            self.session.parameters_mut(),
-            signature,
-            &overridden,
-            &mut self.drafts,
-            can_undo,
-            can_redo,
-            guidance,
-        );
-        for action in actions {
-            match action {
-                ParameterAction::Set {
-                    name,
-                    value,
-                    commit,
-                } => {
-                    self.session.set_override(&name, Some(value));
-                    if commit {
-                        self.session.commit_properties();
-                    }
-                }
-                ParameterAction::SetMesh {
-                    name,
-                    value,
-                } => {
-                    self.parameters.messages.remove(&name);
-                    self.session.set_override(&name, Some(value));
-                }
-                ParameterAction::Reset(name) => {
-                    self.parameters.messages.remove(&name);
-                    self.session.reset_parameter(&name);
-                }
-                ParameterAction::ImportMesh(name) => {
-                    let request = OpenRequest::binary("Import GLB geometry", FileFilter::new("GLB", &["glb"]))
-                        .maximum_bytes(MAXIMUM_GLB_BYTES);
-                    let started = self.dialogs.open(request);
-                    self.parameters.messages.insert(name.clone(), "Reading geometry…".into());
-                    self.start_file(FilePurpose::ImportMesh(name), started);
-                }
-                ParameterAction::Undo => {
-                    self.drafts.clear();
-                    self.session.undo_properties();
-                }
-                ParameterAction::Redo => {
-                    self.drafts.clear();
-                    self.session.redo_properties();
-                }
-            }
-        }
-    }
-
-    /// What saving keeps of inspector overrides in this hosting mode (`#override-state`).
-    fn override_guidance(&self) -> &'static str {
-        match (self.hosting, self.raw_form) {
-            (ToolHosting::Standalone, _) => {
-                "Save a .form script, or choose .forminst to keep overrides, materials, and variants. Browser recovery \
-                 stays in this browser."
-            }
-            (_, true) => {
-                "Parameter overrides are temporary. Save writes script source only; exports use the accepted preview."
-            }
-            (_, false) => {
-                "Parameter overrides and materials are saved in this FORM instance. Exports use the accepted preview."
-            }
-        }
-    }
-
-    fn variants_tab(&mut self, ui: &mut Ui) {
-        let Some(action) = self.variants.show(ui, self.session.variants()) else {
-            return;
-        };
-        let result = match action {
-            VariantAction::Save(name) => self.session.save_variant(&name).map(|index| {
-                self.variants.selected = index;
-                "Variant saved. Changes to current controls will not alter it.".to_owned()
-            }),
-            VariantAction::Apply(index) => {
-                let ready = self.drafts.require_valid();
-                ready.and_then(|()| self.session.apply_variant(index)).map(|name| {
-                    self.drafts.clear();
-                    format!("Applied {name}. Parameters removed from the script are ignored.")
-                })
-            }
-            VariantAction::Rename(index, name) => {
-                self.session.rename_variant(index, &name).map(|()| "Variant renamed.".to_owned())
-            }
-            VariantAction::Delete(index) => self.session.delete_variant(index).map(|()| {
-                self.variants.selected = 0;
-                "Variant deleted. Current parameters are unchanged.".to_owned()
-            }),
-        };
-        self.variants.status = match result {
-            Ok(message) | Err(message) => message,
-        };
-    }
-
-    fn materials_tab(&mut self, ui: &mut Ui) {
-        let materials = self.session.materials().to_vec();
-        for action in self.materials.show(ui, &materials, &mut self.drafts) {
-            match action {
-                MaterialAction::SetMaterials(materials) => self.session.set_materials(materials),
-                MaterialAction::ChooseTexture {
-                    material,
-                    field,
-                } => {
-                    let request = OpenRequest::binary(
-                        "Choose texture",
-                        FileFilter::new("Images", &["png", "jpg", "jpeg", "webp"]),
-                    )
-                    .maximum_bytes(joy_engine::form::DOCUMENT_TEXTURE_BYTES);
-                    let started = self.dialogs.open(request);
-                    self.start_file(
-                        FilePurpose::ChooseTexture {
-                            material,
-                            field,
-                        },
-                        started,
-                    );
-                }
-                MaterialAction::ImportMaterialX => {
-                    let request =
-                        OpenRequest::binary("Import MaterialX", FileFilter::new("MaterialX", &["mtlx", "xml"]))
-                            .maximum_bytes(MAXIMUM_MATERIALX_BYTES);
-                    let started = self.dialogs.open(request);
-                    self.start_file(FilePurpose::ImportMaterialX, started);
-                }
-                MaterialAction::ExportMaterialX => match export_materialx(self.session.materials()) {
-                    Ok(text) => {
-                        let request = SaveRequest::text(
-                            "Export MaterialX",
-                            "form-editor-materials.mtlx",
-                            FileFilter::new("MaterialX", &["mtlx"]),
-                            text,
-                        );
-                        let started = self.dialogs.save(request);
-                        self.start_file(FilePurpose::ExportMaterialX, started);
-                    }
-                    Err(error) => self.materials.message = error.0,
-                },
-            }
-        }
-    }
-
-    fn dialogs_ui(&mut self, context: &egui::Context) {
-        if let Some(request) = self.artifact.show(context, self.session.export_note()) {
-            self.write_artifact(request);
-        }
-        if let Some(index) = self.reference.show(context) {
-            let appended = append_recipe(&self.session.source, &RECIPES[index]);
-            self.session.source = appended.source;
-            self.session.source_changed();
-            self.editor.request_focus();
-        }
-        let mut answer = None;
-        if let Some(replacement) = &self.replacement {
-            let modal = egui::Modal::new(egui::Id::new("form-editor-confirm")).show(context, |ui| {
-                ui.set_width(340.0);
-                ui.label(replacement.prompt);
-                ui.add_space(layout::SPACE_SM);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add(components::primary_button("Replace")).clicked() {
-                        answer = Some(true);
-                    }
-                    if ui.button("Cancel").clicked() {
-                        answer = Some(false);
-                    }
-                });
-            });
-            if answer.is_none() && modal.should_close() {
-                answer = Some(false);
-            }
-        }
-        if let Some(replace) = answer {
-            self.confirm_replacement(replace);
-        }
-    }
-
-    /// The area the tool draws in this frame.
-    fn area(&self, context: &egui::Context) -> egui::Rect {
-        match self.hosting {
-            ToolHosting::Hosted {
-                area,
-            } if area.is_positive() => area,
-            _ => context.content_rect(),
-        }
     }
 }
 
@@ -1575,9 +861,29 @@ impl App for FormEditor {
         Ok(())
     }
 
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        self.page.as_mut().map(EditorPage::page)
+    }
+
     fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        let area = self.area(context);
-        self.draw(context, area);
+        if !self.themed {
+            // A hosting editor owns the theme; standalone, the saved choice applies.
+            if self.hosting == ToolHosting::Standalone {
+                editor_shell::restore_theme(context, self.theme_storage.as_ref());
+            } else {
+                joy_engine::runtime::theme::apply_editor(context);
+            }
+            self.themed = true;
+        }
+        if let Some(mut page) = self.page.take() {
+            self.handle_shortcuts(context);
+            page.build(|ui, fields| {
+                self.build_header(ui, fields, context);
+                self.build_workbench(ui, fields);
+            });
+            self.page = Some(page);
+        }
+        self.draw_surfaces(context);
     }
 }
 
@@ -1618,7 +924,7 @@ impl AuthoringTool for FormEditor {
         if name.to_ascii_lowercase().ends_with(".form") {
             return self.session.save_contents(SaveFormat::Form);
         }
-        self.drafts.require_valid()?;
+        self.drafts.clone()?;
         self.session.save_contents(SaveFormat::Instance)
     }
 
@@ -1648,15 +954,16 @@ impl AuthoringTool for FormEditor {
         self.session.mark_script_saved();
     }
 
-    fn toolbar_actions(&mut self, ui: &mut egui::Ui) {
-        let run = editor_shell::quiet_button(ui, "Run").on_hover_text("Build now (Ctrl/Command+Enter)");
-        if self.track("run", run).clicked() {
-            self.session.compile();
-        }
-        let mut live = self.session.live();
-        if components::checkbox(ui, &mut live, "Live").on_hover_text("Rebuild as you type").changed() {
-            self.session.set_live(live);
-        }
+    fn page_styles(&self) -> &'static str {
+        STYLES
+    }
+
+    fn build_toolbar(&mut self, ui: &mut PageUi<'_>, _fields: &mut PageFields, _context: &egui::Context) {
+        self.build_run_controls(ui);
+    }
+
+    fn build_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, _context: &egui::Context) {
+        self.build_workbench(ui, fields);
     }
 
     fn preview_state(&self) -> Option<ToolPreviewState> {
@@ -1670,6 +977,7 @@ impl AuthoringTool for FormEditor {
     fn set_hosting(&mut self, hosting: ToolHosting) {
         if matches!(hosting, ToolHosting::Hosted { .. }) {
             self.session.set_recovery(None);
+            self.page = None;
         }
         self.hosting = hosting;
     }
@@ -1695,4 +1003,25 @@ fn disk_reader(location: &std::path::Path) -> Option<(ToolFileReader, String, st
         std::fs::read_to_string(base.join(path)).map_err(|error| error.to_string())
     });
     Some((reader, relative, root))
+}
+
+/// Show `add_contents` over `rect` of the window, which the page leaves for egui.
+fn surface<Output>(
+    context: &egui::Context,
+    id: &str,
+    rect: egui::Rect,
+    add_contents: impl FnOnce(&mut egui::Ui) -> Output,
+) -> Output {
+    egui::Area::new(egui::Id::new(id))
+        .fixed_pos(rect.min)
+        .constrain(false)
+        .movable(false)
+        .fade_in(false)
+        .show(context, |ui| {
+            ui.set_min_size(rect.size());
+            ui.set_max_size(rect.size());
+            ui.set_clip_rect(rect);
+            ui.scope_builder(UiBuilder::new().max_rect(rect), add_contents).inner
+        })
+        .inner
 }

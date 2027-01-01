@@ -4,7 +4,10 @@
 //! A game's page: the document, the values and actions its markup names, and the input it takes.
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{
+    BTreeMap,
+    HashMap,
+};
 use std::fmt::Display;
 use std::rc::Rc;
 
@@ -21,9 +24,16 @@ use ruin::document::{
     Button,
     EventCursor,
     EventKind,
+    FocusFrom,
     Input,
+    KeyEvent,
+    Modifiers as PageModifiers,
     Pointer,
     User,
+};
+use ruin::im::{
+    self,
+    Ui as PageUi,
 };
 use ruin::text::FaceInfo;
 use ruin::winit::WindowInput;
@@ -84,12 +94,49 @@ pub struct GamePage {
     document: Document,
     bindings: PageBindings,
     window_input: WindowInput,
+    /// Where the pointer last was, in logical pixels.
+    pointer: Vec2,
     /// Published values by name, kept outside the bindings so that a reloaded page starts from them.
     values: BTreeMap<String, PageValue>,
     /// Where action and link collection got to in the document's events.
     events: EventCursor,
     /// Addresses of activated links the shell has not followed yet.
     links: Vec<String>,
+    /// Values the player changed through fields since the game last asked.
+    edits: Vec<(String, PageValue)>,
+    /// What keeps each region built from code ([`GamePage::build`]), by its element's id.
+    regions: HashMap<String, im::Context>,
+    layer: PageLayer,
+}
+
+/// Which of an app's two interface layers is on top: its page or its egui areas.
+///
+/// The layer on top is drawn last and hears the pointer first.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PageLayer {
+    /// The page is a game's HUD and menus, and egui's development tools cover it.
+    #[default]
+    UnderInterface,
+    /// The page is an application's own frame, and egui fills spaces it leaves ([`GamePage::element_rect`]). The
+    /// page's menus and dialogs then cover those areas. Leave such a space without a background and with
+    /// `pointer-events: none`, so the pointer reaches what it shows.
+    OverInterface,
+}
+
+/// An element's place in the window, in logical pixels from the top left.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct PageRect {
+    /// The top left corner.
+    pub min: Vec2,
+    /// Width and height.
+    pub size: Vec2,
+}
+
+impl PageRect {
+    /// The middle of the rectangle.
+    pub fn center(&self) -> Vec2 {
+        self.min + (self.size * 0.5)
+    }
 }
 
 /// What ties one loaded document's markup to the page's named values and actions. Rebuilt whenever the page reloads.
@@ -126,9 +173,13 @@ impl GamePage {
             document,
             bindings,
             window_input: WindowInput::new(1.0),
+            pointer: Vec2::splat(-1.0),
             values: BTreeMap::new(),
             events: EventCursor::default(),
             links: Vec::new(),
+            edits: Vec::new(),
+            regions: HashMap::new(),
+            layer: PageLayer::default(),
         };
         page.log_problems();
         Ok(page)
@@ -149,8 +200,20 @@ impl GamePage {
         self.document = document;
         self.bindings = bindings;
         self.events = EventCursor::default();
+        // Regions are built again, in the new document, by the next `build`.
+        self.regions.clear();
         self.log_problems();
         Ok(())
+    }
+
+    /// Whether the page is drawn over or under the app's egui areas.
+    pub fn layer(&self) -> PageLayer {
+        self.layer
+    }
+
+    /// Draw the page over or under the app's egui areas from the next frame on.
+    pub fn set_layer(&mut self, layer: PageLayer) {
+        self.layer = layer;
     }
 
     /// Publish `value` as `name` for the page's markup to read: `{{name}}` in text, or `data-if`, `data-class-…`, and
@@ -178,6 +241,36 @@ impl GamePage {
         std::mem::take(&mut *self.bindings.actions.borrow_mut())
     }
 
+    /// The values the player changed since the last call through fields tied to a name (`data-value="volume"` on a text
+    /// field, slider, or select; `data-checked="muted"` on a checkbox), oldest first. [`value`](Self::value) already
+    /// returns the new value. Read edits before publishing the same names again, or publishing undoes them.
+    pub fn take_edits(&mut self) -> Vec<(String, PageValue)> {
+        std::mem::take(&mut self.edits)
+    }
+
+    /// Build the contents of the element with `id` from code: panels whose rows, fields, and controls follow the game's
+    /// own data more closely than markup can, such as an editor's inspector.
+    ///
+    /// Call it every frame with the whole of what the region shows. Widgets keep their elements, focus, and scrolling
+    /// between calls and only changes touch the page, so a region that builds the same content again costs little. Each
+    /// call reports the input since the last. Everything built is an element the page's style sheets can style, by its
+    /// own classes ([`PageUi::class`]) or the widgets' `ru-` ones.
+    ///
+    /// Returns what `build` does, or `None` when the page has no such element.
+    pub fn build<Output>(&mut self, id: &str, build: impl FnOnce(&mut PageUi<'_>) -> Output) -> Option<Output> {
+        if !self.regions.contains_key(id) {
+            let root = self.document.element_by_id(id)?;
+            let region = im::Context::mount(&mut self.document, root).ok()?;
+            self.regions.insert(id.to_owned(), region);
+        }
+        let region = self.regions.get_mut(id)?;
+        let output = region.frame(&mut self.document, build);
+        for problem in region.problems() {
+            log::warn!("{}: {problem}", self.path);
+        }
+        Some(output)
+    }
+
     /// Markup and style problems found in the page, each with its file, line, and column: unknown properties, names no
     /// expression can parse, and linked files that could not be read. Empty for a healthy page.
     pub fn problems(&self) -> Vec<String> {
@@ -196,8 +289,42 @@ impl GamePage {
     /// when the page has no such element or nothing is laid out for it (`display: none`). Positions follow the last
     /// drawn frame.
     pub fn element_center(&self, id: &str) -> Option<Vec2> {
+        self.element_rect(id).map(|rect| rect.center())
+    }
+
+    /// Where the element with `id` was last drawn, transforms included, so a game can draw into a space its page leaves:
+    /// a viewport, a map, or an egui panel. `None` when the page has no such element or nothing is laid out for it.
+    pub fn element_rect(&self, id: &str) -> Option<PageRect> {
         let bounds = self.document.drawn_rect(self.document.element_by_id(id)?)?;
-        Some(Vec2::new(bounds.x + (bounds.w * 0.5), bounds.y + (bounds.h * 0.5)))
+        Some(PageRect {
+            min: Vec2::new(bounds.x, bounds.y),
+            size: Vec2::new(bounds.w, bounds.h),
+        })
+    }
+
+    /// Whether the page takes the pointer at `point` (logical pixels), so what is under it should not.
+    pub fn covers(&self, point: Vec2) -> bool {
+        self.document.covers(point.x, point.y)
+    }
+
+    /// Scroll what holds the element with `id` until it shows. Does nothing for a missing element.
+    pub fn reveal(&mut self, id: &str) {
+        if let Some(node) = self.document.element_by_id(id) {
+            self.document.scroll_into_view(node);
+        }
+    }
+
+    /// Give the element with `id` the keyboard focus. Does nothing for a missing element or one that takes no focus.
+    pub fn focus(&mut self, id: &str) {
+        if let Some(node) = self.document.element_by_id(id) {
+            self.document.focus(PLAYER, Some(node), FocusFrom::Script);
+        }
+    }
+
+    /// The id of the element with the keyboard focus, or `None` without one. For tests and tools.
+    pub fn focused(&self) -> Option<String> {
+        let node = self.document.focused(PLAYER)?;
+        self.document.attr(node, "id").map(str::to_owned)
     }
 }
 
@@ -207,19 +334,45 @@ impl GamePage {
     /// Offer a window event to the page; returns whether the page took it, so gameplay should not.
     pub fn on_window_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
         // Pointer positions are encoded with winit's own ratio, which can differ from the drawing scale in browsers.
-        self.window_input.scale = window.scale_factor() as f32;
-        self.window_input.input(&mut self.document, event).taken
+        let scale = window.scale_factor();
+        self.window_input.scale = scale as f32;
+        let taken = self.window_input.input(&mut self.document, event).taken;
+        match event {
+            WindowEvent::CursorMoved {
+                position,
+                ..
+            } => {
+                let position = position.to_logical::<f32>(scale);
+                self.pointer = Vec2::new(position.x, position.y);
+                taken
+            }
+            // A panel keeps scrolling that happens over it, also when it has nothing to scroll.
+            WindowEvent::MouseWheel {
+                ..
+            } => taken || self.covers(self.pointer),
+            _ => taken,
+        }
     }
 
     /// Move the mouse to `position` (logical pixels); returns whether the page took it.
     pub fn pointer_move(&mut self, position: Vec2) -> bool {
+        self.pointer = position;
         self.document.input(PLAYER, Input::PointerMove(Pointer::mouse(position.x, position.y))).taken
     }
 
     /// Press the primary button at `position` (logical pixels); returns whether the page took it.
     pub fn pointer_press(&mut self, position: Vec2) -> bool {
+        self.button_press(position, Button::Primary)
+    }
+
+    /// Release the primary button at `position` (logical pixels); returns whether the page took it.
+    pub fn pointer_release(&mut self, position: Vec2) -> bool {
+        self.button_release(position, Button::Primary)
+    }
+
+    /// Press `button` at `position` (logical pixels); returns whether the page took it.
+    pub fn button_press(&mut self, position: Vec2, button: Button) -> bool {
         let pointer = Pointer::mouse(position.x, position.y);
-        let button = Button::Primary;
         self.document
             .input(
                 PLAYER,
@@ -231,10 +384,9 @@ impl GamePage {
             .taken
     }
 
-    /// Release the primary button at `position` (logical pixels); returns whether the page took it.
-    pub fn pointer_release(&mut self, position: Vec2) -> bool {
+    /// Release `button` at `position` (logical pixels); returns whether the page took it.
+    pub fn button_release(&mut self, position: Vec2, button: Button) -> bool {
         let pointer = Pointer::mouse(position.x, position.y);
-        let button = Button::Primary;
         self.document
             .input(
                 PLAYER,
@@ -244,6 +396,36 @@ impl GamePage {
                 },
             )
             .taken
+    }
+
+    /// Turn the wheel over the pointer by `delta` logical pixels, positive scrolling down and right; returns whether the
+    /// page took it. A panel keeps scrolling that happens over it, also when it has nothing to scroll.
+    pub fn wheel(&mut self, delta: Vec2) -> bool {
+        let input = Input::Wheel {
+            dx: delta.x,
+            dy: delta.y,
+        };
+        self.document.input(PLAYER, input).taken || self.covers(self.pointer)
+    }
+
+    /// Type `text` into the focused field; returns whether the page took it.
+    pub fn type_text(&mut self, text: &str) -> bool {
+        self.document.input(PLAYER, Input::Text(text)).taken
+    }
+
+    /// Press and release the key a browser calls `key` (`"Enter"`, `"Tab"`, `"a"`) with `modifiers` held; returns
+    /// whether the page took it.
+    pub fn press_key(&mut self, key: &str, modifiers: PageModifiers) -> bool {
+        let taken = self.key(key, true, modifiers);
+        self.key(key, false, modifiers);
+        taken
+    }
+
+    /// Move `key` down or up with `modifiers` held; returns whether the page took it.
+    pub fn key(&mut self, key: &str, down: bool, modifiers: PageModifiers) -> bool {
+        let mut event = if down { KeyEvent::down(key, "") } else { KeyEvent::up(key, "") };
+        event.mods = modifiers;
+        self.document.input(PLAYER, Input::Key(event)).taken
     }
 
     /// The pointer went somewhere the page cannot see, such as onto a development panel over it.
@@ -265,6 +447,7 @@ impl GamePage {
             return;
         }
         self.bindings.bindings.take_events(&self.document, &events);
+        self.edits.extend(self.bindings.collect_edits(&mut self.values));
         for event in events.iter().filter(|event| matches!(event.kind, EventKind::Activated)) {
             self.links.extend(self.document.attr(event.node, LINK_ADDRESS).map(str::to_owned));
         }
@@ -357,10 +540,56 @@ impl PageBindings {
         self.variables.insert(name.to_owned(), variable);
     }
 
+    /// Bring `values` up to date with what the player's fields changed, and return the changes.
+    fn collect_edits(&self, values: &mut BTreeMap<String, PageValue>) -> Vec<(String, PageValue)> {
+        let mut edits = Vec::new();
+        for (name, variable) in &self.variables {
+            // Fields hold single values; lists and records only ever go to the page.
+            let Some(published) = values.get_mut(name).filter(|value| value.is_single()) else {
+                continue;
+            };
+            if let Some(shown) = PageValue::from_data(&variable.peek())
+                && shown != *published
+            {
+                *published = shown.clone();
+                edits.push((name.clone(), shown));
+            }
+        }
+        edits
+    }
+
     /// Run the markup whose values changed; returns what went wrong, such as names without a value.
     fn flush(&mut self, document: &mut Document) -> Vec<String> {
         self.bindings.flush(document);
         self.model.take_problems().iter().map(ToString::to_string).collect()
+    }
+}
+
+/// Let fields in `document` copy to and paste from the system. Browsers reach their clipboard only through events the
+/// shell does not forward to pages yet.
+fn connect_clipboard(document: &mut Document) {
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Ok(clipboard) = arboard::Clipboard::new() {
+        document.set_clipboard(Some(Box::new(SystemClipboard(clipboard))));
+    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = document;
+}
+
+/// The system clipboard, for copying from and pasting into a page's fields.
+#[cfg(not(target_arch = "wasm32"))]
+struct SystemClipboard(arboard::Clipboard);
+
+#[cfg(not(target_arch = "wasm32"))]
+impl ruin::document::Clipboard for SystemClipboard {
+    fn get_text(&mut self) -> Option<String> {
+        self.0.get_text().ok()
+    }
+
+    fn set_text(&mut self, text: &str) {
+        if let Err(error) = self.0.set_text(text) {
+            log::warn!("Copying failed: {error}");
+        }
     }
 }
 
@@ -392,6 +621,7 @@ fn load<Contents: Into<Vec<u8>>, Reason: Display>(
         };
         document.add_font(face.family, face.data.to_vec(), info);
     }
+    connect_clipboard(&mut document);
     Ok(document)
 }
 

@@ -6,5 +6,6 @@
 //! tree.
 
 pub mod config;
+pub mod hud;
 pub mod room;
 pub mod scene_effects_example;

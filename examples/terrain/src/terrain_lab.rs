@@ -13,10 +13,7 @@
 //! streams instead with `--package=<folder>` natively or `?package=<url prefix>` in browsers, so a browser downloads
 //! only the tiles the view and the props need.
 
-use joy_engine::development::dock::{
-    self,
-    DockTool,
-};
+use joy_engine::game_ui::GamePage;
 use joy_engine::prelude::*;
 use joy_engine::rendering::{
     RendererDiagnostics,
@@ -27,6 +24,7 @@ use joy_engine::rendering::{
 };
 use joy_engine::runtime::{
     AssetFetcher,
+    development_dock_height,
     launch_parameter,
 };
 use joy_engine::terrain::{
@@ -39,6 +37,11 @@ use joy_engine::terrain::{
     sample_terrain,
 };
 
+use super::hud::{
+    Hud,
+    HudCommand,
+    HudSettings,
+};
 use super::terrain_camera_controls::{
     TerrainCameraControls,
     WheelGesture,
@@ -55,9 +58,6 @@ use super::terrain_world::{
 /// The compiled Dragon Pit heightfield, embedded so the example runs identically natively and in browsers.
 const MANIFEST: &str = include_str!("../assets/dragon-pit/terrain.json");
 const HEIGHTS: &[u8] = include_bytes!("../assets/dragon-pit/height.bin");
-/// The MIT notice for the source height data, shown in CONFIG because the data ships inside the binary.
-const SOURCE_LICENSE: &str = include_str!("../assets/dragon-pit/LICENSE-source.txt");
-const SOURCE_URL: &str = "https://github.com/trentpolack/worldcreator/blob/main/dragon_pit_01/HeightMap.exr";
 
 /// Launch parameter naming a package folder (natively) or URL prefix (in browsers) to stream instead.
 pub const PACKAGE_PARAMETER: &str = "package";
@@ -77,9 +77,6 @@ pub const RESTING_SPEED: f32 = 0.25;
 const STATS_INTERVAL_FRAMES: u64 = 15;
 /// Largest frame step the camera and physics integrate, in seconds.
 const MAXIMUM_STEP_SECONDS: f32 = 0.05;
-const HELP_TEXT: &str = "Left-drag orbits · scroll zooms · hold right-click to fly: WASD move, Q/E down/up · \
-                         Cmd or Alt + scroll pans · G near ground · O overview · C crater · P props";
-const EXTENT_NOTE: &str = "Demo extent 2048 × 2048; source height × 1000. Physical dimensions are unspecified.";
 
 /// A package manifest requested at startup and not yet arrived.
 struct PendingPackage {
@@ -137,6 +134,9 @@ pub struct TerrainLab {
     status: String,
     stats: String,
     frames: u64,
+    hud: Hud,
+    /// The height the development dock covered in the last frame, in logical pixels.
+    dock_height: f32,
 }
 
 impl TerrainLab {
@@ -185,6 +185,8 @@ impl TerrainLab {
             status: "Streaming the root tiles…".into(),
             stats: String::new(),
             frames: 0,
+            hud: Hud::new()?,
+            dock_height: 0.0,
         };
         lab.overview();
         Ok(lab)
@@ -323,56 +325,18 @@ impl TerrainLab {
         }
     }
 
-    /// The CONFIG panel contents.
-    fn config_panel(&mut self, ui: &mut egui::Ui) {
-        dock::heading(ui, "Terrain");
-        let (minimum, maximum, step) = TERRAIN_CONFIG.tolerance_range;
-        ui.add(egui::Slider::new(&mut self.tolerance, minimum..=maximum).step_by(f64::from(step)).text("Screen error"));
-        egui::ComboBox::from_label("Visualization").selected_text(diagnostic_label(self.diagnostic)).show_ui(
-            ui,
-            |ui| {
-                for diagnostic in
-                    [TerrainDiagnostic::Material, TerrainDiagnostic::LodColors, TerrainDiagnostic::GridOverlay]
-                {
-                    ui.selectable_value(&mut self.diagnostic, diagnostic, diagnostic_label(diagnostic));
-                }
-            },
-        );
-        ui.checkbox(&mut self.detail, "Synthesized detail below the authored spacing");
-        ui.checkbox(&mut self.pin, "Stable detail near test target");
-        ui.checkbox(&mut self.tour, "Camera tour");
-        ui.horizontal(|ui| {
-            if ui.button("Near ground").clicked() {
-                self.ground();
-            }
-            if ui.button("Overview").clicked() {
-                self.overview();
-            }
-        });
-
-        dock::heading(ui, "Edits and physics");
-        ui.horizontal(|ui| {
-            if ui.button("Crater at focus").clicked() {
-                self.crater_request = Some(Vec2::splat(-1.0));
-            }
-            if ui.button("Drop props").clicked() {
-                self.props_requested = true;
-            }
-        });
-        dock::note(ui, "C blasts a crater under the pointer; P drops SDF crates and spheres near the focus.");
-
-        dock::heading(ui, "Joy-Editor");
-        dock::note(
-            ui,
-            "Package a heightfield for streaming with joy-terrain-package. Terrain editing is not integrated into Joy Editor.",
-        );
-        dock::note(ui, "Launch the separate Joy Editor from the repository root with npm run dev:editor.");
-
-        dock::heading(ui, "Source");
-        dock::note(ui, &format!("Height data: Trent Polack's World Creator export ({SOURCE_URL}), MIT License."));
-        egui::CollapsingHeader::new("Source license").show(ui, |ui| {
-            ui.label(egui::RichText::new(SOURCE_LICENSE).small().monospace());
-        });
+    fn apply(&mut self, command: HudCommand) {
+        match command {
+            HudCommand::Tolerance(tolerance) => self.tolerance = tolerance,
+            HudCommand::Diagnostic(diagnostic) => self.diagnostic = diagnostic,
+            HudCommand::Detail(detail) => self.detail = detail,
+            HudCommand::Pin(pin) => self.pin = pin,
+            HudCommand::Tour(tour) => self.tour = tour,
+            HudCommand::Ground => self.ground(),
+            HudCommand::Overview => self.overview(),
+            HudCommand::Crater => self.crater_request = Some(Vec2::splat(-1.0)),
+            HudCommand::Props => self.props_requested = true,
+        }
     }
 
     /// Refresh the statistics text from the renderer's latest frame, the streaming report, and the physics state.
@@ -419,6 +383,10 @@ impl App for TerrainLab {
     }
 
     fn input(&mut self, frame: &mut Frame<'_>) -> AppResult {
+        for command in self.hud.take_commands() {
+            self.apply(command);
+        }
+
         // Presets and edits stay available outside flight; text fields keep keyboard focus (the shell suspends input).
         if frame.input.pressed(GROUND_ACTION) {
             self.ground();
@@ -460,6 +428,19 @@ impl App for TerrainLab {
             world.step_physics(seconds, focus)?;
         }
         self.sync_props();
+        Ok(())
+    }
+
+    fn presentation(&mut self, frame: &mut Frame<'_>) -> AppResult {
+        let settings = HudSettings {
+            tolerance: self.tolerance,
+            diagnostic: self.diagnostic,
+            detail: self.detail,
+            pin: self.pin,
+            tour: self.tour,
+        };
+        self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
+        self.hud.publish(settings, &self.stats, self.dock_height);
         Ok(())
     }
 
@@ -512,38 +493,11 @@ impl App for TerrainLab {
         if self.controls.flying() {
             context.set_cursor_icon(egui::CursorIcon::None);
         }
+        self.dock_height = development_dock_height(context);
+    }
 
-        egui::Area::new(egui::Id::new("terrain-header")).anchor(egui::Align2::LEFT_TOP, [16.0, 16.0]).show(
-            context,
-            |ui| {
-                ui.label(egui::RichText::new("JOY ENGINE · RENDERING EXPERIMENT").small().color(dock::MUTED));
-                ui.label(egui::RichText::new("DRAGON PIT").size(28.0).strong().color(dock::TEXT));
-                ui.label(
-                    egui::RichText::new("Streamed quadtree terrain · synthesized detail · craters · terrain physics")
-                        .color(dock::TEXT),
-                );
-            },
-        );
-
-        let width = (context.content_rect().width() - 200.0).clamp(240.0, 720.0);
-        egui::Area::new(egui::Id::new("terrain-footer")).anchor(egui::Align2::LEFT_BOTTOM, [12.0, -12.0]).show(
-            context,
-            |ui| {
-                egui::Frame::new()
-                    .fill(dock::BACKGROUND.gamma_multiply(0.92))
-                    .stroke(egui::Stroke::new(1.0, dock::LINE))
-                    .inner_margin(egui::Margin::same(10))
-                    .show(ui, |ui| {
-                        ui.set_max_width(width);
-                        ui.label(egui::RichText::new(HELP_TEXT).small().color(dock::MUTED));
-                        ui.label(egui::RichText::new(&self.stats).monospace().size(12.0).color(dock::TEXT));
-                        ui.label(egui::RichText::new(EXTENT_NOTE).small().color(dock::MUTED));
-                    });
-            },
-        );
-
-        dock::launcher(context, DockTool::Config, egui::RichText::new("CONFIG"));
-        dock::panel(context, DockTool::Config, "CONFIG", |ui| self.config_panel(ui));
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        Some(self.hud.page_mut())
     }
 }
 
@@ -653,12 +607,4 @@ fn group_thousands(value: u64) -> String {
         grouped.push(digit);
     }
     grouped
-}
-
-fn diagnostic_label(diagnostic: TerrainDiagnostic) -> &'static str {
-    match diagnostic {
-        TerrainDiagnostic::Material => "Landscape",
-        TerrainDiagnostic::LodColors => "LOD colors",
-        TerrainDiagnostic::GridOverlay => "LOD + grid",
-    }
 }

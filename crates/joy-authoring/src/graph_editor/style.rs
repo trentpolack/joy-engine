@@ -1,27 +1,27 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Drawing helpers the editor's widgets share: port colors that read on every theme, ramps, numbers and fonts.
+//! Drawing helpers the editor's widgets share: port colors that read on every theme, captions, and fonts.
 
 use egui::{
     Color32,
     FontId,
-    Painter,
-    Rect,
-    pos2,
+    Ui,
 };
 
 use joy_node_graph::{
     NodeRegistry,
     ParamColor,
-    RampStop,
-    sample_ramp,
 };
 use joy_ui::theme::{
     active_palette,
     colors,
+    layout,
     text_styles,
 };
+
+/// Letter spacing of captions.
+const CAPTION_SPACING: f32 = 1.0;
 
 /// Opacity of hints against muted text.
 const FAINT_OPACITY: f32 = 0.75;
@@ -153,38 +153,6 @@ pub(crate) fn color32(color: ParamColor) -> Color32 {
     Color32::from_rgb(byte(color[0]), byte(color[1]), byte(color[2]))
 }
 
-/// An egui color as a parameter color.
-pub(crate) fn param_color(color: [u8; 3]) -> ParamColor {
-    color.map(|c| f64::from(c) / 255.0)
-}
-
-/// The ramp as a horizontal gradient, linear between stops like [`sample_ramp`].
-pub(crate) fn paint_ramp(painter: &Painter, rect: Rect, stops: &[RampStop]) {
-    if stops.is_empty() {
-        return;
-    }
-    let mut sorted = stops.to_vec();
-    sorted.sort_by(|a, b| a.position.total_cmp(&b.position));
-    let mut columns: Vec<(f32, Color32)> = vec![(0.0, color32(sample_ramp(&sorted, 0.0)))];
-    for stop in &sorted {
-        let t = stop.position.clamp(0.0, 1.0) as f32;
-        columns.push((t, color32(stop.color)));
-    }
-    columns.push((1.0, color32(sample_ramp(&sorted, 1.0))));
-    let mut mesh = egui::Mesh::default();
-    for (t, color) in &columns {
-        let x = rect.left() + rect.width() * t;
-        mesh.colored_vertex(pos2(x, rect.top()), *color);
-        mesh.colored_vertex(pos2(x, rect.bottom()), *color);
-    }
-    for i in 0..columns.len() as u32 - 1 {
-        let base = i * 2;
-        mesh.add_triangle(base, base + 1, base + 2);
-        mesh.add_triangle(base + 1, base + 2, base + 3);
-    }
-    painter.add(mesh);
-}
-
 /// Regular text at a size.
 pub(crate) fn body(size: f32) -> FontId {
     FontId::proportional(size)
@@ -193,6 +161,23 @@ pub(crate) fn body(size: f32) -> FontId {
 /// Emphasized text at a size, in the engine's bold face.
 pub(crate) fn strong(size: f32) -> FontId {
     FontId::new(size, text_styles::strong_family())
+}
+
+/// A spaced uppercase caption (the quick-add popup's category headings), in `color`.
+pub(crate) fn caption(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
+    let style = text_styles::caption();
+    // Contexts that never applied the editor look (some tests) have no such style.
+    let font = ui.style().text_styles.get(&style).cloned();
+    let font_id = font.unwrap_or_else(|| FontId::proportional(layout::TYPE_SM));
+    let mut job = egui::text::LayoutJob::default();
+    let format = egui::TextFormat {
+        font_id,
+        color,
+        extra_letter_spacing: CAPTION_SPACING,
+        ..Default::default()
+    };
+    job.append(&text.to_uppercase(), 0.0, format);
+    ui.label(job)
 }
 
 #[cfg(test)]

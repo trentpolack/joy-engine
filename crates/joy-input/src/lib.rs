@@ -50,6 +50,9 @@ pub const DEFAULT_REPEAT_DELAY_SECONDS: f64 = 0.5;
 /// Seconds between repeats once a held action is repeating.
 pub const DEFAULT_REPEAT_INTERVAL_SECONDS: f64 = 1.0 / 30.0;
 
+/// Logical pixels one notch of a mouse wheel scrolls where the platform counts notches, as desktop browsers report it.
+pub const WHEEL_NOTCH_PIXELS: f32 = 100.0;
+
 /// Rescaled stick deflection (past [`DEFAULT_DEAD_ZONE`]) a [`InputBinding::StickDirection`] needs to hold.
 pub const STICK_DIRECTION_THRESHOLD: f32 = 0.5;
 
@@ -507,6 +510,9 @@ pub struct InputManager {
     // Relative pointer motion accumulated between updates, the latest frame's total, and the platform pointer lock.
     motion_live: Vec2,
     motion: Vec2,
+    // Wheel and trackpad scrolling, accumulated and read the same way.
+    scroll_live: Vec2,
+    scroll: Vec2,
     pointer_locked: bool,
     polled_gamepads: Vec<GamepadState>,
     gamepads: Vec<GamepadState>,
@@ -553,6 +559,8 @@ impl InputManager {
             touches: indexmap::IndexMap::new(),
             motion_live: Vec2::ZERO,
             motion: Vec2::ZERO,
+            scroll_live: Vec2::ZERO,
+            scroll: Vec2::ZERO,
             pointer_locked: false,
             polled_gamepads: Vec::new(),
             gamepads: Vec::new(),
@@ -619,6 +627,21 @@ impl InputManager {
     /// Relative pointer motion during the latest frame, in logical pixels (+X right, +Y down); zero while suspended.
     pub fn pointer_motion(&self) -> Vec2 {
         self.motion
+    }
+
+    /// Record wheel or trackpad scrolling in logical pixels (+X right, +Y down, as browsers report it). Ignored while
+    /// suspended and when not finite. The shell passes on only scrolling that no page or panel took.
+    pub fn handle_scroll(&mut self, delta: Vec2) {
+        if self.suspended() || !delta.is_finite() {
+            return;
+        }
+        self.scroll_live += delta;
+    }
+
+    /// Scrolling over the game during the latest frame, in logical pixels (+X right, +Y down); zero while suspended.
+    /// One notch of a mouse wheel is about [`WHEEL_NOTCH_PIXELS`].
+    pub fn scroll(&self) -> Vec2 {
+        self.scroll
     }
 
     /// Record whether the platform currently holds the pointer lock; the shell reports it every frame.
@@ -743,6 +766,7 @@ impl InputManager {
         self.virtual_buttons.clear();
         self.touches.clear();
         self.motion_live = Vec2::ZERO;
+        self.scroll_live = Vec2::ZERO;
         self.gamepads.clear();
         self.block_gamepads = true;
         for timer in self.repeat_timers.values_mut() {
@@ -763,6 +787,8 @@ impl InputManager {
         self.refresh();
         let motion = std::mem::take(&mut self.motion_live);
         self.motion = if self.suspended() { Vec2::ZERO } else { motion };
+        let scroll = std::mem::take(&mut self.scroll_live);
+        self.scroll = if self.suspended() { Vec2::ZERO } else { scroll };
 
         self.states.clone_from(&self.live);
         for state in self.live.values_mut() {

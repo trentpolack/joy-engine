@@ -24,6 +24,7 @@ use joy_input::GamepadPoller;
 use joy_input::{
     InputManager,
     InputMap,
+    WHEEL_NOTCH_PIXELS,
     key,
     key_code_name,
 };
@@ -47,6 +48,7 @@ use winit::event::{
     DeviceId,
     ElementState,
     MouseButton,
+    MouseScrollDelta,
     TouchPhase,
     WindowEvent,
 };
@@ -311,10 +313,12 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
             return;
         };
         // The page checks for egui areas and text entry above it, so it can hear events first. A key it acts on (Tab to a
-        // button, Enter to press it) stays with it; egui would otherwise move its own focus with the same key.
-        let page_took = running.game_ui.offer_event(&mut self.app, &running.window, &running.egui, &event);
-        let page_key = page_took && matches!(event, WindowEvent::KeyboardInput { .. });
-        let egui_took = !page_key && running.egui.on_window_event(&running.window, &event);
+        // button, Enter to press it) stays with it; egui would otherwise move its own focus with the same key. A page
+        // over egui keeps everything it takes.
+        let page_over = GameUi::is_over_interface(&mut self.app);
+        let page_took = running.game_ui.offer_event(&mut self.app, &running.window, &mut running.egui, &event);
+        let page_kept = page_took && (page_over || matches!(event, WindowEvent::KeyboardInput { .. }));
+        let egui_took = !page_kept && running.egui.on_window_event(&running.window, &event);
         let consumed = page_took || egui_took;
 
         match event {
@@ -368,6 +372,20 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
                 if !pressed || !consumed {
                     running.input.handle_mouse_button(mouse_button_index(button), pressed);
                 }
+            }
+            WindowEvent::MouseWheel {
+                delta,
+                ..
+            } if !consumed => {
+                // Windowing deltas move the content; the input manager's move the view, as browsers report them.
+                let delta = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => joy_core::math::Vec2::new(x, y) * WHEEL_NOTCH_PIXELS,
+                    MouseScrollDelta::PixelDelta(pixels) => {
+                        let pixels = pixels.to_logical::<f32>(running.window.scale_factor());
+                        joy_core::math::Vec2::new(pixels.x, pixels.y)
+                    }
+                };
+                running.input.handle_scroll(-delta);
             }
             WindowEvent::CursorMoved {
                 position,
@@ -640,19 +658,23 @@ impl<A: App> WindowedShell<A> {
             drawn: false,
         };
         app.render(&mut frame, &mut target)?;
-        if !target.drawn {
-            clear(target.encoder, &view);
-        }
+        target.finish();
         let diagnostics = renderer.diagnostics().clone();
         let profile = renderer.frame_profile().cloned();
 
-        // The app's page over the scene, then immediate-mode UI over both.
+        // The app's page over the scene, then immediate-mode UI over both, unless the page asks to be on top.
         let size = [surface.config.width, surface.config.height];
-        game_ui.paint(app, gpu, viewport, &mut encoder, &view, size);
+        let page_over = GameUi::is_over_interface(app);
+        if !page_over {
+            game_ui.paint(app, gpu, viewport, &mut encoder, &view, size);
+        }
         egui.paint(gpu, window, &mut encoder, &view, size, |context| {
             app.ui(context, &mut frame);
             frame.dev_tools.ui(context, &diagnostics, profile.as_ref(), viewport);
         });
+        if page_over {
+            game_ui.paint(app, gpu, viewport, &mut encoder, &view, size);
+        }
         game_ui.apply_to_window(app, window, *pointer_lock);
 
         gpu.queue().submit([encoder.finish()]);
@@ -824,23 +846,6 @@ fn mouse_button_index(button: MouseButton) -> u16 {
         MouseButton::Forward => 4,
         MouseButton::Other(index) => index,
     }
-}
-
-/// Clear an undrawn frame to black.
-fn clear(encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("clear"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
-            depth_slice: None,
-        })],
-        ..Default::default()
-    });
 }
 
 /// Route logs to stderr (native) or the console (browser).

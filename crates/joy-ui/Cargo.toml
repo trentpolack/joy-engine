@@ -1,13 +1,13 @@
 # Copyright (c) 2026 Trent Polack. All Rights Reserved.
 # Licensed under the MIT License.
 
-# Joy Engine UI: the egui layer over the rendered scene, the Joy theme, HUD text, and shared display metrics.
+# Joy Engine UI: the egui layer over the rendered scene, the Joy theme, and shared display metrics.
 #
 #   cargo test -p joy-ui
 
 [package]
 name = "joy-ui"
-description = "Joy Engine UI: the egui layer, the Joy theme, HUD text, and display metrics."
+description = "Joy Engine UI: the egui layer, the Joy theme, and display metrics."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -20,8 +20,6 @@ publish = false
 joy-core.workspace = true
 joy-renderer.workspace = true
 egui.workspace = true
-taffy.workspace = true
-thiserror.workspace = true
 egui-wgpu.workspace = true
 wgpu.workspace = true
 winit.workspace = true

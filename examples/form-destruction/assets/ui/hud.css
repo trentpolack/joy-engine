@@ -1,0 +1,92 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+:root {
+  --orange: #ff641a;
+  --blue: #58afdf;
+  --panel: #10151be8;
+  --rule: #303942;
+  font-family: Archivo, Inter, sans-serif;
+  color: #eef2f4;
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; pointer-events: none; }
+h1, h2, p, dl, dt, dd { margin: 0; }
+
+header { position: fixed; inset: 0 0 auto; display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 22px 25px; }
+h1 { margin: 6px 0; font-size: 23px; line-height: 1.1; letter-spacing: 0.12em; white-space: nowrap; }
+.eyebrow { color: var(--orange); font-size: 10px; font-weight: 800; letter-spacing: 0.2em; }
+
+button { padding: 9px 12px; border: 1px solid #48515a; border-radius: 0; background: #151b21; color: #f7f8f9; font: 700 11px/1.2 Archivo, sans-serif; letter-spacing: 0.08em; white-space: nowrap; cursor: pointer; pointer-events: auto; }
+button > * { pointer-events: none; }
+button:hover, button:focus-visible { border-color: var(--orange); color: var(--orange); outline: none; }
+button.pressed { border-color: var(--blue); color: #a8d9f5; }
+nav { display: flex; gap: 8px; }
+kbd { margin-left: 4px; color: var(--orange); font: inherit; }
+
+#brief { position: fixed; left: 24px; top: 102px; width: 235px; padding: 15px; border-left: 3px solid var(--orange); background: var(--panel); }
+#brief strong { font-size: 12px; letter-spacing: 0.1em; }
+#brief p { margin: 12px 0; color: #aeb8bf; font-size: 12px; line-height: 1.5; }
+dl { margin-top: 15px; }
+dl div { display: flex; justify-content: space-between; padding: 7px 0; border-top: 1px solid var(--rule); }
+dt, dd { font-size: 10px; font-weight: 700; letter-spacing: 0.1em; }
+dt { color: var(--orange); }
+.upper { text-transform: uppercase; }
+
+/* The diagnostics sit at the left and the notice in the middle; narrow windows stack one over the other. */
+.stack { position: fixed; inset: auto 24px 68px; }
+#diagnostics { position: absolute; left: 0; bottom: 16px; width: 290px; padding: 14px 16px; border-left: 3px solid var(--blue); background: var(--panel); }
+#diagnostics h2 { margin-bottom: 12px; font-size: 11px; letter-spacing: 0.08em; }
+.scale { height: 7px; background: linear-gradient(to right, #ff3425, #faca39 30%, #4bbad8 60%, #616cdc); }
+.scale.support { background: linear-gradient(to right, #4bbad8, #43c272 50%, #faca39); }
+.scale.stress { background: linear-gradient(to right, #5fd0ad, #ffde59 70%, #ff4f30); }
+.scale-labels { display: flex; justify-content: space-between; margin-top: 5px; color: #c4ced5; font-size: 8px; letter-spacing: 0.05em; }
+#diagnostics p { margin-top: 10px; color: #c4ced5; font-size: 11px; line-height: 1.45; }
+#diagnostics .ruled { padding-top: 8px; border-top: 1px solid var(--rule); }
+#diagnostics .target { margin-top: 5px; color: #eef2f4; }
+.meter { height: 10px; margin-top: 12px; border-radius: 5px; overflow: hidden; background: #252d35; }
+.meter i { display: block; height: 100%; background: #4cb050; }
+#notice { width: max-content; max-width: calc(100vw - 48px); margin: 0 auto; padding: 7px 11px; background: #080b0ecc; color: #d5dadd; font-size: 12px; text-align: center; }
+
+#config-panel { position: fixed; right: 24px; top: 74px; width: 280px; max-height: calc(100vh - 150px); overflow: hidden auto; padding: 18px; border: 1px solid var(--orange); background: var(--panel); pointer-events: auto; }
+#config-panel h2 { margin-bottom: 16px; font-size: 13px; letter-spacing: 0.1em; }
+#config-panel p { margin-bottom: 14px; color: #aeb8bf; font-size: 11px; line-height: 1.5; }
+label { display: grid; gap: 8px; margin: 15px 0; color: #b8c0c6; font-size: 12px; }
+label span { display: flex; justify-content: space-between; }
+label b { color: #eef2f4; }
+input { accent-color: var(--orange); }
+input[type="range"] { width: 100%; }
+label.toggle { display: flex; align-items: center; }
+#config-panel button { width: 100%; }
+
+footer { position: fixed; inset: auto 0 0; display: flex; align-items: center; gap: 26px; min-height: 48px; padding: 8px 24px; border-top: 1px solid #293039; background: #0c1116e8; color: #96a0a8; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; pointer-events: auto; }
+.tools { display: flex; gap: 8px; margin-left: auto; }
+
+@media (max-width: 760px) {
+  header { padding: 14px; }
+  h1 { font-size: 18px; }
+  #brief { left: 10px; top: 84px; width: 200px; }
+  #brief p { display: none; }
+  footer { gap: 12px; padding-inline: 12px; }
+  #config-panel { right: 14px; max-width: calc(100vw - 28px); }
+  /* The development dock sits over the bar, and the notice keeps clear of it. */
+  .stack { inset: auto 10px max(78px, var(--dock)); display: flex; flex-direction: column; gap: 8px; }
+  #diagnostics { position: static; width: 260px; }
+  #notice { max-width: calc(100vw - 20px); }
+}
+@media (max-height: 700px) {
+  #brief p { display: none; }
+  #diagnostics { padding-block: 10px; }
+  #diagnostics p { margin-top: 6px; }
+}
+@media (max-width: 600px) {
+  nav { flex-direction: column; gap: 4px; }
+}
+@media (max-width: 480px) {
+  #brief { width: 175px; }
+  footer span { display: none; }
+  header { gap: 10px; }
+  h1 { font-size: 15px; }
+  nav button { padding: 7px 9px; font-size: 9px; }
+}

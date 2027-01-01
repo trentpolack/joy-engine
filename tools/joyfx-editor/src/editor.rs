@@ -1,30 +1,20 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The JOYFX EDITOR script editor: the kit's script editor with the particle language catalog,
-//! the effect's parameter names highlighted, a status line with the cursor position and a Script Reference button,
-//! and a fresh history whenever the owner switches emitters or documents, so programmatic refreshes never become undo
-//! entries.
+//! The JOYFX EDITOR script editor: the kit's script editor with the particle language catalog, the effect's parameter
+//! names highlighted, and a fresh history whenever the owner switches emitters or documents, so programmatic refreshes
+//! never become undo entries. It draws with egui into a space the page leaves.
 
 use joy_engine::development::{
     ScriptDiagnostic,
     ScriptEditor,
     ScriptEditorResponse,
     ScriptSyntax,
-    components,
 };
 use joy_engine::egui;
 use joy_engine::particles::particle_language_catalog;
 
-/// What the editor did this frame.
-pub struct ParticleScriptEditorResponse {
-    /// The kit editor's response (changes, Ctrl/Cmd+Enter, cursor).
-    pub editor: ScriptEditorResponse,
-    /// The Script Reference button was clicked.
-    pub reference_requested: bool,
-}
-
-/// A particle script editor with its status line.
+/// A particle script editor.
 pub struct ParticleScriptEditor {
     editor: ScriptEditor,
     parameters: Vec<String>,
@@ -41,13 +31,7 @@ impl ParticleScriptEditor {
         }
     }
 
-    /// The kit editor, for focus and navigation.
-    pub fn editor_mut(&mut self) -> &mut ScriptEditor {
-        &mut self.editor
-    }
-
-    /// Draw the editor for `text`, owned by emitter `emitter` of document `generation`, filling `height` points above
-    /// the status line.
+    /// Draw the editor for `text`, owned by emitter `emitter` of document `generation`, filling `ui`.
     pub fn show(
         &mut self,
         ui: &mut egui::Ui,
@@ -55,8 +39,7 @@ impl ParticleScriptEditor {
         owner: (u64, usize),
         parameters: Vec<String>,
         diagnostics: Vec<ScriptDiagnostic>,
-        height: f32,
-    ) -> ParticleScriptEditorResponse {
+    ) -> ScriptEditorResponse {
         if self.owner != Some(owner) {
             // A document or emitter switch starts a new history.
             self.owner = Some(owner);
@@ -69,18 +52,6 @@ impl ParticleScriptEditor {
         if self.editor.diagnostics() != diagnostics.as_slice() {
             self.editor.set_diagnostics(diagnostics);
         }
-        let editor =
-            ui.allocate_ui(egui::vec2(ui.available_width(), height.max(80.0)), |ui| self.editor.show(ui, text)).inner;
-        let mut reference_requested = false;
-        ui.horizontal(|ui| {
-            components::guidance(ui, editor.status_text());
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                reference_requested = ui.small_button("Script Reference").clicked();
-            });
-        });
-        ParticleScriptEditorResponse {
-            editor,
-            reference_requested,
-        }
+        self.editor.show(ui, text)
     }
 }

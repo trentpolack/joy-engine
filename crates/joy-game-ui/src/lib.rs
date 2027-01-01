@@ -21,8 +21,44 @@ pub use page::{
     GamePage,
     GamePageError,
     PageAction,
+    PageLayer,
+    PageRect,
 };
 pub use value::PageValue;
+
+/// What [`GamePage::build`] hands its closure: each call adds a widget or an element after the last one, in the manner of
+/// egui's `Ui`.
+pub use ruin::im::Ui as PageUi;
+
+/// What a code-built region reads of the page it is in ([`PageUi::document`]): its elements and the input they took.
+pub use ruin::document::{
+    Document as PageDocument,
+    Event as PageEvent,
+    EventCursor as PageEventCursor,
+    EventKind as PageEventKind,
+    Key as PageKey,
+    NodeId as PageNode,
+    User as PageUser,
+};
+
+/// A mouse button, for driving pages from tests and tools.
+pub use ruin::document::Button as PageButton;
+
+/// Modifier keys held with a key press, for driving pages from tests and tools.
+pub use ruin::document::Modifiers as PageModifiers;
+
+/// The vocabulary of [`PageUi`]'s widgets: what they return and the options they take.
+pub use ruin::im::{
+    Column,
+    DragSpec,
+    Level as LogLevel,
+    Prop,
+    PropsView,
+    Response as PageResponse,
+    Selected,
+    SpinSpec,
+    Toasts,
+};
 
 // Driven by the application shell and headless runner each frame; an engine contract rather than game-facing API.
 #[doc(hidden)]

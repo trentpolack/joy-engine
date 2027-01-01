@@ -12,6 +12,7 @@ use crate::development::DevTools;
 use joy_input::{
     InputManager,
     InputMap,
+    WHEEL_NOTCH_PIXELS,
 };
 use joy_renderer::{
     BackendPreference,
@@ -226,7 +227,7 @@ impl HeadlessShell {
     /// Run one frame including the UI phase with synthetic `input` (logical points; a missing `screen_rect` covers
     /// the whole target) and paint the app's game page and UI over the capture, as the windowed shell does. Returns
     /// egui's platform output (copied text, cursor, opened URLs). UI text entry suspends gameplay input, as in the
-    /// windowed shell.
+    /// windowed shell. A page drawn over egui hears the input first and keeps what it takes.
     pub fn step_with_ui(&mut self, app: &mut impl App, input: egui::RawInput) -> AppResult<egui::PlatformOutput> {
         self.run_frame(app, Some(input)).map(Option::unwrap_or_default)
     }
@@ -253,10 +254,14 @@ impl HeadlessShell {
     fn run_frame(
         &mut self,
         app: &mut impl App,
-        ui_input: Option<egui::RawInput>,
+        mut ui_input: Option<egui::RawInput>,
     ) -> AppResult<Option<egui::PlatformOutput>> {
-        if ui_input.is_some() {
-            self.ensure_ui();
+        if let Some(input) = &mut ui_input {
+            let context = self.ensure_ui().context.clone();
+            self.game_ui.offer_synthetic_input(app, &context, input);
+            if !context.is_pointer_over_egui() {
+                self.scroll(&input.events);
+            }
         }
         let mut time = self.clock.tick(self.time_seconds);
         time.fixed_ticks = self.ticker.advance(time.elapsed_seconds);
@@ -295,12 +300,16 @@ impl HeadlessShell {
             drawn: false,
         };
         app.render(&mut frame, &mut target)?;
+        target.finish();
 
         let mut platform_output = None;
         if let (Some(mut input), Some(ui)) = (ui_input, self.ui.as_mut()) {
             let (width, height) = self.target.size();
             let size = [width, height];
-            self.game_ui.paint(app, &self.gpu, viewport, &mut encoder, self.target.view(), size);
+            let page_over = GameUi::is_over_interface(app);
+            if !page_over {
+                self.game_ui.paint(app, &self.gpu, viewport, &mut encoder, self.target.view(), size);
+            }
             input
                 .screen_rect
                 .get_or_insert(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32)));
@@ -309,10 +318,32 @@ impl HeadlessShell {
             let mut full_output = ui.context.run_ui(input, |root| app.ui(root.ctx(), &mut frame));
             platform_output = Some(std::mem::take(&mut full_output.platform_output));
             ui.painter.paint(&self.gpu, &ui.context, &mut encoder, self.target.view(), size, full_output);
+            if page_over {
+                self.game_ui.paint(app, &self.gpu, viewport, &mut encoder, self.target.view(), size);
+            }
         }
         self.gpu.queue().submit([encoder.finish()]);
         app.after_frame(&mut frame)?;
         Ok(platform_output)
+    }
+
+    /// Pass wheel events that no page took to gameplay.
+    fn scroll(&mut self, events: &[egui::Event]) {
+        for event in events {
+            if let egui::Event::MouseWheel {
+                unit,
+                delta,
+                ..
+            } = event
+            {
+                let pixels = match unit {
+                    egui::MouseWheelUnit::Point => 1.0,
+                    egui::MouseWheelUnit::Line => WHEEL_NOTCH_PIXELS,
+                    egui::MouseWheelUnit::Page => self.target.size().1 as f32,
+                };
+                self.input.handle_scroll(-joy_core::math::Vec2::new(delta.x, delta.y) * pixels);
+            }
+        }
     }
 
     /// Run `count` frames.

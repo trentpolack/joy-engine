@@ -1,74 +1,9 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
+//! Unit tests for `src/ui_layout.rs`.
+
 use super::*;
-use taffy::prelude::*;
-
-#[test]
-fn nested_rectangles_include_host_origin_and_reject_unrelated_nodes() {
-    let mut tree: TaffyTree = TaffyTree::new();
-    tree.disable_rounding();
-    let leaf = tree
-        .new_leaf(Style {
-            size: Size {
-                width: length(80.0),
-                height: length(25.0),
-            },
-            ..Default::default()
-        })
-        .unwrap();
-    let group = tree
-        .new_with_children(
-            Style {
-                padding: taffy::Rect::length(12.0),
-                ..Default::default()
-            },
-            &[leaf],
-        )
-        .unwrap();
-    let root = tree
-        .new_with_children(
-            Style {
-                padding: taffy::Rect::length(7.0),
-                ..Default::default()
-            },
-            &[group],
-        )
-        .unwrap();
-    tree.compute_layout(root, Size::MAX_CONTENT).unwrap();
-    let origin = egui::pos2(91.0, 137.0);
-    assert_eq!(
-        node_rect(&tree, root, leaf, origin).unwrap(),
-        egui::Rect::from_min_size(origin + egui::vec2(19.0, 19.0), egui::vec2(80.0, 25.0))
-    );
-    let other = tree.new_leaf(Style::default()).unwrap();
-    assert!(matches!(node_rect(&tree, root, other, origin), Err(LayoutError::OutsideRoot)));
-}
-
-#[test]
-fn measured_text_wraps_when_the_available_width_changes() {
-    let context = egui::Context::default();
-    let mut output = context.run_ui(egui::RawInput::default(), |ui| {
-        let font = egui::FontId::proportional(16.0);
-        let text = "A parameter description that must wrap inside a narrow inspector.";
-        let natural = measure_text(ui.ctx(), &font, text, Size::NONE, Size::MAX_CONTENT);
-        let narrow = measure_text(
-            ui.ctx(),
-            &font,
-            text,
-            Size {
-                width: Some(90.0),
-                height: None,
-            },
-            Size::MAX_CONTENT,
-        );
-        assert_eq!(narrow.width, 90.0);
-        assert!(narrow.height > natural.height);
-        let minimum = measure_text(ui.ctx(), &font, text, Size::NONE, Size::MIN_CONTENT);
-        assert!(minimum.width.is_finite() && minimum.height.is_finite());
-    });
-    output.textures_delta.clear();
-}
 
 #[test]
 fn field_identity_and_focus_survive_resizing_and_hidden_siblings() {

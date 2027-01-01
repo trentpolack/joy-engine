@@ -41,6 +41,11 @@ use joy_engine::{
     HeadlessOptions,
     HeadlessShell,
 };
+
+use super::page_driver::{
+    PageDriver,
+    WINDOWS,
+};
 use serde_json::{
     Map,
     Value,
@@ -261,4 +266,27 @@ fn presets_and_baked_mode_render() {
         different < pixels.len() / 200,
         "the baked cottage matches the evaluated one ({different} channels differ)"
     );
+}
+
+/// The sidebar's preset and parameter controls evaluate the program, and a sidebar button answers.
+#[test]
+fn the_sidebar_edits_the_building() {
+    for (width, height, window) in WINDOWS {
+        let options = HeadlessOptions {
+            width,
+            height,
+            ..Default::default()
+        };
+        let building = BuildingExample::new(BuildingMode::Editable).unwrap();
+        let Some(mut driver) = PageDriver::start(options, building) else {
+            return;
+        };
+        driver.capture(&format!("page-form-building-{window}.png"));
+        let triangles = driver.app.snapshot()["triangles"].clone();
+        driver.click("preset");
+        driver.press_key("ArrowDown");
+        driver.press_key("Enter");
+        assert_ne!(driver.app.snapshot()["triangles"], triangles, "another preset builds another building");
+        driver.click("frame");
+    }
 }

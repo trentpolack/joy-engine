@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! UI-free value rules behind the lab controls: exact number text, numeric draft validation, keyboard and scrub steps,
+//! UI-free value rules behind the page's value controls: exact number text, numeric draft validation, keyboard and scrub steps,
 //! and linear/sRGB color conversion.
 //!
 //! Authored values are `f64` and are never rounded for display: number text is the shortest text that reads back as
@@ -13,6 +13,7 @@ use joy_core::color::{
     linear_to_srgb,
     srgb_to_linear,
 };
+use joy_core::math::deterministic;
 
 /// Multiplier for Shift + arrow (fine) steps; integer fields step by one instead.
 pub const FINE_STEP_FACTOR: f64 = 0.1;
@@ -71,6 +72,47 @@ impl NumericRules {
             _ => None,
         }
     }
+}
+
+/// The range a slider covers, which may be narrower than what its exact field accepts, and how its travel is divided.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SliderScale {
+    /// The value at the slider's start.
+    pub low: f64,
+    /// The value at its end.
+    pub high: f64,
+    /// Snap to multiples of this from `low`; ignored when logarithmic.
+    pub step: Option<f64>,
+    /// Divide the travel by ratio instead of evenly. `low` must be above zero.
+    pub logarithmic: bool,
+}
+
+impl SliderScale {
+    /// Where `value` sits along the slider, 0…1.
+    pub fn fraction(&self, value: f64) -> f64 {
+        let fraction = if self.logarithmic {
+            deterministic::ln(value / self.low) / deterministic::ln(self.high / self.low)
+        } else {
+            (value - self.low) / (self.high - self.low)
+        };
+        if fraction.is_finite() { fraction.clamp(0.0, 1.0) } else { 0.0 }
+    }
+
+    /// The value at `fraction` along the slider: on a step, or else to four significant digits, so fields stay readable.
+    pub fn value(&self, fraction: f64) -> f64 {
+        if self.logarithmic {
+            return four_digits(self.low * deterministic::powf(self.high / self.low, fraction));
+        }
+        let value = self.low + (fraction * (self.high - self.low));
+        match self.step {
+            Some(step) => snapped_slider_value(value, self.low, self.high, Some(step)),
+            None => four_digits(value),
+        }
+    }
+}
+
+fn four_digits(value: f64) -> f64 {
+    format!("{value:.3e}").parse().unwrap_or(value)
 }
 
 /// Format a number as JavaScript's `String(number)` does: the shortest text that parses back to the same value, in
@@ -168,12 +210,15 @@ pub enum StepScale {
 impl StepScale {
     /// The scale for a key press's modifiers; Shift wins over Alt.
     pub fn from_modifiers(modifiers: egui::Modifiers) -> Self {
-        if modifiers.shift {
-            Self::Fine
-        } else if modifiers.alt {
-            Self::Coarse
-        } else {
-            Self::Normal
+        Self::from_keys(modifiers.shift, modifiers.alt)
+    }
+
+    /// The scale while Shift or Alt is held; Shift wins.
+    pub fn from_keys(shift: bool, alt: bool) -> Self {
+        match (shift, alt) {
+            (true, _) => Self::Fine,
+            (false, true) => Self::Coarse,
+            (false, false) => Self::Normal,
         }
     }
 
@@ -301,6 +346,67 @@ pub fn picked_color_hex(hex: &str, previous: &[f64], minimums: &[f64], maximums:
         f64::from(byte) / 255.0
     };
     Ok(picked_color([channel(0), channel(1), channel(2)], previous, minimums, maximums))
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Edits
+// ---------------------------------------------------------------------------------------------------------------------
+
+/// Where a control's interaction stands with respect to property history.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub enum EditPhase {
+    /// No edit this frame.
+    #[default]
+    Idle,
+    /// A continuous gesture (slider drag, number scrub, picker drag) moved the value and is still in progress; do not
+    /// record history yet.
+    Continuing,
+    /// A gesture ended or a discrete edit happened; record history now
+    /// ([`PropertyHistory::commit`](crate::PropertyHistory::commit)).
+    Committed,
+}
+
+/// An extra acceptance rule for a field, returning a message for unacceptable values (for example a minimum that would
+/// exceed its maximum).
+pub type ValueCheck<'a> = Box<dyn Fn(f64) -> Result<(), String> + 'a>;
+
+/// A numeric draft that is not an acceptable value.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RejectedDraft {
+    /// The text as typed.
+    pub text: String,
+    /// Why it was rejected.
+    pub message: String,
+    /// Whether the author confirmed it (Enter or leaving the field); unconfirmed drafts are still being typed.
+    pub confirmed: bool,
+}
+
+/// Whether `value` differs from its default (an absent default is never modified).
+pub fn is_modified(value: f64, default: Option<f64>) -> bool {
+    default.is_some_and(|default| value.to_bits() != default.to_bits() && value != default)
+}
+
+/// The next seed after `seed` within the inclusive whole-number range, never equal to `seed` when the range allows. It is
+/// a scramble of the current seed rather than gameplay randomness, so repeated rerolls walk a varied, repeatable sequence.
+pub fn rerolled_seed(seed: f64, minimum: f64, maximum: f64) -> f64 {
+    let low = minimum.ceil();
+    let high = maximum.floor();
+    if !(low.is_finite() && high.is_finite()) || high <= low {
+        return low;
+    }
+
+    // SplitMix64 scramble of the current seed: well distributed, cheap, and reproducible.
+    let mut state = (seed.max(0.0) as u64).wrapping_add(0x9E37_79B9_7F4A_7C15);
+    state = (state ^ (state >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    state = (state ^ (state >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    state ^= state >> 31;
+
+    let span = (high - low) as u64 + 1;
+    let mut next = low + (state % span) as f64;
+    if next == seed {
+        next = if next < high { next + 1.0 } else { low };
+    }
+    next
 }
 
 #[cfg(test)]

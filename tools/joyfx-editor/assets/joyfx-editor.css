@@ -1,0 +1,193 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+/* JOYFX EDITOR's own look, over the shared editor styles. EditorPage nests it with them, and a host loads it beside its
+   other tools', so every class starts with `joyfx`. */
+
+.joyfx { display: flex; flex-direction: column; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
+
+/* Standalone header, project bar, and footer. */
+.joyfx-header { display: flex; align-items: center; gap: 8px; flex: none; height: 76px; padding: 0 28px; border-bottom: 6px solid var(--joy-color-accent); background: var(--joy-color-header); }
+.joyfx-header > .joy-button, .joyfx-header .joy-menu .ru-menu-head { min-height: 36px; padding: 0 16px; font-size: 12px; font-weight: 700; }
+.joyfx-title { flex: none; color: var(--joy-color-accent); font: 400 34px/1 var(--joy-type-display); letter-spacing: -1.4px; white-space: nowrap; }
+.joyfx-version { align-self: flex-start; flex: none; margin: 14px 0 0 2px; padding: 3px 6px; border: 1px solid var(--joy-color-slider-edge); color: var(--joy-color-accent); font-size: 10px; line-height: 1.2; }
+.joyfx-export { flex-direction: row-reverse; }
+
+.joyfx-project { display: flex; align-items: center; gap: 10px; flex: none; height: 50px; padding: 0 28px; border-bottom: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
+.joyfx.hosted > .joyfx-project { height: 42px; padding: 0 12px; }
+.joyfx-project-dot { flex: none; width: 7px; height: 7px; background: var(--joy-color-accent); }
+.joyfx-asset-name { display: flex; flex: 0 1 210px; min-width: 120px; }
+.joyfx-asset-name .ru-input { font-size: 13px; font-weight: 700; }
+.joyfx-format { flex: none; letter-spacing: 1px; white-space: nowrap; }
+.joyfx-notice { overflow: hidden; color: var(--joy-color-success); font-size: var(--joy-type-sm); text-overflow: ellipsis; white-space: nowrap; }
+.joyfx-examples { flex: 0 1 264px; min-width: 150px; }
+
+.joyfx-footer { display: flex; align-items: center; gap: 5px; flex: none; height: 30px; padding: 0 28px; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-header); color: var(--joy-color-muted); font-size: var(--joy-type-xs); letter-spacing: 0.9px; white-space: nowrap; }
+.joyfx-footer-brand { color: var(--joy-color-accent); font-weight: 700; }
+
+/* A host numbers nothing of its own, so its tabs show no step numbers. */
+.joyfx.hosted .panel-number { display: none; }
+.joyfx .panel-heading { min-height: 46px; padding: 6px 14px; }
+.joyfx.hosted .panel-heading { min-height: 40px; padding: 4px 12px; }
+
+/* Compose: the script editor shows through the panel, so the panel's parts carry its background. */
+.joyfx .pane-left:has(.joyfx-script) { background: transparent; pointer-events: none; }
+.joyfx-top, .joyfx-bottom, .joyfx-inspector { background: var(--joy-color-panel); pointer-events: auto; }
+.joyfx-top, .joyfx-bottom { flex: none; min-width: 0; }
+.joyfx-stack-heading { display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
+.joyfx-stack-heading .code { letter-spacing: 1px; }
+.joyfx-stack-heading .joy-button, .joyfx-emitter-actions .joy-button { min-height: 26px; padding: 0 10px; }
+.joyfx-emitters { max-height: 152px; overflow-y: auto; border-block: 1px solid var(--joy-color-line); scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-emitter { display: flex; align-items: center; gap: 12px; width: 100%; height: 30px; padding: 0 14px 0 18px; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid var(--joy-color-line); border-radius: 0; background: transparent; color: var(--joy-color-text); font: 600 12px/1 var(--joy-type-ui); text-align: left; cursor: pointer; }
+.joyfx-emitter:last-child { border-bottom: 0; }
+.joyfx-emitter:hover { background: var(--joy-color-surface); }
+.joyfx-emitter.selected { border-left-color: var(--joy-color-accent); background: var(--joy-color-selected-row); }
+.joyfx-emitter:focus-visible, .joyfx-tab:focus-visible { outline: 2px solid var(--joy-color-accent); outline-offset: -2px; }
+.joyfx-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--joy-color-border); }
+.joyfx-dot.on { background: var(--joy-color-accent); }
+.joyfx-emitter-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.joyfx-emitter-kind { flex: none; color: var(--joy-color-muted); font: 400 10px/1 var(--joy-type-code); white-space: nowrap; }
+.joyfx-emitter-actions { display: flex; align-items: center; gap: 6px; padding: 8px 14px; }
+.joyfx-emitter-actions .hint { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.joyfx-tabs { display: grid; grid-template-columns: 0.8fr 1fr 1fr; border-block: 1px solid var(--joy-color-line); }
+.joyfx-tab { min-width: 0; height: 38px; padding: 0 4px; border: 0; border-right: 1px solid var(--joy-color-line); border-radius: 0; background: var(--joy-color-button); color: var(--joy-color-muted); font: 600 10px/1 var(--joy-type-ui); letter-spacing: 0.6px; text-transform: uppercase; white-space: nowrap; cursor: pointer; }
+.joyfx-tab:last-child { border-right: 0; }
+.joyfx-tab:hover { color: var(--joy-color-accent-hover); }
+.joyfx-tab.selected { background: var(--joy-color-panel); box-shadow: inset 0 -2px var(--joy-color-accent); color: var(--joy-color-text); }
+
+.joyfx-inspector { padding: 14px; }
+.joyfx-script { display: flex; flex: 1; min-height: 0; }
+.joyfx-bottom { border-top: 1px solid var(--joy-color-line); }
+.joyfx-bottom > .error-text { padding: 8px 14px; border-bottom: 1px solid var(--joy-color-danger); background: var(--joy-color-field); font-family: var(--joy-type-code); max-height: 110px; overflow-y: auto; }
+.joyfx-strip { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 14px; }
+.joyfx-strip .joy-button { min-height: 24px; padding: 0 8px; }
+.joyfx-strip:not(:last-child) { border-bottom: 1px solid var(--joy-color-line); }
+
+/* Settings: pairs of fields with their labels above. */
+.joyfx-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: start; }
+.joyfx-field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.joyfx-field.wide { grid-column: 1 / -1; }
+.joyfx-field > .joy-text { flex: none; }
+.joyfx-field .lab-number-value .ru-input { text-align: left; padding: 0 8px; }
+/* Numbers without a default have no reset button to leave room for. */
+.joyfx .lab-number.no-slider:not(:has(> .lab-reset)) { grid-template-columns: minmax(0, 1fr); }
+.joyfx-parameter > .lab-number:not(.no-slider) { grid-template-columns: minmax(24px, 1fr) 84px; }
+.joyfx .lab-components { align-items: start; }
+.joyfx-section { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--joy-color-line); color: var(--joy-color-cream); font-size: var(--joy-type-sm); font-weight: 700; letter-spacing: 0.6px; }
+.joyfx-texture { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 12px; align-items: center; margin-bottom: 6px; }
+.joyfx-texture .joy-button { align-self: flex-start; }
+.joyfx-thumbnail { width: 84px; height: 84px; border: 1px solid var(--joy-color-border); background: repeating-conic-gradient(var(--joy-color-surface) 0 25%, var(--joy-color-field) 0 50%) 0 0 / 16px 16px; }
+.joyfx-thumbnail > div { width: 100%; height: 100%; background-position: center; background-repeat: no-repeat; background-size: contain; }
+.joyfx-burst { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--joy-control); gap: 8px; align-items: start; }
+.joyfx-burst .lab-number-value .ru-input { text-align: left; }
+.joyfx-add-burst { align-self: flex-start; }
+
+/* Preview: everything but the viewport is opaque. Narrow columns drop what only explains. */
+.joyfx .pane-center { container: joyfx-preview / inline-size; }
+.joyfx-preview-bar { flex: none; background: var(--joy-color-panel); }
+.joyfx-preview-bar .panel-heading { flex-wrap: wrap; }
+.joyfx-preview-bar .panel-title { flex: none; }
+.joyfx-preview-bar .panel-actions { flex: 1; flex-wrap: wrap; justify-content: flex-end; }
+.joyfx-state { flex: none; margin: 0 auto 0 6px; color: var(--joy-color-success); font: 500 10px/1 var(--joy-type-code); letter-spacing: 1px; white-space: nowrap; }
+.joyfx-state.pending { color: var(--joy-color-accent-hover); }
+.joyfx-state.problem { color: var(--joy-color-danger); }
+.joyfx-axes { flex: none; margin-right: 4px; letter-spacing: 1px; white-space: nowrap; }
+.joyfx-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 14px; border-bottom: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
+.joyfx-play { min-width: 82px; }
+.joyfx-labeled { display: flex; align-items: center; gap: 8px; flex: none; }
+.joyfx-seed .lab-number { width: 78px; }
+.joyfx-seed .ru-input { text-align: left; }
+.joyfx-speed .joy-select { width: 66px; }
+
+.joyfx-viewport { position: relative; display: flex; flex: 1 1 0; min-height: 200px; }
+.joyfx-viewport-hint { position: absolute; left: 50%; bottom: 10px; padding: 5px 9px; background: color-mix(in srgb, var(--joy-color-field) 72%, transparent); color: var(--joy-color-muted); font: 400 10px/1.2 var(--joy-type-code); letter-spacing: 0.8px; white-space: nowrap; transform: translateX(-50%); pointer-events: none; }
+.joyfx-viewport-hint.narrow { display: none; }
+.joyfx-viewport-error { position: absolute; left: 12px; right: 12px; top: 12px; padding: 10px 12px; border: 1px solid var(--joy-color-danger); background: var(--joy-color-field); color: var(--joy-color-danger); overflow-wrap: anywhere; }
+
+.joyfx-details { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-panel); scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-details > * { flex: none; }
+.joyfx-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 14px 0; }
+.joyfx-options > .hint { font-size: var(--joy-type-sm); }
+.joyfx-background .joy-select { width: 100px; }
+.joyfx-replay .joy-select { width: 116px; }
+.joyfx-custom-replay { display: flex; align-items: center; gap: 8px; }
+.joyfx-custom-replay .lab-number { width: 70px; }
+
+.joyfx-lanes { display: grid; grid-template-columns: fit-content(140px) minmax(0, 1fr); gap: 12px; margin: 10px 14px 0; padding-top: 8px; border-top: 1px solid var(--joy-color-line); max-height: 142px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-lane-names { min-width: 0; }
+.joyfx-lane-name { height: 22px; overflow: hidden; color: var(--joy-color-muted); font-size: var(--joy-type-sm); line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
+.joyfx-lane-tracks { position: relative; }
+.joyfx-lane { position: relative; height: 16px; margin: 3px 0 6px; border: 1px solid var(--joy-color-line); background: var(--joy-color-canvas); color: var(--joy-color-accent); }
+.joyfx-lane.off { color: var(--joy-color-muted); }
+.joyfx-lane > i { position: absolute; background: currentColor; }
+.joyfx-emitting { top: 3px; bottom: 3px; opacity: 0.75; }
+.joyfx-fading { top: 3px; bottom: 3px; opacity: 0.3; }
+.joyfx-fading.burst { top: 5px; bottom: 5px; }
+.joyfx-lane > .joyfx-burst-mark { top: 3px; width: 8px !important; height: 8px; margin-left: -4px; transform: rotate(45deg); }
+.joyfx-playhead { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--joy-color-text); pointer-events: none; }
+
+.joyfx-timeline { display: grid; grid-template-columns: 58px minmax(0, 1fr) 58px; align-items: center; gap: 10px; padding: 6px 14px 10px; }
+.joyfx-time { color: var(--joy-color-muted); font: 400 11px/1 var(--joy-type-code); white-space: nowrap; }
+.joyfx-time:last-child { text-align: right; }
+
+.joyfx-diagnostics { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; padding: 8px 14px; border: 1px solid var(--joy-color-accent); background: var(--joy-color-canvas); font: 400 11px/1.3 var(--joy-type-code); }
+.joyfx-figure { display: flex; align-items: center; gap: 7px; }
+.joyfx-figure b, .joyfx-backend { color: var(--joy-color-accent); font-weight: 700; }
+.joyfx-monitor { margin-left: auto; }
+.joyfx-monitor .field-label { color: var(--joy-color-text); }
+.joyfx-monitor .joy-select { width: 190px; }
+.joyfx-performance { display: flex; flex-direction: column; gap: 8px; padding: 10px 14px; border: 1px solid var(--joy-color-accent); border-top: 0; background: var(--joy-color-canvas); font: 400 11px/1.4 var(--joy-type-code); }
+.joyfx-statistics { display: flex; flex-wrap: wrap; gap: 5px 18px; }
+.joyfx-statistic { display: flex; gap: 8px; color: var(--joy-color-muted); white-space: nowrap; }
+.joyfx-statistic b { color: var(--joy-color-cream); font-weight: 700; }
+.joyfx-profile { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-profile-row { display: grid; grid-template-columns: minmax(90px, 1.6fr) 44px repeat(2, 76px) 48px repeat(2, 94px) 112px; gap: 6px; min-width: 640px; padding: 4px 6px; font-size: 10px; }
+.joyfx-profile-row:nth-child(even) { background: var(--joy-color-field); }
+.joyfx-profile-row > * { text-align: right; }
+.joyfx-profile-row > :first-child { overflow: hidden; text-align: left; text-overflow: ellipsis; }
+.joyfx-profile-row.heading { color: var(--joy-color-muted); }
+
+@container joyfx-preview (max-width: 720px) {
+  .joyfx-axes, .joyfx-viewport-hint.wide { display: none; }
+  .joyfx-viewport-hint.narrow { display: block; }
+}
+/* One row of playback beside both side panels on a small laptop. */
+@container joyfx-preview (max-width: 560px) {
+  .joyfx-toolbar { gap: 6px; padding: 6px 10px; }
+  .joyfx-preview-bar .joy-button { padding: 0 8px; }
+  .joyfx-preview-bar .kbd { display: none; }
+  .joyfx-preview-bar .panel-heading { padding: 6px 10px; }
+  .joyfx-toolbar .joyfx-labeled { gap: 5px; }
+  .joyfx-play { min-width: 72px; }
+  .joyfx-seed .lab-number { width: 60px; }
+  .joyfx-speed .joy-select { width: 54px; }
+  .joyfx-options { column-gap: 12px; }
+}
+
+/* Effect parameters. */
+.joyfx-parameters { padding: 12px 14px; }
+.joyfx-parameter { display: flex; flex-direction: column; gap: 8px; padding: 14px 0 10px; border-bottom: 1px solid var(--joy-color-line); }
+.joyfx-parameter-heading { display: flex; align-items: center; gap: 5px; }
+.joyfx-parameter-heading .joy-text .ru-input { font-weight: 700; }
+.joyfx-parameter-heading .icon-only { width: 26px; }
+.joyfx-parameter-type .joy-menu .ru-menu-head { width: 32px; padding: 0; justify-content: center; border-color: transparent; background: transparent; color: var(--joy-color-cream); font: 700 12px/1 var(--joy-type-code); }
+.joyfx-parameter-type .joy-menu .ru-menu-head:hover, .joyfx-parameter-type .joy-menu .ru-menu.open > .ru-menu-head { border-color: var(--joy-color-accent); }
+.joyfx .joyfx-delete { color: var(--joy-color-danger); }
+.joyfx .joyfx-delete:hover { background: var(--joy-color-danger); color: var(--joy-color-on-accent); }
+.joyfx-bounds .joy-section > * > .ru-head, .joyfx-bounds .joy-section .ru-collapsing > .ru-head { min-height: 26px; color: var(--joy-color-muted); font: 400 11px/1.2 var(--joy-type-ui); white-space: nowrap; }
+.joyfx-bounds .joy-section .ru-head:hover { color: var(--joy-color-text); }
+.joyfx-bounds .joy-section .ru-arrow { color: var(--joy-color-muted); }
+.joyfx-bound { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; padding: 3px 0; }
+.joyfx-bound:has(.joyfx-bound-axis) { grid-template-columns: 14px auto minmax(0, 1fr) auto minmax(0, 1fr); }
+.joyfx-bound-axis { color: var(--joy-color-text); font: 700 11px/1 var(--joy-type-code); }
+.joyfx-bound-name { color: var(--joy-color-muted); font: 400 10px/1 var(--joy-type-code); }
+.joyfx-bound .ru-input { text-align: left; }
+
+/* Dialogs. */
+.joyfx-kicker { color: var(--joy-color-muted); font: 400 10px/1 var(--joy-type-code); letter-spacing: 1.2px; }
+.joyfx-reference { display: flex; flex-direction: column; gap: 10px; }
+.joyfx-reference h3 { margin-top: 8px; color: var(--joy-color-cream); font-size: 14px; }
+.joyfx-sample { padding: 10px 14px; border-left: 3px solid var(--joy-color-accent); background: var(--joy-color-field); color: var(--joy-color-script-function); font: 400 12px/1.8 var(--joy-type-code); }
+.joyfx-preset { flex-direction: column; align-items: flex-start; gap: 5px; width: 360px; max-width: 100%; min-height: 50px; padding: 9px 14px; font-size: 13px; text-align: left; white-space: normal; }
+.joyfx-preset .hint { font-size: 11px; font-weight: 400; line-height: 1.3; }

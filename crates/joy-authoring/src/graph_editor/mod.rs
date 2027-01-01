@@ -1,15 +1,16 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The node graph editor authoring tools build on: the egui side of `joy-node-graph` documents, in the editor theme.
+//! The node graph editor authoring tools build on, over `joy-node-graph` documents. The library and inspector are built on
+//! an [authoring page](crate::page); the canvas is egui's, drawn in a slot of that page.
 //!
 //! - [`EditorSession`]: the document, selection, the pinned preview node, undo with coalescing, the clipboard, dirty
 //!   tracking, and every edit as one labeled undo step.
 //! - [`GraphCanvas`]: the node graph: pan, zoom, nodes with thumbnails and ports, wiring, marquee, the quick-add popup,
 //!   and keyboard shortcuts.
 //! - [`LibraryPanel`]: every node type by category, searchable; click to add, drag onto the canvas.
-//! - [`controls`]: an inspector control for each kind of parameter, built on the kit's lab controls.
 //! - [`NodeInspector`]: the selected node's header, parameters, and status.
+//! - [`PageParams`] and [`param_row`]: a control for each kind of parameter, and the titled row they sit in.
 //! - [`NodeGallery`]: node statuses and thumbnails from the latest build, for the host to answer with.
 //! - [`EditorHost`]: what each tool supplies: category colors, thumbnails and statuses, unit hints, ramp presets, and
 //!   file picking.
@@ -17,14 +18,16 @@
 //! The session owns the document; the widgets borrow it each frame, along with the host:
 //!
 //! ```ignore
-//! library.ui(ui, &mut session, &mut canvas, &host);
-//! if !inspector.ui(ui, &mut session, &mut host) { /* the document's settings */ }
+//! // While the page builds:
+//! library.build(ui, fields, &mut session, &mut canvas, &host);
+//! if !inspector.build(ui, fields, &mut session, &mut host) { /* the document's settings */ }
+//! // During the egui pass, in the slot the page left:
 //! canvas.ui(ui, &mut session, &mut host);
 //! for event in session.take_events() { /* re-evaluate on Graph and Settings changes */ }
 //! ```
 
 mod canvas;
-pub mod controls;
+mod controls;
 mod gallery;
 mod inspector;
 mod library;
@@ -34,10 +37,13 @@ mod style;
 
 pub use canvas::{
     GraphCanvas,
-    LibraryDrag,
     PortSide,
     pan_modifier,
     pan_modifier_label,
+};
+pub use controls::{
+    PageParams,
+    param_row,
 };
 pub use gallery::NodeGallery;
 pub use inspector::NodeInspector;
@@ -67,10 +73,13 @@ use joy_node_graph::{
 };
 use joy_ui::theme::colors;
 
-use crate::components;
 use crate::file_dialogs::{
     FileFilter,
     OpenedFile,
+};
+use crate::page::{
+    PageFields,
+    PageUi,
 };
 
 /// The file type an unrecognized image is taken for.
@@ -253,8 +262,14 @@ pub trait EditorHost<S> {
         false
     }
 
-    /// Host UI the inspector draws above a node's parameters, returning edits as `(parameter id, edit)`.
-    fn inspector_extras(&mut self, _ui: &mut Ui, _node: &GraphNode, _values: &ParamValues) -> Vec<(String, ParamEdit)> {
+    /// Controls the inspector builds above a node's parameters, returning edits as `(parameter id, edit)`.
+    fn inspector_extras(
+        &mut self,
+        _ui: &mut PageUi<'_>,
+        _fields: &mut PageFields,
+        _node: &GraphNode,
+        _values: &ParamValues,
+    ) -> Vec<(String, ParamEdit)> {
         Vec::new()
     }
 }
@@ -277,21 +292,6 @@ pub fn undo_shortcuts<S: Clone + PartialEq, T>(ui: &Ui, session: &mut EditorSess
         session.redo();
     } else if undo {
         session.undo();
-    }
-}
-
-/// Undo and Redo buttons; hovering names the step each would take.
-pub fn undo_buttons<S: Clone + PartialEq, T>(ui: &mut Ui, session: &mut EditorSession<S, T>) {
-    let button = |ui: &mut Ui, verb: &str, step: Option<&str>| {
-        let help = step.map_or_else(|| format!("Nothing to {}", verb.to_lowercase()), |step| format!("{verb} {step}"));
-        let response = ui.add_enabled(step.is_some(), components::button(verb));
-        response.on_hover_text(help.as_str()).on_disabled_hover_text(help).clicked()
-    };
-    if button(ui, "Undo", session.undo_label()) {
-        session.undo();
-    }
-    if button(ui, "Redo", session.redo_label()) {
-        session.redo();
     }
 }
 

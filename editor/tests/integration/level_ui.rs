@@ -59,7 +59,7 @@ fn authoring_selection_moves_inspector_edits_history_and_saves_through_the_ui() 
     driver.click("add-primitive");
     driver.click("add-box");
     assert_eq!(level(&mut driver).document().level().entities.len(), 1);
-    assert!(driver.has("entity-count:1 entity"));
+    assert_eq!(driver.editor.page().text("entity-count").as_deref(), Some("1 entity"));
     driver.fill("EntityName", "Authored obstacle");
     driver.fill("position-0", "3");
     driver.fill("scale-0", "3");
@@ -148,13 +148,13 @@ fn components_and_camera_controls_work_through_the_ui() {
     driver.click("row:assets/track.joylevel");
     driver.click("add-primitive");
     driver.click("add-light");
-    assert!(driver.has("group:light"), "{:?}", driver.editor.view().controls.names());
+    assert!(driver.has("group:light"));
     // Component fields follow the transform and may start below the inspector's fold.
     let inspector = driver.center("inspector");
     driver.scroll(inspector, Vec2::new(0.0, -2000.0));
     driver.fill("property:light.range", "0");
     assert!(level(&mut driver).selected_issues().iter().any(|issue| issue.component == "light"));
-    assert!(driver.editor.view().controls.names().iter().any(|name| name.starts_with("issue:light:")));
+    assert!(driver.has("issue:light:0"));
     // The light group sits below the transform; scroll the inspector to reach its remove button.
     driver.scroll(inspector, Vec2::new(0.0, -2000.0));
     driver.click("remove:light");
@@ -183,6 +183,42 @@ fn components_and_camera_controls_work_through_the_ui() {
     driver.click("view-settings");
     driver.click("grid-toggle");
     assert!(!level(&mut driver).viewport.show_grid);
+}
+
+/// The component source is egui's editor in a space the inspector leaves, which shows and takes input through it.
+#[test]
+fn the_component_source_shows_through_the_inspector() {
+    let Some(shell) = ui_shell() else {
+        return;
+    };
+    let workspace = level_workspace();
+    let mut driver = Driver::start(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
+    driver.click("row:assets/track.joylevel");
+    driver.click("add-primitive");
+    driver.click("add-box");
+    let inspector = driver.center("inspector");
+    driver.scroll(inspector, Vec2::new(0.0, -4000.0));
+    driver.click("advanced-source");
+    driver.frames(20);
+    driver.scroll(inspector, Vec2::new(0.0, -4000.0));
+    driver.capture("component-source");
+
+    // Lettering over the editor's own fill, not the panel's flat color.
+    let source = driver.editor.control("components").expect("the source is shown");
+    let pixels = driver.shell.capture().expect("readback");
+    let mut colors = std::collections::HashSet::new();
+    for y in (source.top() as usize + 4)..(source.top() as usize + 60) {
+        for x in (source.left() as usize + 4)..(source.right() as usize - 4) {
+            let at = ((y * crate::support::WIDTH as usize) + x) * 4;
+            colors.insert([pixels[at], pixels[at + 1], pixels[at + 2]]);
+        }
+    }
+    assert!(colors.len() > 20, "the source's text is visible ({} colors)", colors.len());
+
+    let before = level(&mut driver).components_source.clone();
+    driver.click("components");
+    driver.press("Enter", egui::Modifiers::NONE);
+    assert_ne!(level(&mut driver).components_source, before, "the source takes the pointer and the keyboard");
 }
 
 #[test]

@@ -34,7 +34,7 @@ use joy_renderer::scene_effects::{
 };
 
 /// Effects in display order with their labels.
-const EFFECTS: [(&str, &str); 4] = [
+pub const SCENE_EFFECTS: [(&str, &str); 4] = [
     (TAA_NAME, "Temporal antialiasing"),
     (MOTION_BLUR_NAME, "Motion blur"),
     (ADAPTIVE_EXPOSURE_NAME, "Adaptive exposure"),
@@ -50,6 +50,20 @@ pub enum EffectQuality {
     Medium,
     /// More motion-blur samples and a fine fog volume.
     High,
+}
+
+impl EffectQuality {
+    /// Every quality, cheapest first.
+    pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
+
+    /// The quality's display name.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+        }
+    }
 }
 
 /// Named effect selections.
@@ -68,7 +82,8 @@ pub enum EffectPreset {
 }
 
 impl EffectPreset {
-    const ALL: [(EffectPreset, &'static str); 5] = [
+    /// Every preset with its label, in display order.
+    pub const ALL: [(EffectPreset, &'static str); 5] = [
         (EffectPreset::Off, "All off"),
         (EffectPreset::Cinematic, "Cinematic"),
         (EffectPreset::Atmosphere, "Atmosphere"),
@@ -85,7 +100,8 @@ impl EffectPreset {
         }
     }
 
-    fn label(self) -> &'static str {
+    /// The preset's display name.
+    pub fn label(self) -> &'static str {
         Self::ALL.iter().find(|(preset, _)| *preset == self).map_or("Custom", |(_, label)| label)
     }
 }
@@ -170,6 +186,31 @@ impl SceneEffectsControls {
         self.quality
     }
 
+    /// The selected preset.
+    pub fn preset(&self) -> EffectPreset {
+        self.preset
+    }
+
+    /// Whether the effect with this options name (such as [`TAA_NAME`]) is requested.
+    pub fn is_enabled(&self, name: &str) -> bool {
+        self.enabled.contains(&name)
+    }
+
+    /// Whether HDR bloom is on.
+    pub fn bloom(&self) -> bool {
+        self.bloom
+    }
+
+    /// Whether the controls have read the renderer's settings, so choices made here can apply.
+    pub fn is_ready(&self) -> bool {
+        self.synced
+    }
+
+    /// What the renderer does with the request, and whether that is a failure.
+    pub fn status(&self) -> (&str, bool) {
+        (&self.status, self.error)
+    }
+
     /// The scene effects these controls request.
     pub fn configuration(&self) -> SceneEffectsOptions {
         let (blur_samples, fog_quality) = match self.quality {
@@ -227,25 +268,16 @@ impl SceneEffectsControls {
                     ui.horizontal(|ui| {
                         ui.label("Quality");
                         let mut quality = self.quality;
-                        let label = |quality: EffectQuality| match quality {
-                            EffectQuality::Low => "Low",
-                            EffectQuality::Medium => "Medium",
-                            EffectQuality::High => "High",
-                        };
                         egui::ComboBox::from_id_salt("joy-scene-effects-quality")
-                            .selected_text(label(quality))
+                            .selected_text(quality.label())
                             .show_ui(ui, |ui| {
-                                for option in [EffectQuality::Low, EffectQuality::Medium, EffectQuality::High] {
-                                    ui.selectable_value(&mut quality, option, label(option));
+                                for option in EffectQuality::ALL {
+                                    ui.selectable_value(&mut quality, option, option.label());
                                 }
                             });
-                        if quality != self.quality {
-                            self.quality = quality;
-                            self.pending.effects = true;
-                            self.pending.quality = true;
-                        }
+                        self.select_quality(quality);
                     });
-                    for (name, label) in EFFECTS {
+                    for (name, label) in SCENE_EFFECTS {
                         let mut checked = self.enabled.contains(&name);
                         if ui.checkbox(&mut checked, label).changed() {
                             self.toggle(name, checked);
@@ -253,8 +285,7 @@ impl SceneEffectsControls {
                     }
                     let mut bloom = self.bloom;
                     if ui.checkbox(&mut bloom, "HDR bloom").changed() {
-                        self.bloom = bloom;
-                        self.pending.bloom = true;
+                        self.toggle_bloom(bloom);
                     }
                 });
             });
@@ -268,6 +299,21 @@ impl SceneEffectsControls {
         }
         self.preset = EffectPreset::Custom;
         self.pending.effects = true;
+    }
+
+    /// Turn HDR bloom on or off.
+    pub fn toggle_bloom(&mut self, enabled: bool) {
+        self.bloom = enabled;
+        self.pending.bloom = true;
+    }
+
+    /// Change what the enabled effects cost.
+    pub fn select_quality(&mut self, quality: EffectQuality) {
+        if quality != self.quality {
+            self.quality = quality;
+            self.pending.effects = true;
+            self.pending.quality = true;
+        }
     }
 
     /// Replace the selection with a preset; named presets also set bloom (on only for Combined).
@@ -346,7 +392,8 @@ impl SceneEffectsControls {
 
         // Requested effects this device skips, with the reason.
         for effect in report.effects.iter().filter(|effect| effect.requested && !effect.available) {
-            let label = EFFECTS.iter().find(|(name, _)| *name == effect.name).map_or(effect.name, |(_, label)| label);
+            let label =
+                SCENE_EFFECTS.iter().find(|(name, _)| *name == effect.name).map_or(effect.name, |(_, label)| label);
             let reason = effect.reason.unwrap_or("Unavailable on this device.");
             self.status.push_str(&format!(" {label}: {reason}"));
         }

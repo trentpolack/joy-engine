@@ -6,11 +6,11 @@
   "author": "Trent Polack",
   "license": "MIT",
   "scripts": {
-    "dev": "cargo run --package joy-engine --example form-building",
+    "dev": "cargo run --package joy-engine --features game-ui --example form-building",
     "build": "node ../../scripts/rust/build-web.mjs --example form-building --release --title \"FORM BUILDING \u00b7 Joy Engine\" --out dist",
     "preview": "node ../../scripts/preview-web.mjs",
-    "check": "cargo check --package joy-engine --example form-building",
-    "test": "cargo test --package joy-engine example_form_building",
+    "check": "cargo check --package joy-engine --features game-ui --example form-building",
+    "test": "cargo test --package joy-engine --features game-ui example_form_building",
     "capture": "node ../../scripts/capture-web.mjs"
   },
   "dependencies": {

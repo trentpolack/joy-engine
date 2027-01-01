@@ -3,7 +3,7 @@
 
 //! The JOYFX EDITOR session: the working
 //! document, the accepted preview effect, Live application with debounce, playback, incremental seeking, property
-//! undo, recovery storage, and the performance monitor. The interface module draws it; nothing here uses egui.
+//! undo, recovery storage, and the performance monitor. The interface modules present it; nothing here draws.
 //!
 //! The working document and the accepted preview are kept apart: edits change the document and schedule an apply; an
 //! apply compiles a candidate, starts a new effect, prepares its images, and only then replaces the preview. An invalid
@@ -16,8 +16,8 @@ use std::collections::{
 };
 
 use joy_engine::development::lab_values::REPAIR_DRAFTS_MESSAGE;
+use joy_engine::development::page::PageEdit;
 use joy_engine::development::{
-    NumericDrafts,
     PropertyHistory,
     ScriptDiagnostic,
 };
@@ -166,8 +166,8 @@ pub struct JoyfxEditor {
     pub selected_emitter: usize,
     /// Parameters shown collapsed.
     pub collapsed_parameters: HashSet<String>,
-    /// Rejected numeric drafts in the inspector and parameter panels.
-    pub drafts: NumericDrafts,
+    /// Whether a number field holds a draft that is not an acceptable value; the page that builds the fields reports it.
+    drafts_rejected: bool,
     history: PropertyHistory<PropertySnapshot>,
 
     // Preview controls.
@@ -228,7 +228,7 @@ impl JoyfxEditor {
             viewport: ParticleViewport::new(),
             selected_emitter: 0,
             collapsed_parameters: HashSet::new(),
-            drafts: NumericDrafts::default(),
+            drafts_rejected: false,
             live: true,
             looping: true,
             playing: true,
@@ -309,7 +309,7 @@ impl JoyfxEditor {
     /// framing of the new effect.
     pub fn load_document(&mut self, asset: ParticleEffectAsset) {
         self.history.reset(property_snapshot(&asset));
-        self.drafts.clear();
+        self.drafts_rejected = false;
         self.asset = asset;
         self.collapsed_parameters.clear();
         self.selected_emitter = 0;
@@ -324,7 +324,7 @@ impl JoyfxEditor {
 
     /// Load bundled example `index`, unless a rejected numeric draft must be repaired first.
     pub fn load_example(&mut self, index: usize) -> Result<(), String> {
-        self.drafts.require_valid()?;
+        self.require_valid_drafts()?;
         self.load_document(copy_example(index));
         // Examples are new work, not the opened file.
         self.saved_revision = u64::MAX;
@@ -340,7 +340,7 @@ impl JoyfxEditor {
 
     /// Export text for Save, refusing rejected numeric drafts.
     pub fn export_text(&mut self) -> Result<String, String> {
-        self.drafts.require_valid().inspect_err(|message| self.error = Some(message.clone()))?;
+        self.require_valid_drafts().inspect_err(|message| self.error = Some(message.clone()))?;
         Ok(write_asset(&self.asset))
     }
 
@@ -349,25 +349,31 @@ impl JoyfxEditor {
         self.generation
     }
 
-    /// The document and the drafts together, for panels that edit values in place.
-    pub fn edit_parts(&mut self) -> (&mut ParticleEffectAsset, &mut NumericDrafts) {
-        (&mut self.asset, &mut self.drafts)
-    }
-
-    /// Record a lab control's edit: any change schedules an apply; a committed gesture also records one undo entry.
-    pub fn control_edited(&mut self, response: &joy_engine::development::ControlResponse) {
-        self.property_edit(response.changed, response.committed());
-    }
-
-    /// Record property edits from several controls: `changed` schedules an apply; `committed` records one undo entry
-    /// from the last commit point.
-    pub fn property_edit(&mut self, changed: bool, committed: bool) {
-        if changed {
+    /// Record what the inspector's and parameters' value controls did: any change schedules an apply; a committed
+    /// gesture also records one undo entry from the last commit point.
+    pub fn property_edited(&mut self, edit: PageEdit) {
+        if edit.changed {
             self.document_changed();
         }
-        if committed {
+        if edit.committed() {
             self.history.commit(property_snapshot(&self.asset));
         }
+    }
+
+    /// Whether a number field holds a rejected draft, which blocks applying, saving, and structural edits until it is
+    /// repaired.
+    pub fn has_rejected_drafts(&self) -> bool {
+        self.drafts_rejected
+    }
+
+    /// Record whether a number field holds a rejected draft.
+    pub fn set_drafts_rejected(&mut self, rejected: bool) {
+        self.drafts_rejected = rejected;
+    }
+
+    /// `Ok` while every number draft is valid; otherwise the message to show the author.
+    pub fn require_valid_drafts(&self) -> Result<(), String> {
+        if self.drafts_rejected { Err(REPAIR_DRAFTS_MESSAGE.to_owned()) } else { Ok(()) }
     }
 
     /// Whether the document changed since it was opened or saved.
@@ -401,7 +407,7 @@ impl JoyfxEditor {
 
     /// Undo the last property edit.
     pub fn undo(&mut self) {
-        if self.drafts.has_rejected() {
+        if self.drafts_rejected {
             return;
         }
         if let Some(snapshot) = self.history.undo(&property_snapshot(&self.asset)) {
@@ -412,7 +418,7 @@ impl JoyfxEditor {
 
     /// Redo the last undone property edit.
     pub fn redo(&mut self) {
-        if self.drafts.has_rejected() {
+        if self.drafts_rejected {
             return;
         }
         if let Some(snapshot) = self.history.redo(&property_snapshot(&self.asset)) {
@@ -427,14 +433,14 @@ impl JoyfxEditor {
 
     /// Select emitter `index`, unless a rejected draft must be repaired first.
     pub fn select_emitter(&mut self, index: usize) -> Result<(), String> {
-        self.drafts.require_valid()?;
+        self.require_valid_drafts()?;
         self.selected_emitter = index.min(self.asset.emitters.len().saturating_sub(1));
         Ok(())
     }
 
     /// Insert an emitter from `preset` and select it (property history restarts).
     pub fn add_emitter(&mut self, preset: EmitterPreset) -> Result<(), String> {
-        self.drafts.require_valid()?;
+        self.require_valid_drafts()?;
         self.selected_emitter = document::add_emitter(&mut self.asset, preset);
         self.history.reset(property_snapshot(&self.asset));
         self.document_changed();
@@ -443,7 +449,7 @@ impl JoyfxEditor {
 
     /// Duplicate the selected emitter as a root emitter and select the copy.
     pub fn duplicate_emitter(&mut self) -> Result<(), String> {
-        self.drafts.require_valid()?;
+        self.require_valid_drafts()?;
         let current = self.current_emitter();
         if let Some(index) = document::duplicate_emitter(&mut self.asset, current) {
             self.selected_emitter = index;
@@ -454,7 +460,7 @@ impl JoyfxEditor {
 
     /// Delete the selected emitter.
     pub fn delete_emitter(&mut self) -> Result<(), String> {
-        self.drafts.require_valid()?;
+        self.require_valid_drafts()?;
         let current = self.current_emitter();
         match document::delete_emitter(&mut self.asset, current) {
             Ok(next) => {
@@ -471,7 +477,7 @@ impl JoyfxEditor {
 
     /// Add a scalar parameter.
     pub fn add_parameter(&mut self) -> Result<(), String> {
-        self.drafts.require_valid()?;
+        self.require_valid_drafts()?;
         document::add_parameter(&mut self.asset);
         self.structure_changed();
         Ok(())
@@ -561,7 +567,7 @@ impl JoyfxEditor {
         if automatic && !self.live {
             return false;
         }
-        if self.drafts.has_rejected() {
+        if self.drafts_rejected {
             return false;
         }
         self.apply_due = None;
@@ -789,7 +795,7 @@ impl JoyfxEditor {
         let elapsed = elapsed_seconds.max(0.0);
         self.clock += elapsed;
         // A refusal for rejected drafts lasts only until the drafts are repaired.
-        if self.error.as_deref() == Some(REPAIR_DRAFTS_MESSAGE) && !self.drafts.has_rejected() {
+        if self.error.as_deref() == Some(REPAIR_DRAFTS_MESSAGE) && !self.drafts_rejected {
             self.error = None;
         }
         let monitoring = self.performance_mode != PerformanceMode::Disabled;

@@ -7,8 +7,8 @@
 #
 #   cargo test                          # every engine crate: unit, golden-recording, and headless GPU tests
 #   cargo test -p joy-gameplay          # one crate (simulation and content crates build without wgpu or winit)
-#   cargo run --example form-viewer     # FORM assets through the engine renderer
-#   cargo run --example terrain         # resident continuous-LOD terrain (Dragon Pit)
+#   cargo run --features game-ui --example form-viewer   # FORM assets through the engine renderer
+#   cargo run --features game-ui --example terrain       # streamed terrain (Dragon Pit)
 #   npm run build:web -- --example form-viewer
 #
 # Versions match joy-apps, so editor tools and games build against the same
@@ -28,34 +28,37 @@ publish = false
 # Example targets are listed explicitly.
 autoexamples = false
 
+# Every example's interface needs `game-ui`, and those that open development panels the development tools. Cargo skips
+# an example whose features are off, so run one with `--features game-ui`; its npm scripts and `build:web` do.
 [[example]]
 name = "form-viewer"
 path = "examples/form-viewer/main.rs"
+required-features = ["game-ui"]
 
-# Examples that open development panels from their HUDs need the development tools; `--no-default-features` builds
-# skip them.
 [[example]]
 name = "terrain"
 path = "examples/terrain/main.rs"
-required-features = ["devtools"]
+required-features = ["devtools", "game-ui"]
 
 [[example]]
 name = "scene-effects"
 path = "examples/scene-effects/main.rs"
-required-features = ["devtools"]
+required-features = ["devtools", "game-ui"]
 
 [[example]]
 name = "form-building"
 path = "examples/form-building/main.rs"
+required-features = ["game-ui"]
 
 [[example]]
 name = "form-destruction"
 path = "examples/form-destruction/main.rs"
-required-features = ["devtools"]
+required-features = ["devtools", "game-ui"]
 
 [[example]]
 name = "sdf-collisions"
 path = "examples/sdf-collisions/main.rs"
+required-features = ["game-ui"]
 
 [dependencies]
 # Engine crates. The facade re-exports them under their historical module names (`joy_engine::physics`).
@@ -104,7 +107,7 @@ devtools = ["dep:joy-devtools", "joy-app/devtools"]
 # The authoring kit, node graphs, GPU compute, and project manifests behind Joy Editor, FORM EDITOR, JOYFX EDITOR, and
 # MATERIAL LAB (`development`'s authoring controls and native file dialogs, `node_graph`, `compute`, and `project`).
 # Authoring tools are development applications, so it implies `devtools`.
-authoring = ["devtools", "dep:joy-authoring", "dep:joy-compute", "dep:joy-node-graph", "dep:joy-project"]
+authoring = ["devtools", "game-ui", "dep:joy-authoring", "dep:joy-compute", "dep:joy-node-graph", "dep:joy-project"]
 # Only consumers using gameplay scripts need the Lua VM and browser WASI runtime.
 game-script = ["dep:joy-game-script", "joy-gameplay/game-script", "joy-app/lua"]
 # HTML and CSS game pages (`game_ui`): HUDs and menus laid out and drawn by Ruin. Opt-in because it roughly doubles a
@@ -257,17 +260,17 @@ wgpu = { version = "30.0.1", default-features = false, features = [
 ] }
 winit = "0.30.13"
 egui = "0.36.2"
-# Layout only; egui continues to own widgets, input, text, and painting.
-taffy = { version = "0.15.1", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }
 egui-wgpu = { version = "0.36.2", default-features = false }
 
 # HTML and CSS layout, text, and painting for game UI. `wgpu-30` draws on the wgpu version above, which also decides
 # the browser backends: leave Ruin's own `webgl` feature off, because it links a second wgpu. Its defaults (a thread
 # pool, the system clipboard, and a math font) are left out to keep browser builds small. License notices are in
 # `crates/joy-game-ui/THIRD-PARTY-NOTICES.txt`; check them whenever this version changes.
-ruin = { version = "=0.222.0", default-features = false, features = ["bind", "wgpu-30", "winit"] }
+ruin = { version = "=0.222.0", default-features = false, features = ["bind", "im", "wgpu-30", "winit"] }
 
 # Native only: members list these under `cfg(not(target_arch = "wasm32"))`.
+# The system clipboard for page fields; egui-winit already links it.
+arboard = { version = "3.7.0", default-features = false }
 # egui-winit's pinned release does not build for WebAssembly; browsers use `browser::egui_input` instead.
 egui-winit = { version = "0.36.2", default-features = false, features = [
   "clipboard",
@@ -364,6 +367,7 @@ winit = ["platform"]
 egui = ["platform"]
 egui-wgpu = ["platform"]
 egui-winit = ["platform"]
+arboard = ["platform"]
 ruin = ["platform"]
 gilrs = ["platform"]
 cpal = ["platform"]

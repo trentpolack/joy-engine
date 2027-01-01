@@ -7,6 +7,16 @@ This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR
 - Added HTML and CSS game pages behind the new `game-ui` feature: games return a `GamePage` from `App::game_page`, publish values to it, and read its actions. [Ruin](https://github.com/Azazel-Labs/Ruin) draws it between the scene and the egui development tools on native, WebGPU, and WebGL 2. See [Game UI](docs/game-ui.md).
 - Web builds of games that use pages add Ruin's notices, and those of what it embeds, to `THIRD-PARTY-NOTICES.txt`. Native builds should ship `crates/joy-game-ui/THIRD-PARTY-NOTICES.txt`.
 - `HeadlessShell` can press and release the pointer as the windowed shell does, so tests can play through a page.
+- Added `AuthoredPage`, which opens a page from a game's assets and typefaces and shows edits to them in native development builds. SPACE SCUFFLES removed its own copy of that code.
+- Pages can cover egui (`PageLayer::OverInterface`), so an application's whole frame can be a page with egui areas, such as viewports and script editors, in the spaces it leaves.
+- Added `InputManager::scroll`, the frame's wheel and trackpad scrolling in logical pixels, without what a page or panel took. Games and examples no longer read egui's wheel events to zoom.
+
+### Editors
+- Restored the HTML and CSS look of Joy Editor, FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB, and began phasing out egui: their headers, toolbars, panels, inspectors, menus, and dialogs are now pages with one shared style sheet, `crates/joy-authoring/assets/editor.css`. Script editors, the node graph canvas, and viewport input stay on egui. See [Rust Authoring Kit](docs/rust-authoring.md).
+- **Breaking:** removed the egui widgets and layout these pages replaced, which nothing here uses anymore: from `development`, `components`, `NumberField`, `ScalarControl`, `ComponentGroup`, `ColorControl`, `NumericDrafts`, `choice_control`, `seed_control`, `toggle_control`, the `editor_shell` chrome, the egui forms of `PanelLayout`, `NodeInspector`, and `LibraryPanel`; from `runtime`, `hud_paint`, `hud_text`, and `ui_layout`'s Taffy support. Use the `development::page` controls in editors and [Game UI](docs/game-ui.md) in games.
+
+### Examples
+- Restored the examples' original HTML and CSS interfaces and removed their egui versions; SDF Collisions and FORM Viewer gained matching ones. Examples now need the `game-ui` feature, which their npm scripts and `build:web` pass; with Cargo, add `--features game-ui`.
 
 ### MATERIAL LAB
 - Added MATERIAL LAB (`tools/material-lab/`): a node-graph editor for seamless PBR materials with GPU evaluation, FORM pixel scripts, and exports to engine materials, FORM instances, PNG maps, and MaterialX. It runs natively, in a Joy Editor tab for `.materiallab` files, and as the `materiallab` command line. It keeps its document format, bundled examples, and `.joymat` import. There is no browser build.

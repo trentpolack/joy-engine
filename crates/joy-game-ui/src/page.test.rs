@@ -127,3 +127,79 @@ fn authoring_mistakes_are_reported_and_the_rest_works() {
     page.layout(WINDOW);
     assert_eq!(page.text("b").as_deref(), Some("fine"));
 }
+
+/// Tests drive pages with no modifier keys held.
+const PLAIN: PageModifiers = PageModifiers::NONE;
+
+#[test]
+fn lists_repeat_markup_and_rows_say_which_one_was_pressed() {
+    let markup = r#"<p data-for="item, row in stock"><button data-attr-id="'buy-' + row" data-on-activated="buy(item.id)">{{item.name}}</button></p>"#;
+    let mut page = GamePage::open(PAGE_PATH, |_| Ok::<_, String>(markup)).expect("the page opens");
+    let item = |id: &str, name: &str| PageValue::record([("id", id.into()), ("name", name.into())]);
+    page.set("stock", PageValue::list([item("lamp", "Lamp"), item("map", "Map")]));
+    page.layout(WINDOW);
+    assert_eq!(page.text("buy-1").as_deref(), Some("Map"));
+
+    click(&mut page, "buy-1");
+    page.begin_frame(0.0);
+    let actions = page.take_actions();
+    assert_eq!(actions[0].arguments, vec![PageValue::from("map")]);
+
+    page.set("stock", PageValue::list([item("lamp", "Lamp")]));
+    page.layout(WINDOW);
+    assert_eq!(page.text("buy-1"), None);
+    assert_eq!(page.problems(), Vec::<String>::new());
+}
+
+#[test]
+fn fields_hand_their_edits_back_once() {
+    let markup = r#"<input id="name" data-value="name"><input id="muted" type="checkbox" data-checked="muted">"#;
+    let mut page = GamePage::open(PAGE_PATH, |_| Ok::<_, String>(markup)).expect("the page opens");
+    page.set("name", "");
+    page.set("muted", false);
+    page.layout(WINDOW);
+
+    page.focus("name");
+    page.type_text("Ada");
+    click(&mut page, "muted");
+    page.begin_frame(0.0);
+    assert_eq!(page.value("name"), Some(&PageValue::from("Ada")));
+    let edits = page.take_edits();
+    assert_eq!(edits, vec![("muted".to_owned(), true.into()), ("name".to_owned(), "Ada".into())]);
+
+    // Publishing what the field already shows is not an edit, and neither is the game's own change.
+    page.set("name", "Grace");
+    page.press_key("Tab", PLAIN);
+    page.begin_frame(0.1);
+    assert_eq!(page.take_edits(), Vec::new());
+}
+
+#[test]
+fn regions_built_from_code_report_presses_and_survive_a_reload() {
+    let read = |_: &str| Ok::<_, String>("<main id=\"panel\"></main>");
+    let mut page = GamePage::open(PAGE_PATH, read).expect("the page opens");
+    let build = |page: &mut GamePage| {
+        page.build("panel", |ui| {
+            let (row, ()) = ui.class("row").element("button", |ui| {
+                ui.text("Lamp");
+            });
+            row.clicked()
+        })
+    };
+    assert_eq!(build(&mut page), Some(false));
+    page.layout(WINDOW);
+    assert_eq!(page.text("panel").as_deref(), Some("Lamp"));
+
+    let rect = page.element_rect("panel").expect("the panel is laid out");
+    let inside = rect.min + Vec2::splat(6.0);
+    page.pointer_press(inside);
+    page.pointer_release(inside);
+    assert_eq!(build(&mut page), Some(true));
+    assert_eq!(build(&mut page), Some(false), "a press is reported once");
+
+    page.reload(read).expect("reloads");
+    assert_eq!(build(&mut page), Some(false));
+    page.layout(WINDOW);
+    assert_eq!(page.text("panel").as_deref(), Some("Lamp"));
+    assert_eq!(page.build("missing", |_| ()), None);
+}

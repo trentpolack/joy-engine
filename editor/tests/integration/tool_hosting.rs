@@ -236,7 +236,8 @@ fn hosted_edits_save_through_the_workspace_and_rejected_documents_open_for_repai
 
     // A document the tool rejects opens as editable source; saving a fix reopens the tool.
     driver.click("row:assets/broken.forminst");
-    assert!(driver.has("repair:assets/broken.forminst"), "{:?}", driver.editor.view().controls.names());
+    driver.frames(1);
+    assert!(driver.has("repair:assets/broken.forminst"));
     assert!(driver.status().contains("Stub cannot read this document."));
     {
         let tab = driver.editor.workspace_mut().tab_mut("assets/broken.forminst").unwrap();

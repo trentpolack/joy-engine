@@ -53,8 +53,14 @@ pub fn input(events: Vec<egui::Event>) -> egui::RawInput {
     }
 }
 
+/// Frames a new page takes to measure its panes and then the space in them for the preview.
+const LAYOUT_FRAMES: usize = 2;
+
 /// Run UI frames until builds settle (at most `limit` frames), finishing outstanding builds between frames.
 pub fn settle(shell: &mut HeadlessShell, lab: &mut FormEditor, limit: usize) {
+    for _ in 0..LAYOUT_FRAMES {
+        shell.step_with_ui(lab, input(Vec::new())).expect("layout frame");
+    }
     for _ in 0..limit {
         lab.finish_build();
         shell.step_with_ui(lab, input(Vec::new())).expect("UI frame");
@@ -88,6 +94,7 @@ fn the_default_study_builds_and_renders_through_the_engine() {
     let mut lab = lab("default");
     shell.start(&mut lab).expect("FORM EDITOR starts");
     settle(&mut shell, &mut lab, 30);
+    assert_page_is_sound(&mut lab);
     let pixels = capture(&shell, "form-editor-default");
     let session = lab.session();
     assert!(session.data().is_some(), "{:?}", session.status());
@@ -98,6 +105,21 @@ fn the_default_study_builds_and_renders_through_the_engine() {
     let center = pane.min + (pane.size * 0.5);
     let middle = pixel(&pixels, center.x as u32, center.y as u32);
     assert!(middle[0] > middle[2], "the tinted surface is warm at the preview center: {middle:?}");
+}
+
+/// The standalone page reports no problems of its own, such as a name used twice or a style it cannot read.
+pub fn assert_page_is_sound(lab: &mut FormEditor) {
+    let problems = lab.page().expect("a standalone tool owns its page").page().problems();
+    assert!(problems.is_empty(), "the page reports no problems: {problems:#?}");
+}
+
+/// Click the control called `name` on the page, scrolling to it first.
+pub fn click_control(shell: &mut HeadlessShell, lab: &mut FormEditor, name: &str) {
+    lab.page().expect("a standalone tool owns its page").page().reveal(name);
+    shell.step_with_ui(lab, input(Vec::new())).unwrap();
+    let rect = lab.control_rect(name).unwrap_or_else(|| panic!("no control named {name}"));
+    click(shell, lab, rect.center());
+    shell.step_with_ui(lab, input(Vec::new())).unwrap();
 }
 
 /// Press and release the primary button at `position`.
@@ -219,10 +241,9 @@ fn parameters_edit_through_the_inspector_with_property_undo() {
     settle(&mut shell, &mut lab, 30);
     let before = lab.session().data().unwrap().positions.clone();
 
-    // Type an exact height into the field at the right of the HEIGHT control.
+    // Type an exact height into HEIGHT's field.
     let height = lab.parameter_rect("height").expect("HEIGHT is drawn");
-    let field = egui::pos2(height.right() - 30.0, height.center().y);
-    click(&mut shell, &mut lab, field);
+    click(&mut shell, &mut lab, height.center());
     key(&mut shell, &mut lab, egui::Key::A, egui::Modifiers::COMMAND);
     type_text(&mut shell, &mut lab, "4.2");
     key(&mut shell, &mut lab, egui::Key::Enter, egui::Modifiers::NONE);
@@ -258,16 +279,16 @@ fn panels_hide_and_restore_without_hiding_the_header() {
     let mut lab = lab("panels");
     shell.start(&mut lab).expect("FORM EDITOR starts");
     settle(&mut shell, &mut lab, 20);
-    assert!(lab.panes().left.is_some() && lab.panes().right.is_some());
+    assert!(lab.control_rect("pane-left").is_some() && lab.control_rect("pane-right").is_some());
 
     // View → Script hides the script panel.
-    let view = lab.control_rect("view").expect("View is drawn");
-    click(&mut shell, &mut lab, view.center());
-    let script_toggle = egui::pos2(view.left() + 30.0, view.bottom() + 20.0);
-    click(&mut shell, &mut lab, script_toggle);
+    click_control(&mut shell, &mut lab, "view");
+    click_control(&mut shell, &mut lab, "panel:Script");
+    key(&mut shell, &mut lab, egui::Key::Escape, egui::Modifiers::NONE);
+    assert!(lab.control_rect("panel:Script").is_none(), "Escape closes the View menu");
     shell.step_with_ui(&mut lab, input(Vec::new())).unwrap();
     capture(&shell, "form-editor-script-hidden");
-    assert!(lab.panes().left.is_none(), "the script panel is hidden");
+    assert!(lab.control_rect("pane-left").is_none(), "the script panel is hidden");
     let preview = lab.viewport().pane().unwrap();
     assert!(preview.min.x < 5.0, "the preview takes the freed width: {preview:?}");
 
@@ -284,7 +305,7 @@ fn panels_hide_and_restore_without_hiding_the_header() {
     lab.layout_mut().set_maximized(true);
     shell.step_with_ui(&mut lab, input(Vec::new())).unwrap();
     assert!(!lab.layout().maximized());
-    assert!(lab.panes().left.unwrap().top() > 50.0, "the header and project bar stay visible");
+    assert!(lab.control_rect("pane-left").unwrap().top() > 50.0, "the header and project bar stay visible");
 
     // Escape cancels the Save dialog without writing.
     key(&mut shell, &mut lab, egui::Key::S, egui::Modifiers::COMMAND);
@@ -295,12 +316,10 @@ fn panels_hide_and_restore_without_hiding_the_header() {
 
     // Recipes and the Script Reference are separate pages.
     use form_editor::reference_dialog::ReferencePage;
-    let recipes = lab.control_rect("recipes").expect("Recipes is drawn");
-    click(&mut shell, &mut lab, recipes.center());
+    click_control(&mut shell, &mut lab, "recipes");
     assert_eq!(lab.reference_dialog().page(), Some(ReferencePage::Recipes));
     key(&mut shell, &mut lab, egui::Key::Escape, egui::Modifiers::NONE);
-    let reference = lab.control_rect("script-reference").expect("Script Reference is drawn");
-    click(&mut shell, &mut lab, reference.center());
+    click_control(&mut shell, &mut lab, "script-reference");
     assert_eq!(lab.reference_dialog().page(), Some(ReferencePage::ScriptReference));
 }
 
@@ -364,6 +383,12 @@ fn the_preview_orbits_zooms_and_inspects_with_pointer_input() {
     )
     .unwrap();
     assert!(chosen.distance(screen) <= 12.0, "the nearest element within the picking radius is selected");
+
+    // What the page draws over the preview takes its own clicks rather than passing them to the scene.
+    click_control(&mut shell, &mut lab, "form-title");
+    assert!(lab.control_rect("form-title-info").is_some(), "the study's title opens its description");
+    assert_eq!(lab.inspection().selected(), Some(selected), "the selection stays");
+    assert_page_is_sound(&mut lab);
 }
 
 #[test]
@@ -464,6 +489,14 @@ fn the_studio_light_casts_directional_shadows() {
     shell.step_with_ui(&mut lab, input(Vec::new())).unwrap();
     let unshadowed = capture(&shell, "form-editor-shadows-off");
     assert!(!shell.renderer().diagnostics().shadows_active);
-    eprintln!("shadow difference {}", difference(&shadowed, &unshadowed));
-    assert!(difference(&shadowed, &unshadowed) > 0.2, "shadows darken the floor");
+    // Only the preview counts; the interface around it can differ between two frames.
+    let pane = lab.viewport().pane().expect("the preview is drawn");
+    let mut darkened = 0;
+    for y in (pane.min.y as u32)..((pane.min.y + pane.size.y) as u32) {
+        for x in (pane.min.x as u32)..((pane.min.x + pane.size.x) as u32) {
+            let brightness = |pixels: &[u8]| pixel(pixels, x, y).iter().map(|channel| u32::from(*channel)).sum::<u32>();
+            darkened += u32::from(brightness(&shadowed) + 15 < brightness(&unshadowed));
+        }
+    }
+    assert!(darkened > 250, "shadows darken the floor: {darkened} pixels");
 }

@@ -38,6 +38,11 @@ use joy_engine::{
     HeadlessShell,
 };
 
+use super::page_driver::{
+    PageDriver,
+    WINDOWS,
+};
+
 /// Settled crates move slower than this (world units per second) even when a rolling sphere nudges them.
 const NUDGED_SPEED: f32 = 1.0;
 
@@ -152,4 +157,33 @@ fn press(shell: &mut HeadlessShell, lab: &mut TerrainLab, code: &str) {
     shell.run_frames(lab, 1).unwrap();
     shell.input().handle_key(code, false);
     shell.run_frames(lab, 1).unwrap();
+}
+
+/// CONFIG's controls reach the lab, and one panel shows at a time.
+#[test]
+fn the_page_configures_the_lab() {
+    for (width, height, window) in WINDOWS {
+        let options = HeadlessOptions {
+            width,
+            height,
+            input: input_map(),
+            renderer: renderer_options(),
+            ..Default::default()
+        };
+        let Some(mut driver) = PageDriver::start(options, TerrainLab::new().unwrap()) else {
+            return;
+        };
+        driver.capture(&format!("page-terrain-{window}.png"));
+        driver.click("config");
+        driver.slide("tolerance", 0.9);
+        driver.click("diagnostic");
+        driver.press_key("ArrowDown");
+        driver.press_key("Enter");
+        driver.click("ground");
+        driver.capture(&format!("page-terrain-{window}-config.png"));
+        assert!(driver.app.snapshot().camera.distance < TERRAIN_CONFIG.orbit_distance, "the grazing view is close");
+        driver.click("source");
+        assert!(!driver.is_shown("ground"), "opening SOURCE closes CONFIG");
+        driver.capture(&format!("page-terrain-{window}-source.png"));
+    }
 }

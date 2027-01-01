@@ -1582,8 +1582,10 @@ dependencies = [
  "indexmap",
  "joy-app",
  "joy-core",
+ "joy-devtools",
  "joy-form",
  "joy-fx",
+ "joy-game-ui",
  "joy-node-graph",
  "joy-storage",
  "joy-ui",
@@ -1759,6 +1761,7 @@ dependencies = [
 name = "joy-game-ui"
 version = "1.0.0"
 dependencies = [
+ "arboard",
  "joy-core",
  "joy-renderer",
  "joy-ui",
@@ -1932,8 +1935,6 @@ dependencies = [
  "joy-renderer",
  "pollster",
  "serde_json",
- "taffy",
- "thiserror 2.0.21",
  "wasm-bindgen",
  "web-sys",
  "web-time",
@@ -3323,6 +3324,7 @@ dependencies = [
  "profiling",
  "ruin-css",
  "ruin-layout",
+ "ruin-macros",
  "ruin-paint",
  "ruin-precompiled",
  "wgpu",
@@ -3351,6 +3353,18 @@ dependencies = [
  "ruin-css",
  "smallvec",
  "unicode-bidi",
+]
+
+[[package]]
+name = "ruin-macros"
+version = "0.222.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e83d8812a08f208e6f95362b63b25a6c0f38e63e250c0ffb0d5ba5632c124c"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "ruin-css",
+ "syn 2.0.119",
 ]
 
 [[package]]
@@ -3760,17 +3774,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
-]
-
-[[package]]
-name = "taffy"
-version = "0.15.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
-dependencies = [
- "serde",
- "slotmap",
- "smallvec",
 ]
 
 [[package]]

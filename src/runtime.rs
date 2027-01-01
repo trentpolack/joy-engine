@@ -6,8 +6,8 @@
 //! persistent text storage, and [`SaveSlot`], which keeps a save that could not be read from being overwritten.
 //!
 //! The same app code runs as a native application (Windows, macOS, Linux) and in the browser through WebAssembly; the
-//! shell hides the differences (asynchronous browser startup, canvas sizing, WebGPU or WebGL 2 selection). Immediate-
-//! mode UI (egui) draws HUDs and development tools on every target, with [`theme`] colors and [`hud_text`] typography.
+//! shell hides the differences (asynchronous browser startup, canvas sizing, WebGPU or WebGL 2 selection). Interfaces are
+//! pages (`game-ui`), and immediate-mode UI (egui) draws the development tools, with [`theme`] colors.
 //! [`save_text_file`] and [`save_binary_file`] hand generated exports to the player (a browser download or a file in
 //! the working directory), [`Stopwatch`] times CPU work on every target, and [`AssetFetcher`] streams asset files
 //! without blocking a frame (a worker thread natively, HTTP fetches in browsers).
@@ -20,7 +20,7 @@
 //!
 //! This module gathers the platform crates apps use: the shell, frame phases, and clocks from `joy-app`; input and
 //! gamepads from `joy-input`; sound from `joy-audio`; storage, save slots, and exports from `joy-storage`; and the
-//! viewport, theme, and HUD typography from `joy-ui`.
+//! viewport and theme from `joy-ui`.
 
 pub use joy_app::{
     ASSET_POLL_SECONDS,
@@ -83,6 +83,7 @@ pub use joy_input::{
     PointerState,
     STICK_DIRECTION_THRESHOLD,
     StickDirection,
+    WHEEL_NOTCH_PIXELS,
     gamepad,
     key,
 };
@@ -105,8 +106,6 @@ pub use joy_storage::{
 };
 pub use joy_ui::{
     Viewport,
-    hud_paint,
-    hud_text,
     theme,
     ui_layout,
 };

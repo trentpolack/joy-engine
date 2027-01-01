@@ -4,21 +4,27 @@
 //! [`JoyfxEditorTool`]: JOYFX EDITOR as a [`App`] (standalone window or page) and an [`AuthoringTool`] (a Joy Editor
 //! tab). It wires the session, the interface, and the engine renderer together: the simulation phase advances the
 //! session, the render phase draws the accepted effect into the preview region the last interface pass left open, and
-//! the UI phase draws the panels.
+//! the UI phase builds the page and what egui draws into it.
 //!
-//! Standalone, the tool restores and saves its working draft through `runtime::Storage` and owns Open and Save. Hosted,
-//! it writes no recovery drafts, hides its header and footer, and the editor owns files through
-//! [`AuthoringTool::open_document`] and [`AuthoringTool::save_document`].
+//! Standalone, the tool owns its page, restores and saves its working draft through `runtime::Storage`, and owns Open and
+//! Save. Hosted, it builds its panels into the editor's page, writes no recovery drafts, hides its header and footer, and
+//! the editor owns files through [`AuthoringTool::open_document`] and [`AuthoringTool::save_document`].
 
+use joy_engine::development::page::{
+    Action,
+    EditorPage,
+    PageFields,
+    PageUi,
+};
 use joy_engine::development::{
     AuthoringTool,
     ToolDocument,
     ToolHosting,
     ToolPreviewState,
-    components,
     editor_shell,
 };
 use joy_engine::egui;
+use joy_engine::game_ui::GamePage;
 use joy_engine::math::Vec2;
 use joy_engine::runtime::{
     App,
@@ -29,14 +35,14 @@ use joy_engine::runtime::{
     Storage,
 };
 
+use crate::compose_panel::live_checkbox;
 use crate::constants::STORAGE_APPLICATION;
 use crate::document::write_asset;
-use crate::interface::{
-    Interface,
-    apply_look,
+use crate::interface::Interface;
+use crate::session::{
+    JoyfxEditor,
+    PreviewState,
 };
-use crate::session::JoyfxEditor;
-use crate::session::PreviewState;
 use crate::viewport::{
     PreviewRegion,
     post_process_settings,
@@ -48,12 +54,19 @@ pub const TOOL_NAME: &str = "JOYFX EDITOR";
 /// Document extensions the tool opens.
 pub const DOCUMENT_EXTENSIONS: [&str; 1] = ["joyfx"];
 
+/// The tool's own style sheet, added to the shared editor styles.
+const STYLES: &str = include_str!("../assets/joyfx-editor.css");
+
 /// JOYFX EDITOR: session, interface, and renderer wiring.
 pub struct JoyfxEditorTool {
     session: JoyfxEditor,
     interface: Interface,
     hosting: ToolHosting,
     render_error: Option<String>,
+    /// The standalone tool's page; a hosted tab uses its editor's.
+    page: Option<EditorPage>,
+    /// Whether the standalone tool restored the author's theme.
+    themed: bool,
 }
 
 impl Default for JoyfxEditorTool {
@@ -75,6 +88,8 @@ impl JoyfxEditorTool {
             interface: Interface::new(storage, false),
             hosting: ToolHosting::Standalone,
             render_error: None,
+            page: None,
+            themed: false,
         }
     }
 
@@ -91,6 +106,14 @@ impl JoyfxEditorTool {
     /// The interface state, for hosts and tests.
     pub fn interface_mut(&mut self) -> &mut Interface {
         &mut self.interface
+    }
+
+    /// The standalone tool's page, for the shell and tests; `None` while hosted.
+    pub fn page_mut(&mut self) -> Option<&mut EditorPage> {
+        if self.hosting != ToolHosting::Standalone {
+            return None;
+        }
+        Some(self.page.get_or_insert_with(|| EditorPage::new(&[STYLES])))
     }
 
     /// The last render failure, shown over the preview.
@@ -132,32 +155,22 @@ impl App for JoyfxEditorTool {
         Ok(())
     }
 
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        self.page_mut().map(EditorPage::page)
+    }
+
     fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
         if self.hosting == ToolHosting::Standalone {
-            apply_look(context, self.interface.theme_storage());
+            if !self.themed {
+                editor_shell::restore_theme(context, self.interface.theme_storage());
+                self.themed = true;
+            }
+            // Out of the tool while it builds, since building needs the rest of the tool.
+            let mut page = self.page.take().unwrap_or_else(|| EditorPage::new(&[STYLES]));
+            page.build(|ui, fields| self.build_page(ui, fields, context));
+            self.page = Some(page);
         }
-        let area = match self.hosting {
-            ToolHosting::Standalone => context.content_rect(),
-            ToolHosting::Hosted {
-                area,
-            } => area,
-        };
-        self.interface.show(context, &mut self.session, area);
-        if let (Some(message), Some(region)) = (&self.render_error, self.interface.region()) {
-            let rect = egui::Rect::from_min_size(
-                egui::pos2(region.min.x, region.min.y),
-                egui::vec2(region.size.x, region.size.y),
-            );
-            egui::Area::new(egui::Id::new("joyfx-editor-gpu-error")).fixed_pos(rect.min + egui::vec2(12.0, 12.0)).show(
-                context,
-                |ui| {
-                    ui.colored_label(
-                        joy_engine::runtime::theme::colors::danger(),
-                        format!("GPU preview unavailable: {message}"),
-                    );
-                },
-            );
-        }
+        self.interface.show(context, &mut self.session);
     }
 }
 
@@ -177,7 +190,7 @@ impl AuthoringTool for JoyfxEditorTool {
     }
 
     fn save_document(&mut self, _name: &str) -> Result<String, String> {
-        self.session.drafts.require_valid()?;
+        self.session.require_valid_drafts()?;
         Ok(write_asset(self.session.asset()))
     }
 
@@ -189,16 +202,19 @@ impl AuthoringTool for JoyfxEditorTool {
         self.session.mark_saved();
     }
 
-    fn toolbar_actions(&mut self, ui: &mut joy_engine::egui::Ui) {
-        let apply =
-            editor_shell::quiet_button(ui, "Apply").on_hover_text("Apply the draft to the preview (Ctrl/Cmd+Enter)");
-        if apply.clicked() {
+    fn page_styles(&self) -> &'static str {
+        STYLES
+    }
+
+    fn build_toolbar(&mut self, ui: &mut PageUi<'_>, _fields: &mut PageFields, _context: &egui::Context) {
+        if Action::new("apply", "Apply").tip("Apply the draft to the preview (Ctrl/Cmd+Enter)").clicked(ui) {
             self.session.apply(false);
         }
-        let mut live = self.session.live();
-        if components::checkbox(ui, &mut live, "Live").on_hover_text("Apply edits as you type").changed() {
-            self.session.set_live(live);
-        }
+        live_checkbox(ui, &mut self.session);
+    }
+
+    fn build_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, context: &egui::Context) {
+        self.interface.build(ui, fields, context, &mut self.session, self.render_error.as_deref());
     }
 
     fn preview_state(&self) -> Option<ToolPreviewState> {
@@ -215,6 +231,7 @@ impl AuthoringTool for JoyfxEditorTool {
             // Hosted tabs leave files and recovery to the editor.
             self.session.set_storage(if hosted { None } else { Some(Storage::new(STORAGE_APPLICATION)) });
             self.interface.set_hosted(hosted);
+            self.page = None;
         }
         self.hosting = hosting;
     }

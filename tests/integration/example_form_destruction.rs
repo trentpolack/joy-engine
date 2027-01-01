@@ -54,6 +54,11 @@ use joy_engine::{
     HeadlessShell,
 };
 
+use super::page_driver::{
+    PageDriver,
+    WINDOWS,
+};
+
 const STEP: f32 = 1.0 / 60.0;
 
 #[test]
@@ -419,4 +424,41 @@ fn the_demo_breaks_supports_and_keeps_debris_through_real_input() {
     let orbited = driver.demo.snapshot();
     assert_eq!(orbited.damage, damage, "drags never apply damage");
     driver.capture("example-form-destruction-orbit");
+}
+
+/// The page's buttons switch views and tools and open CONFIG, whose slider sets the impact radius.
+#[test]
+fn the_page_switches_views_and_tools() {
+    for (width, height, window) in WINDOWS {
+        let options = HeadlessOptions {
+            width,
+            height,
+            input: input_map(),
+            ..Default::default()
+        };
+        let Some(mut driver) = PageDriver::start(options, FormDestructionDemo::new().unwrap()) else {
+            return;
+        };
+        driver.capture(&format!("page-form-destruction-{window}.png"));
+        for (id, view) in [
+            ("support-toggle", StructureView::Support),
+            ("integrity-toggle", StructureView::Integrity),
+            ("stress-toggle", StructureView::Stress),
+        ] {
+            driver.click(id);
+            assert_eq!(driver.app.snapshot().view, view);
+        }
+        driver.click("charge");
+        assert_eq!(driver.app.snapshot().tool, Tool::Charge);
+        driver.click("config");
+        driver.slide("radius", 1.0);
+        let impact_debug = driver.app.snapshot().impact_debug.0;
+        driver.click("impact-debug");
+        assert_ne!(driver.app.snapshot().impact_debug.0, impact_debug);
+        driver.capture(&format!("page-form-destruction-{window}-config.png"));
+        driver.click("close-config");
+        assert!(!driver.is_shown("config-panel"));
+        driver.click("stress-toggle");
+        assert_eq!(driver.app.snapshot().view, StructureView::Material);
+    }
 }

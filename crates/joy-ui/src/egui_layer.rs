@@ -112,6 +112,19 @@ impl EguiLayer {
         claims_press(&self.context, egui::pos2((x / scale) as f32, (y / scale) as f32))
     }
 
+    /// Tell egui the pointer went onto a layer drawn over it, so nothing under that layer looks hovered.
+    pub fn pointer_covered(&mut self, window: &Window) {
+        let left = winit::event::WindowEvent::CursorLeft {
+            device_id: winit::event::DeviceId::dummy(),
+        };
+        self.on_window_event(window, &left);
+    }
+
+    /// End text entry in egui, because a layer over it took a press.
+    pub fn stop_typing(&self) {
+        self.context.memory_mut(egui::Memory::stop_text_input);
+    }
+
     /// Run one UI pass and paint it over `output`.
     pub fn paint(
         &mut self,

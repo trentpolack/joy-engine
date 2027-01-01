@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Trent Polack. All Rights Reserved. -->
+<!-- Licensed under the MIT License. -->
+
+<!-- The demo's interface. `src/hud.rs` publishes the values read here and runs the actions. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>FORM DESTRUCTION</title>
+    <link rel="stylesheet" href="hud.css">
+  </head>
+  <body data-style---dock="dock + 'px'">
+    <header>
+      <div>
+        <span class="eyebrow">JOY ENGINE / EXAMPLE</span>
+        <h1>FORM DESTRUCTION</h1>
+      </div>
+      <nav aria-label="Example controls">
+        <button id="integrity-toggle" type="button" data-class-pressed="view == 'integrity'" data-on-activated="view('integrity')">{{view == 'integrity' ? 'INTEGRITY ON' : 'INTEGRITY'}}</button>
+        <button id="support-toggle" type="button" data-class-pressed="view == 'support'" data-on-activated="view('support')">{{view == 'support' ? 'SUPPORT ON' : 'SUPPORT'}}</button>
+        <button id="stress-toggle" type="button" data-class-pressed="view == 'stress'" data-on-activated="view('stress')">{{view == 'stress' ? 'STRESS ON' : 'STRESS'}}</button>
+        <button id="config" type="button" data-on-activated="config()">CONFIG</button>
+      </nav>
+    </header>
+
+    <aside id="brief">
+      <strong>{{tool == 'charge' ? 'CLICK TO BLAST A CRATER' : 'CLICK TO APPLY AN IMPACT'}}</strong>
+      <p>Impacts weaken the wall, and weakened chunks carry less. Overloaded chunks shake, then fail; craters undermine whatever stood on them. Debris stays until reset.</p>
+      <dl>
+        <div><dt>TOOL</dt><dd>{{tool == 'charge' ? 'CHARGE' : 'STRIKE'}}</dd></div>
+        <div><dt>SEED</dt><dd>{{seed}}</dd></div>
+        <div><dt>BACKEND</dt><dd class="upper">{{backend}}</dd></div>
+        <div><dt>CHUNKS</dt><dd id="chunks">{{chunks}}</dd></div>
+        <div><dt>FAILING</dt><dd>{{failing}}</dd></div>
+        <div><dt>DEBRIS</dt><dd>{{debris}}</dd></div>
+      </dl>
+    </aside>
+
+    <div class="stack">
+      <section id="diagnostics" data-if="view != 'material'" aria-label="Chunk diagnostics">
+        <h2>{{view_title}}</h2>
+        <div class="scale" data-class-support="view == 'support'" data-class-stress="view == 'stress'" aria-hidden="true"></div>
+        <div class="scale-labels"><span data-for="label in view_labels">{{label}}</span></div>
+        <p>{{baseline}}</p>
+        <p class="ruled">{{support}}</p>
+        <p>{{stress}}</p>
+        <div class="meter" role="meter" aria-label="Remaining resistance of last impacted chunk"><i data-style-width="resistance + '%'"></i></div>
+        <p class="target">{{target}}</p>
+      </section>
+      <div id="notice" role="status">{{notice}}</div>
+    </div>
+
+    <section id="config-panel" data-if="config_open" aria-label="Destruction configuration">
+      <h2>DESTRUCTION CONFIG</h2>
+      <label><span>Impact radius <b>{{radius_text}}</b></span><input id="radius" type="range" data-attr-min="radius_range.minimum" data-attr-max="radius_range.maximum" data-attr-step="radius_range.step" data-value="radius"></label>
+      <label><span>Damage per impact <b>{{damage_text}}</b></span><input id="damage" type="range" data-attr-min="damage_range.minimum" data-attr-max="damage_range.maximum" data-attr-step="damage_range.step" data-value="damage"></label>
+      <label class="toggle"><input id="impact-debug" type="checkbox" data-checked="impact_debug"> Impact debug draws</label>
+      <p>White: hit point · Yellow: incoming ray · Cyan: damage radius</p>
+      <button id="close-config" type="button" data-on-activated="config()">CLOSE</button>
+    </section>
+
+    <footer>
+      <span>CLICK USE TOOL</span>
+      <span>DRAG ORBIT</span>
+      <span>SCROLL ZOOM</span>
+      <div class="tools">
+        <button id="strike" type="button" data-class-pressed="tool == 'strike'" data-on-activated="tool('strike')">STRIKE <kbd>C</kbd></button>
+        <button id="charge" type="button" data-class-pressed="tool == 'charge'" data-on-activated="tool('charge')">CHARGE <kbd>C</kbd></button>
+        <button id="reset" type="button" data-on-activated="reset()">RESET <kbd>R</kbd></button>
+      </div>
+    </footer>
+  </body>
+</html>

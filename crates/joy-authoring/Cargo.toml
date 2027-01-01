@@ -20,8 +20,10 @@ publish = false
 [dependencies]
 joy-app.workspace = true
 joy-core.workspace = true
+joy-devtools.workspace = true
 joy-form.workspace = true
 joy-fx.workspace = true
+joy-game-ui.workspace = true
 joy-node-graph.workspace = true
 joy-storage.workspace = true
 joy-ui.workspace = true

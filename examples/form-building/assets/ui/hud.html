@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Trent Polack. All Rights Reserved. -->
+<!-- Licensed under the MIT License. -->
+
+<!-- The example's sidebar. `src/hud.rs` publishes the values read here, builds `parameters`, and runs the actions. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>FORM BUILDING</title>
+    <link rel="stylesheet" href="hud.css">
+  </head>
+  <body data-style---dock="dock + 'px'">
+    <aside>
+      <h1>FORM / BUILDING SHELL</h1>
+      <p>One source. Three building types. Drag to orbit; scroll to zoom.</p>
+      <label class="row" data-class-locked="!editable"><span>Preset</span>
+        <select id="preset" data-value="preset" data-attr-disabled="!editable">
+          <option data-for="name in presets" data-attr-value="name">{{name}}</option>
+        </select>
+      </label>
+      <div id="parameters" data-class-locked="!editable"></div>
+      <p>Roof shape: 0 flat, 1 gable. Windows and entrances are facade panels.</p>
+      <button id="frame" type="button" data-on-activated="frame()">Frame view</button>
+      <button id="recipe" type="button" data-attr-disabled="!editable" data-on-activated="save_recipe()">Save editable recipe</button>
+      <button id="bake" type="button" data-on-activated="bake()">Bake mesh JSON</button>
+      <p class="notice" data-if="notice">{{notice}}</p>
+      <p class="failure" role="alert" data-if="failure">{{failure}}</p>
+      <pre id="stats">{{stats}}</pre>
+    </aside>
+  </body>
+</html>

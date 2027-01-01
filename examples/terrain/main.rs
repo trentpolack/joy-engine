@@ -3,8 +3,8 @@
 
 //! Terrain: Dragon Pit streamed as a paged quadtree with synthesized detail, craters, and terrain physics.
 //!
-//!     cargo run --example terrain
-//!     cargo run --example terrain -- --package=<package folder>
+//!     cargo run --features game-ui --example terrain
+//!     cargo run --features game-ui --example terrain -- --package=<package folder>
 //!     node scripts/rust/build-web.mjs --example terrain
 //!
 //! Browsers prefer WebGPU and fall back to WebGL 2; add `?backend=webgl` or `?backend=webgpu` to choose, and

@@ -3,6 +3,7 @@
 
 //! [`MaterialEditor`]: one material and the workbench around it, wherever it is drawn: the node library on the left, the
 //! graph in the middle, the preview over the inspector on the right, a status bar along the bottom, and the dialogs.
+//! Each frame its panes and dialogs are built into the page, and then [`MaterialEditor::draw`] fills the slots they left.
 //!
 //! It owns the document, its evaluation on a device of its own, and the file dialogs its own controls open (images and
 //! exports). Opening and saving the document belong to the tool: [`MaterialEditor::poll`] hands it those answers.
@@ -43,6 +44,7 @@ use crate::workbench::preview_panel::{
     PreviewPanel,
     StoredPreview,
 };
+use crate::workbench::splitter::Splitter;
 use joy_engine::development::graph_editor::{
     ChangeKind,
     EditorSession,
@@ -53,41 +55,37 @@ use joy_engine::development::graph_editor::{
     SessionEvent,
     undo_shortcuts,
 };
+use joy_engine::development::page::{
+    self,
+    Action,
+    PageFields,
+    PageUi,
+};
 use joy_engine::development::{
     FileDialogError,
     FileDialogEvent,
     FileDialogs,
-    MaximizeMode,
-    NumericDrafts,
     OpenRequest,
     OpenedFile,
-    PaneLimits,
-    PanelLayout,
-    PanelLayoutOptions,
     SaveRequest,
-    components,
 };
 use joy_engine::egui::{
     self,
     KeyboardShortcut,
-    Margin,
     Modifiers,
     Rect,
-    RichText,
-    Sense,
     Ui,
-    pos2,
-    vec2,
+};
+use joy_engine::game_ui::{
+    PageEvent,
+    PageEventKind,
 };
 use joy_engine::node_graph::{
     GraphIssue,
     node_title,
     repair_notice,
 };
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-};
+use joy_engine::runtime::theme::colors;
 use joy_engine::runtime::ui_layout::show_region;
 use joy_engine::runtime::{
     RenderTarget,
@@ -104,18 +102,18 @@ use std::sync::Arc;
 /// Opens the Export dialog.
 pub const EXPORT_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, egui::Key::E);
 
-/// Storage keys of the pane widths, and of how the preview is set up. Stable, so saved layouts keep loading.
-const PANEL_STORAGE_KEY: &str = "joy-editor-panels-material-v1";
+/// Storage key of how the preview is set up. Stable, so saved layouts keep loading.
 const PREVIEW_STORAGE_KEY: &str = "joy.material-lab.preview.v1";
 
 /// The preview's share of the side column's height, and how far it can be dragged.
 const PREVIEW_SHARE: f32 = 0.5;
 const PREVIEW_SHARE_RANGE: RangeInclusive<f32> = 0.2..=0.8;
 
-/// Height of a pane heading, of the status bar, and of the bar between preview and inspector, in points.
-const HEADING_HEIGHT: f32 = 48.0;
-const STATUS_HEIGHT: f32 = 25.0;
-const SPLITTER_HEIGHT: f32 = 7.0;
+/// The page's slot for the graph.
+pub const GRAPH_SLOT: &str = "graph-slot";
+
+/// The scrolling part of the inspector, which clips the script editor drawn under it.
+const INSPECTOR_BODY: &str = "inspector-body";
 
 /// Largest image an Image node takes, in bytes.
 const MAXIMUM_IMAGE_BYTES: usize = 32 * 1024 * 1024;
@@ -154,8 +152,6 @@ struct StoredWorkbench {
 
 /// One material and the workbench around it.
 pub struct MaterialEditor {
-    /// Tells editors apart, so each keeps its own widget state.
-    pub(super) id: egui::Id,
     pub session: LabSession,
     pub host: LabHost,
     pub canvas: GraphCanvas,
@@ -168,7 +164,6 @@ pub struct MaterialEditor {
     pub evaluation_limit: Option<u32>,
     library: LibraryPanel,
     inspector: NodeInspector,
-    layout: PanelLayout,
     storage: Option<Storage>,
     /// What the storage holds, so it is written only when something changed.
     stored: StoredWorkbench,
@@ -182,11 +177,12 @@ pub struct MaterialEditor {
     pub import_report: Option<ImportReport>,
     /// Where the document being loaded comes from, for that report.
     loading_from: Option<OpenedFrom>,
-    /// The material name being typed.
-    pub(super) name_edit: Option<String>,
-    /// Numbers typed into the settings but not acceptable yet.
-    pub(super) drafts: NumericDrafts,
-    preview_share: f32,
+    splitter: Splitter,
+    /// Where the page has the graph and the inspector's contents; nothing while their pane is hidden.
+    graph_slot: Option<Rect>,
+    inspector_body: Option<Rect>,
+    /// The document was replaced: what was being typed belongs to the old one.
+    discard_drafts: bool,
     /// Draw every thumbnail on the next build (a new document).
     all_thumbnails: bool,
 }
@@ -213,7 +209,6 @@ impl MaterialEditor {
         });
         preview.restore(&stored.preview);
         MaterialEditor {
-            id,
             session,
             host: LabHost::new(id),
             canvas,
@@ -224,9 +219,8 @@ impl MaterialEditor {
             evaluation_limit: None,
             library: LibraryPanel::new(),
             inspector: NodeInspector::new(),
-            layout: create_layout(storage.clone()),
             storage,
-            preview_share: stored.share.clamp(*PREVIEW_SHARE_RANGE.start(), *PREVIEW_SHARE_RANGE.end()),
+            splitter: Splitter::new(stored.share, PREVIEW_SHARE, PREVIEW_SHARE_RANGE),
             stored,
             evaluator: None,
             gpu: None,
@@ -235,8 +229,9 @@ impl MaterialEditor {
             status: "Starting…".to_owned(),
             import_report: None,
             loading_from: None,
-            name_edit: None,
-            drafts: NumericDrafts::default(),
+            graph_slot: None,
+            inspector_body: None,
+            discard_drafts: false,
             all_thumbnails: true,
         }
     }
@@ -269,11 +264,6 @@ impl MaterialEditor {
 
     pub fn name(&self) -> &str {
         document_name(self.session.document())
-    }
-
-    /// The panes' widths and visibility, for a View menu.
-    pub fn layout_mut(&mut self) -> &mut PanelLayout {
-        &mut self.layout
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -373,8 +363,7 @@ impl MaterialEditor {
     fn take_loaded(&mut self, issues: Vec<GraphIssue>) {
         self.host.gallery.clear();
         self.all_thumbnails = true;
-        self.name_edit = None;
-        self.drafts.clear();
+        self.discard_drafts = true;
         if self.loading_from.take() == Some(OpenedFrom::MaterialGen) {
             self.report_import(issues);
         } else if let Some(notice) = repair_notice(&issues) {
@@ -505,39 +494,34 @@ impl MaterialEditor {
         undo_shortcuts(ui, &mut self.session);
     }
 
-    /// The panes and the status bar, filling what is left of `ui`. `warning` takes the status line's place (recovery
-    /// failing).
-    pub fn panes(&mut self, ui: &mut Ui, warning: Option<&str>) {
-        egui::Panel::bottom(ui.id().with("status"))
-            .exact_size(STATUS_HEIGHT)
-            .frame(egui::Frame::new().fill(colors::header()).inner_margin(Margin::symmetric(12, 0)))
-            .show(ui, |ui| self.status_bar(ui, warning));
-        let area = ui.available_rect_before_wrap();
-        let panes = self.layout.panes(area);
-        if let Some(rect) = panes.left {
-            show_region(ui, "nodes-pane", rect, |ui| self.nodes_pane(ui));
+    /// Whether one of the editor's dialogs covers the page, so its own keys should wait.
+    pub fn is_dialog_open(&self) -> bool {
+        self.export.is_open()
+            || self.show_shortcuts
+            || self.import_report.is_some()
+            || self.host.script.is_reference_open()
+    }
+
+    /// Start building a page: forget where everything was, as panes may be hidden.
+    pub fn begin_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        self.graph_slot = None;
+        self.inspector_body = None;
+        self.preview.hide();
+        self.host.script.hide();
+        if std::mem::take(&mut self.discard_drafts) {
+            fields.clear();
         }
-        if let Some(rect) = panes.center {
-            show_region(ui, "graph-pane", rect, |ui| self.graph_pane(ui));
+        // The graph's menu closes at a press anywhere else, and egui never hears of those on the page.
+        let root = ui.document().tree().root();
+        let pressed = |event: &PageEvent| matches!(event.kind, PageEventKind::Press { .. });
+        if fields.events_on(ui, root).iter().any(pressed) {
+            self.canvas.close_quick_add();
         }
-        match panes.right {
-            Some(rect) => {
-                show_region(ui, "side-pane", rect, |ui| self.side_pane(ui));
-            }
-            None => self.preview.hide(),
-        }
-        for rect in [panes.left, panes.center, panes.right].into_iter().flatten() {
-            let stroke = egui::Stroke::new(layout::BORDER_THIN, colors::border());
-            ui.painter().rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
-        }
-        self.layout.dividers(ui, &panes);
-        self.request_image();
-        self.keep_workbench(ui.ctx());
     }
 
     /// The dialogs that are open.
-    pub fn dialogs(&mut self, context: &egui::Context) {
-        match self.export.show(context, self.id) {
+    pub fn build_dialogs(&mut self, ui: &mut PageUi<'_>, context: &egui::Context) {
+        match self.export.build(ui) {
             Some(ExportAction::Archive) => self.start_export(ExportTarget::Archive),
             Some(ExportAction::ChooseInstance) => {
                 let started = self.dialogs.open(choose_instance());
@@ -547,99 +531,110 @@ impl MaterialEditor {
             }
             None => {}
         }
-        self.host.script.reference(context);
-        self.import_dialog(context);
-        self.shortcuts_dialog(context);
+        self.host.script.build_reference(ui);
+        self.build_import_dialog(ui);
+        self.build_shortcuts_dialog(ui, context.os());
     }
 
-    fn nodes_pane(&mut self, ui: &mut Ui) {
-        pane_heading(ui, "nodes-heading", |ui| components::panel_heading(ui, "Nodes"));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(colors::panel())).show(ui, |ui| {
-            self.library.ui(ui, &mut self.session, &mut self.canvas, &self.host);
-        });
+    /// The node library.
+    pub fn build_nodes_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        page::panel_heading(ui, Some("01"), "Nodes", |_| {});
+        self.library.build(ui, fields, &mut self.session, &mut self.canvas, &self.host);
     }
 
-    fn graph_pane(&mut self, ui: &mut Ui) {
-        pane_heading(ui, "graph-heading", |ui| {
-            components::panel_heading(ui, "Graph");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let hint = RichText::new("RIGHT-CLICK TO ADD · DRAG PORTS TO WIRE");
-                ui.add(egui::Label::new(hint.color(colors::muted()).size(layout::TYPE_XS).monospace()).truncate());
+    /// The graph's heading, over its slot.
+    pub fn build_graph_pane(&mut self, ui: &mut PageUi<'_>) {
+        ui.class("bar material-heading").id("graph-heading").element("div", |ui| {
+            page::panel_heading(ui, Some("02"), "Graph", |ui| {
+                ui.class("material-gestures").text("Right-click to add · Drag ports to wire");
             });
         });
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(colors::canvas())).show(ui, |ui| {
-            self.canvas.ui(ui, &mut self.session, &mut self.host);
-        });
+        self.graph_slot = page::slot(ui, GRAPH_SLOT);
     }
 
     /// The preview over the inspector, with a bar to drag between them.
-    fn side_pane(&mut self, ui: &mut Ui) {
-        let (upper, lower) = splitter(ui, ui.max_rect(), &mut self.preview_share);
-        show_region(ui, "preview-pane", upper, |ui| self.preview_pane(ui));
-        show_region(ui, "inspector-pane", lower, |ui| self.inspector_pane(ui));
+    pub fn build_side_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        let (side, ()) = ui.class("material-side").id("material-side").element("div", |ui| {
+            let share = format!("flex: {} 1 0", self.splitter.share());
+            ui.class("material-preview").id("preview").style(&share).element("section", |ui| self.build_preview(ui));
+            self.splitter.build(ui, fields, "preview-splitter");
+            let share = format!("flex: {} 1 0", 1.0 - self.splitter.share());
+            ui.class("material-inspector").id("inspector").style(&share).element("section", |ui| {
+                self.build_inspector(ui, fields);
+            });
+        });
+        self.splitter.set_area(page::drawn_rect(ui, side.node()));
     }
 
-    fn preview_pane(&mut self, ui: &mut Ui) {
+    fn build_preview(&mut self, ui: &mut PageUi<'_>) {
         let follow = self.session.follow_selection();
         let caption = self.caption();
-        let mut toggle_follow = false;
-        pane_heading(ui, "preview-heading", |ui| {
-            components::panel_heading(ui, "Preview");
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                toggle_follow = self.preview.heading_tools(ui, follow);
-            });
+        let (_, toggled) = ui.class("bar material-heading").id("preview-heading").element("div", |ui| {
+            page::panel_heading(ui, Some("03"), "Preview", |ui| self.preview.build_tools(ui, follow))
         });
-        if toggle_follow {
+        if toggled {
             self.session.set_follow_selection(!follow);
         }
-        egui::Panel::top("preview-toolbar").frame(components::toolbar_frame()).show(ui, |ui| self.preview.toolbar(ui));
-        let margin = Margin::symmetric(10, 6);
-        let strip = PreviewPanel::channel_strip_height(ui.available_width() - margin.sum().x) + margin.sum().y;
-        egui::Panel::bottom("preview-channels")
-            .exact_size(strip)
-            .frame(egui::Frame::new().fill(colors::panel()).inner_margin(margin))
-            .show(ui, |ui| self.preview.channel_strip(ui));
-        // No fill: the engine draws the preview under this rectangle.
-        egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| {
-            self.preview.view(ui, ui.max_rect(), &caption);
-        });
+        self.preview.build_toolbar(ui);
+        self.preview.build_stage(ui, &caption);
+        self.preview.build_channels(ui);
     }
 
-    fn inspector_pane(&mut self, ui: &mut Ui) {
-        pane_heading(ui, "inspector-heading", |ui| components::panel_heading(ui, "Inspector"));
-        let frame = egui::Frame::new().fill(colors::surface()).inner_margin(Margin::same(12));
-        egui::CentralPanel::default().frame(frame).show(ui, |ui| {
-            egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                // One node selected: its parameters. Otherwise the material's settings.
-                if !self.inspector.ui(ui, &mut self.session, &mut self.host) {
-                    self.settings_panel(ui);
-                }
-            });
+    fn build_inspector(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        ui.class("bar material-heading").id("inspector-heading").element("div", |ui| {
+            page::panel_heading(ui, Some("04"), "Inspector", |_| {});
         });
-    }
-
-    /// What the work is doing on the left; the notice and the GPU on the right.
-    fn status_bar(&mut self, ui: &mut Ui, warning: Option<&str>) {
-        let text = |text: &str, color| RichText::new(text).color(color).size(layout::TYPE_SM);
-        ui.horizontal_centered(|ui| {
-            if self.evaluator.as_ref().is_some_and(Evaluator::is_busy) || self.export.is_busy() {
-                ui.add(egui::Spinner::new().size(10.0).color(colors::accent()));
+        let (body, ()) = page::element(ui, "div", "scroll material-inspector-body", INSPECTOR_BODY, |ui| {
+            // One node selected: its parameters. Otherwise the material's settings.
+            if !self.inspector.build(ui, fields, &mut self.session, &mut self.host) {
+                self.build_settings(ui, fields);
             }
-            let (status, color) =
-                warning.map_or((self.status.as_str(), colors::muted()), |text| (text, colors::danger()));
-            ui.label(text(status, color));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let adapter = self.gpu.as_ref().map_or("NO GPU", |gpu| gpu.adapter_info());
-                ui.add(egui::Label::new(text(adapter, colors::muted())).truncate());
-                let Some(notice) = self.notice.clone() else { return };
-                let dismiss = ui.add(egui::Button::new(text("Dismiss", colors::text())).small());
-                if dismiss.clicked() {
+        });
+        let spare_scroll = self.host.script.take_spare_scroll();
+        if spare_scroll != 0.0 {
+            ui.document().scroll_by(body.node(), (0.0, spare_scroll));
+        }
+        self.inspector_body = page::drawn_rect(ui, body.node());
+    }
+
+    /// What the work is doing on the left; the notice and the GPU on the right. `warning` takes the status line's place
+    /// (recovery failing).
+    pub fn build_status_bar(&mut self, ui: &mut PageUi<'_>, warning: Option<&str>) {
+        ui.class("bar material-status").id("material-status").element("footer", |ui| {
+            if self.evaluator.as_ref().is_some_and(Evaluator::is_busy) || self.export.is_busy() {
+                page::element(ui, "i", "joy-busy", "material-busy", |_| {});
+            }
+            let classes = if warning.is_some() { "material-state problem" } else { "material-state" };
+            page::label(ui, classes, "material-state", warning.unwrap_or(&self.status));
+            ui.class("spread").id("space").element("i", |_| {});
+            if let Some(notice) = self.notice.clone() {
+                let classes = if notice.warning { "material-notice problem" } else { "material-notice" };
+                let shown = page::label(ui, classes, "notice", &notice.text);
+                ui.tooltip(&shown, &notice.text);
+                if Action::new("dismiss-notice", "Dismiss").clicked(ui) {
                     self.notice = None;
                 }
-                let color = if notice.warning { colors::danger() } else { colors::success() };
-                ui.add(egui::Label::new(text(&notice.text, color)).truncate()).on_hover_text(&notice.text);
-            });
+            }
+            let adapter = self.gpu.as_ref().map_or("NO GPU", |gpu| gpu.adapter_info());
+            page::label(ui, "material-adapter", "gpu-adapter", adapter);
         });
+    }
+
+    /// Draw what the page left room for: the graph, the script's source, and the preview's picture and input.
+    pub fn draw(&mut self, ui: &mut Ui) {
+        if let Some(rect) = self.graph_slot.filter(Rect::is_positive) {
+            show_region(ui, GRAPH_SLOT, rect, |ui| self.canvas.ui(ui, &mut self.session, &mut self.host));
+        }
+        if let (Some(body), Some(source)) = (self.inspector_body, self.host.script.slot()) {
+            // The page leaves the inspector's background to egui while the editor shows through it.
+            ui.painter().rect_filled(body, 0.0, colors::panel());
+            if let Some(edited) = self.host.script.draw(ui, body.intersect(source)) {
+                self.session.set_param(&edited.node, &edited.param, edited.edit.value, edited.edit.finished);
+            }
+        }
+        self.preview.draw(ui);
+        self.request_image();
+        self.keep_workbench();
     }
 
     /// What the preview shows.
@@ -667,12 +662,12 @@ impl MaterialEditor {
     }
 
     /// Store how the preview is set up, once a change is over.
-    fn keep_workbench(&mut self, context: &egui::Context) {
+    fn keep_workbench(&mut self) {
         let current = StoredWorkbench {
             preview: self.preview.stored(),
-            share: self.preview_share,
+            share: self.splitter.share(),
         };
-        if (current == self.stored) || context.input(|input| input.pointer.any_down()) {
+        if (current == self.stored) || self.splitter.is_dragging() {
             return;
         }
         if let (Some(storage), Ok(text)) = (&self.storage, serde_json::to_string(&current)) {
@@ -683,62 +678,7 @@ impl MaterialEditor {
     }
 }
 
-/// The panes: the node library, the graph, and the preview over the inspector.
-fn create_layout(storage: Option<Storage>) -> PanelLayout {
-    PanelLayout::new(
-        PanelLayoutOptions {
-            storage_key: PANEL_STORAGE_KEY.to_owned(),
-            left: PaneLimits {
-                default_width: 200.0,
-                minimum: 170.0,
-                maximum: 320.0,
-            },
-            right: PaneLimits {
-                default_width: 420.0,
-                minimum: 320.0,
-                maximum: 900.0,
-            },
-            center_collapsible: true,
-            labels: ["Nodes", "Graph", "Preview and inspector"],
-            maximize_mode: MaximizeMode::None,
-            ..PanelLayoutOptions::default()
-        },
-        storage,
-    )
-}
-
 fn read_stored(storage: Option<&Storage>) -> Option<StoredWorkbench> {
     let text = storage?.load(PREVIEW_STORAGE_KEY).ok()??;
     serde_json::from_str(&text).ok()
-}
-
-/// A pane's heading bar.
-fn pane_heading(ui: &mut Ui, id: &'static str, contents: impl FnOnce(&mut Ui)) {
-    egui::Panel::top(id)
-        .exact_size(HEADING_HEIGHT)
-        .frame(components::panel_frame().fill(colors::surface()).inner_margin(Margin::symmetric(12, 8)))
-        .show(ui, |ui| ui.horizontal_centered(contents));
-}
-
-/// Split `rect` at `share` of its height, with a bar between the halves to drag (a double click centers it).
-fn splitter(ui: &mut Ui, rect: Rect, share: &mut f32) -> (Rect, Rect) {
-    let top = rect.top() + ((rect.height() - SPLITTER_HEIGHT) * *share).round();
-    let bar = Rect::from_min_size(pos2(rect.left(), top), vec2(rect.width(), SPLITTER_HEIGHT));
-    let response = ui.interact(bar, ui.id().with("splitter"), Sense::click_and_drag());
-    let active = response.hovered() || response.dragged();
-    if active {
-        ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
-    }
-    if response.double_clicked() {
-        *share = PREVIEW_SHARE;
-    } else if response.dragged()
-        && let Some(pointer) = response.interact_pointer_pos()
-    {
-        let dragged = (pointer.y - rect.top()) / rect.height().max(1.0);
-        *share = dragged.clamp(*PREVIEW_SHARE_RANGE.start(), *PREVIEW_SHARE_RANGE.end());
-    }
-    let color = if active { colors::accent() } else { colors::border() };
-    ui.painter().rect_filled(bar, 0.0, colors::panel());
-    ui.painter().hline(bar.x_range(), bar.center().y, egui::Stroke::new(layout::BORDER_THIN, color));
-    (Rect::from_min_max(rect.min, bar.right_top()), Rect::from_min_max(bar.left_bottom(), rect.max))
 }

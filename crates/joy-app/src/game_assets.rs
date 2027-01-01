@@ -215,9 +215,16 @@ fn read_file(_path: &Path) -> Option<String> {
 /// ```
 ///
 /// Paths are relative to the calling crate's manifest directory and must start with `assets/`. Browser and release
-/// builds read only the embedded text.
+/// builds read only the embedded text. A crate that holds several projects, such as one per example, names the folder
+/// that has the `assets/` directory first: `game_assets![in "examples/terrain": "assets/ui/hud.html"]`.
 #[macro_export]
 macro_rules! game_assets {
+    (in $folder:literal: $($path:literal),* $(,)?) => {
+        $crate::GameAssets::new(
+            [$(($path, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $folder, "/", $path)))),*],
+            $crate::source_root!().map(|_| concat!(env!("CARGO_MANIFEST_DIR"), "/", $folder)),
+        )
+    };
     ($($path:literal),* $(,)?) => {
         $crate::GameAssets::new(
             [$(($path, include_str!(concat!(env!("CARGO_MANIFEST_DIR"), "/", $path)))),*],

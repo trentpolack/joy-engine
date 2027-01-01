@@ -28,10 +28,13 @@ use joy_engine::development::graph_editor::{
     ParamEdit,
     RampPreset,
 };
+use joy_engine::development::page::{
+    PageFields,
+    PageUi,
+};
 use joy_engine::egui::{
     Color32,
     Id,
-    Ui,
 };
 use joy_engine::node_graph::{
     GraphNode,
@@ -179,10 +182,16 @@ impl EditorHost<MaterialSettings> for LabHost {
         is_script_node(node_type) && (param == SCRIPT || param == VALUES)
     }
 
-    fn inspector_extras(&mut self, ui: &mut Ui, node: &GraphNode, values: &ParamValues) -> Vec<(String, ParamEdit)> {
+    fn inspector_extras(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        node: &GraphNode,
+        values: &ParamValues,
+    ) -> Vec<(String, ParamEdit)> {
         if !is_script_node(&node.node_type) {
             return Vec::new();
         }
-        self.script.ui(ui, node, values)
+        self.script.build(ui, fields, node, values)
     }
 }

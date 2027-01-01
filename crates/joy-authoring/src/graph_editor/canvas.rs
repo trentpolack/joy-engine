@@ -27,7 +27,6 @@ use egui::{
     CornerRadius,
     CursorIcon,
     Event,
-    Id,
     Key,
     Modifiers,
     PointerButton,
@@ -76,11 +75,6 @@ const PORT_RADIUS: f32 = 5.5;
 const PIN_RADIUS: f32 = 7.0;
 const ERROR_FONT: f32 = 10.0;
 const ERROR_WIDTH: f32 = NODE_WIDTH - 16.0;
-
-/// The drag payload for adding a node by dragging it onto the canvas: a node type id. [`super::LibraryPanel`] rows
-/// carry it.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct LibraryDrag(pub String);
 
 /// Which side of a node a port is on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -209,6 +203,27 @@ impl GraphCanvas {
         if self.rect.is_positive() { self.to_graph(self.rect.center()) } else { GraphPosition::default() }
     }
 
+    /// Adds a node where a library row was let go, `at` in logical points, if the canvas is there; returns whether it is.
+    pub fn drop_node<S: Clone + PartialEq, T>(
+        &self,
+        session: &mut EditorSession<S, T>,
+        node_type: &str,
+        at: Pos2,
+    ) -> bool {
+        if !self.rect.contains(at) {
+            return false;
+        }
+        let point = self.to_graph(at);
+        let position = GraphPosition::new(point.x - 70.0, point.y - 20.0);
+        session.add_node(node_type, position, &ParamValues::new(), None);
+        true
+    }
+
+    /// Closes the quick-add menu, for hosts with controls outside egui: the canvas never hears a press on those.
+    pub fn close_quick_add(&mut self) {
+        self.quick_add = None;
+    }
+
     /// Fits every node in view (never zooming in past 100%) when the canvas next draws. Happens by itself when the
     /// session loads a document.
     pub fn frame_all(&mut self) {
@@ -311,7 +326,7 @@ impl GraphCanvas {
 
         self.scroll_and_zoom(ui, &response);
         self.pointer_input(ui, &response, session, &views);
-        self.drops(ui, &response, session, host);
+        self.drops(ui, session, host);
         self.keyboard(ui, &response, session);
 
         // Edits move nodes and change statuses: lay out again to draw.
@@ -664,21 +679,13 @@ impl GraphCanvas {
         }
     }
 
-    /// Library rows and image files dropped on the canvas.
+    /// Image files dropped on the window.
     fn drops<S: Clone + PartialEq, T>(
         &mut self,
         ui: &Ui,
-        response: &Response,
         session: &mut EditorSession<S, T>,
         host: &mut impl EditorHost<S>,
     ) {
-        if let Some(payload) = response.dnd_release_payload::<LibraryDrag>() {
-            let at = self.pointer.unwrap_or(self.rect.center());
-            let point = self.to_graph(at);
-            let position = GraphPosition::new(point.x - 70.0, point.y - 20.0);
-            session.add_node(&payload.0, position, &ParamValues::new(), None);
-        }
-
         // Images dropped anywhere on the window.
         if let Some(image) = host.image_node() {
             let files = ui.input(|i| i.raw.dropped_files.clone());
@@ -1036,18 +1043,6 @@ impl GraphCanvas {
                 style::body(10.5),
                 style::faint(),
             );
-        }
-        // A node type dragged from the library: its name under the pointer.
-        if let Some(payload) = egui::DragAndDrop::payload::<LibraryDrag>(ui.ctx())
-            && let Some(at) = ui.input(|i| i.pointer.hover_pos())
-        {
-            let title = session.registry().get(&payload.0).map_or(payload.0.as_str(), |definition| &definition.title);
-            let layer = egui::LayerId::new(egui::Order::Tooltip, Id::new("graph-library-drag"));
-            let painter = ui.ctx().layer_painter(layer);
-            let galley = painter.layout_no_wrap(title.to_owned(), style::strong(11.0), colors::on_accent());
-            let tag = Rect::from_min_size(at + vec2(12.0, 8.0), galley.size() + vec2(12.0, 6.0));
-            painter.rect_filled(tag, 0.0, colors::accent());
-            painter.galley(tag.min + vec2(6.0, 3.0), galley, colors::on_accent());
         }
     }
 

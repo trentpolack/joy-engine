@@ -5,26 +5,29 @@
 //! guide) and Recipes (searchable, appendable starting points from `script_guide`). Each page opens on its own and
 //! links to the other. Appending a recipe never replaces source or touches parameters.
 
-use joy_engine::development::components;
-use joy_engine::egui::{
+use std::sync::OnceLock;
+
+use joy_engine::development::page::{
     self,
-    RichText,
-    Ui,
-};
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-    text_styles,
+    Action,
+    PageFields,
+    PageUi,
+    TextField,
+    Tone,
 };
 
+use crate::page_controls::{
+    escape_markup,
+    guidance,
+    pressed_backdrop,
+};
 use crate::script_guide::{
     RECIPES,
     matching_recipes,
 };
 
-/// Documentation uses most of the workspace while leaving a visible backdrop around the modal.
-const DIALOG_SCREEN_FRACTION: f32 = 0.86;
-const DIALOG_MAX_WIDTH: f32 = 1160.0;
+/// The dialog's name on the page.
+const DIALOG: &str = "form-reference";
 
 /// A block of the field guide.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -222,6 +225,14 @@ impl ReferencePage {
         }
     }
 
+    /// What the page says in large letters.
+    fn headline(self) -> &'static str {
+        match self {
+            Self::ScriptReference => "A FEW WORDS.\nINFINITE WHAT-IFS.",
+            Self::Recipes => "FIND A\nSTARTING POINT.",
+        }
+    }
+
     /// The other page, which the header links to.
     fn other(self) -> Self {
         match self {
@@ -265,55 +276,35 @@ impl ReferenceDialog {
         self.page = None;
     }
 
-    /// Draw the open page; returns the index of a recipe to append.
-    pub fn show(&mut self, context: &egui::Context) -> Option<usize> {
-        let page = self.page?;
+    /// Build the open page; returns the index of a recipe to append.
+    pub fn build(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) -> Option<usize> {
+        // The page keeps the dialog while it is closed, so that closing it gives the keyboard back.
+        let shown = self.page;
+        let page = shown.unwrap_or(ReferencePage::ScriptReference);
+        let mut open = self.is_open();
         let mut appended = None;
-        let screen = context.content_rect();
-        let size = egui::vec2(
-            (screen.width() * DIALOG_SCREEN_FRACTION).min(DIALOG_MAX_WIDTH),
-            screen.height() * DIALOG_SCREEN_FRACTION,
-        );
-        let response = egui::Modal::new(egui::Id::new("form-editor-reference")).show(context, |ui| {
-            ui.set_width(size.x);
-            ui.set_height(size.y);
-            ui.horizontal(|ui| {
-                ui.vertical(|ui| {
-                    ui.label(
-                        RichText::new(page.title().to_uppercase())
-                            .color(colors::accent())
-                            .size(layout::TYPE_LG)
-                            .text_style(egui::TextStyle::Button),
-                    );
-                    let heading = match page {
-                        ReferencePage::ScriptReference => "A FEW WORDS.\nINFINITE WHAT-IFS.",
-                        ReferencePage::Recipes => "FIND A\nSTARTING POINT.",
-                    };
-                    ui.label(RichText::new(heading).text_style(text_styles::display()));
+        page::dialog(ui, DIALOG, "FORM SCRIPT", &mut open, |ui| {
+            ui.class("form-reference-heading").id("heading").element("header", |ui| {
+                ui.class("spread").element("div", |ui| {
+                    page::label(ui, "form-kicker", "reference-page", page.title());
+                    ui.class("form-headline").text(page.headline());
                 });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Min), |ui| {
-                    if ui.add(components::button("Close")).on_hover_text("Close (Escape)").clicked() {
-                        self.page = None;
-                    }
-                    let other = page.other();
-                    let link = ui.add(components::button(other.title()));
-                    if link.on_hover_text(format!("Open {}", other.title())).clicked() {
-                        self.page = Some(other);
-                    }
-                });
+                let other = page.other();
+                let link = Action::new("reference-other", other.title());
+                if link.tip(&format!("Open {}", other.title())).clicked(ui) {
+                    self.page = Some(other);
+                }
             });
-            ui.add_space(layout::SPACE_SM);
             // Each page keeps its own scroll position.
-            egui::ScrollArea::vertical()
-                .id_salt(page.title())
-                .auto_shrink([false, false])
-                .max_height(ui.available_height())
-                .show(ui, |ui| match page {
-                    ReferencePage::ScriptReference => script_reference_page(ui),
-                    ReferencePage::Recipes => appended = recipes_page(ui, &mut self.search),
-                });
+            ui.class("form-reference-body scroll").id(page.title()).element("div", |ui| match page {
+                ReferencePage::ScriptReference => {
+                    ui.class("form-guide").html(script_reference_markup());
+                }
+                ReferencePage::Recipes => appended = recipes_page(ui, &mut self.search),
+            });
         });
-        if response.should_close() || appended.is_some() {
+        let dismissed = !open || pressed_backdrop(ui, fields, DIALOG);
+        if shown.is_some() && (dismissed || appended.is_some()) {
             self.page = None;
         }
         appended
@@ -321,77 +312,58 @@ impl ReferenceDialog {
 }
 
 /// The Script Reference page: the introduction, the field guide, and the limits.
-fn script_reference_page(ui: &mut Ui) {
-    paragraph(ui, INTRODUCTION);
-    ui.add_space(layout::SPACE_MD);
-    for (kind, text) in REFERENCE {
-        match kind {
-            ReferenceBlock::Heading => {
-                ui.add_space(layout::SPACE_SM);
-                ui.label(RichText::new(*text).color(colors::accent()).strong());
-            }
-            ReferenceBlock::Paragraph => paragraph(ui, text),
-            ReferenceBlock::Code => {
-                egui::Frame::new().fill(colors::script()).inner_margin(6).show(ui, |ui| {
-                    ui.label(RichText::new(*text).monospace().size(layout::TYPE_SM));
-                });
-            }
+fn script_reference_markup() -> &'static str {
+    static MARKUP: OnceLock<String> = OnceLock::new();
+    MARKUP.get_or_init(|| {
+        let mut markup = format!("<p>{}</p>", paragraph_markup(INTRODUCTION));
+        for (kind, text) in REFERENCE {
+            markup.push_str(&match kind {
+                ReferenceBlock::Heading => format!("<h3>{}</h3>", escape_markup(text)),
+                ReferenceBlock::Paragraph => format!("<p>{}</p>", paragraph_markup(text)),
+                ReferenceBlock::Code => format!("<pre>{}</pre>", escape_markup(text)),
+            });
         }
-    }
-    ui.add_space(layout::SPACE_SM);
-    components::guidance(ui, LIMITS);
+        markup.push_str(&format!("<p class=\"form-limits\">{LIMITS}</p>"));
+        markup
+    })
 }
 
 /// The Recipes page: a search field and a card per matching recipe. Returns a recipe to append.
-fn recipes_page(ui: &mut Ui, search: &mut String) -> Option<usize> {
+fn recipes_page(ui: &mut PageUi<'_>, search: &mut String) -> Option<usize> {
     let mut appended = None;
-    components::guidance(ui, "Append a recipe to the end of your script; nothing you wrote is replaced.");
-    ui.add(
-        egui::TextEdit::singleline(search)
-            .hint_text("Search recipes: surface, attributes, topology, assembly…")
-            .desired_width(f32::INFINITY)
-            .margin(egui::vec2(layout::SPACE_SM, layout::SPACE_SM)),
-    );
+    guidance(ui, "Append a recipe to the end of your script; nothing you wrote is replaced.");
+    TextField::live("recipe-search", search, "Search recipes: surface, attributes, topology, assembly…", ui);
     let matches = matching_recipes(search);
     if matches.is_empty() {
-        components::guidance(ui, "No matching recipes. Try geometry, field, or assembly.");
+        page::empty(ui, "No matching recipes. Try geometry, field, or assembly.");
     }
-    for index in matches {
-        let recipe = &RECIPES[index];
-        components::panel_frame().show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(recipe.title).text_style(egui::TextStyle::Button).size(layout::TYPE_LG));
-            components::guidance(ui, recipe.description);
-            ui.label(RichText::new(recipe.code_for("study")).monospace().size(layout::TYPE_SM));
-            if ui
-                .add(components::primary_button("Append recipe"))
-                .on_hover_text(format!("Append {}", recipe.title))
-                .clicked()
-            {
-                appended = Some(index);
-            }
-        });
-    }
+    ui.class("form-recipes").id("recipes").element("div", |ui| {
+        for index in matches {
+            let recipe = &RECIPES[index];
+            ui.class("form-recipe").id(index).element("section", |ui| {
+                ui.element("h3", |ui| ui.text(recipe.title));
+                guidance(ui, recipe.description);
+                ui.element("pre", |ui| ui.text(recipe.code_for("study")));
+                let append = Action::new(&format!("append-recipe:{index}"), "Append recipe")
+                    .tone(Tone::Primary)
+                    .tip(&format!("Append {}", recipe.title))
+                    .clicked(ui);
+                if append {
+                    appended = Some(index);
+                }
+            });
+        }
+    });
     appended
 }
 
-/// Prose with `code` spans in the script font.
-fn paragraph(ui: &mut Ui, text: &str) {
-    let mut job = egui::text::LayoutJob::default();
-    let body = egui::TextFormat {
-        color: colors::text(),
-        font_id: egui::FontId::proportional(layout::TYPE_MD),
-        ..Default::default()
-    };
-    let code = egui::TextFormat {
-        color: colors::script_function(),
-        font_id: egui::FontId::monospace(layout::TYPE_SM),
-        background: colors::script(),
-        ..Default::default()
-    };
-    for (index, part) in text.split('`').enumerate() {
-        job.append(part, 0.0, if index % 2 == 1 { code.clone() } else { body.clone() });
-    }
-    job.wrap.max_width = ui.available_width();
-    ui.label(job);
+/// Prose with its `code` spans marked up.
+fn paragraph_markup(text: &str) -> String {
+    let parts = text.split('`').enumerate();
+    parts
+        .map(|(index, part)| {
+            let part = escape_markup(part);
+            if index % 2 == 1 { format!("<code>{part}</code>") } else { part }
+        })
+        .collect()
 }

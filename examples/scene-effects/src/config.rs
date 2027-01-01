@@ -21,12 +21,12 @@ use joy_engine::rendering::scene_effects::{
 };
 
 /// What each effect shows in this room, in display order: label and detail.
-pub const EFFECT_NOTES: [(&str, &str); 5] = [
-    ("TAA", "Temporal antialiasing on thin slats and moving silhouettes."),
-    ("Motion blur", "Enable object or camera motion to see blur along each surface's motion."),
-    ("Adaptive exposure", "Exposure adapts toward the room's metered brightness before tone mapping."),
-    ("Volumetric fog", "Height fog lit and shadowed by the point lights; needs compute shaders (not WebGL 2)."),
-    ("HDR bloom", "Bright ceiling strip exceeds linear intensity 1."),
+pub const EFFECT_NOTES: [&str; 5] = [
+    "Temporal antialiasing on thin slats and moving silhouettes.",
+    "Enable object or camera motion to see blur along each surface's motion.",
+    "Exposure adapts toward the room's metered brightness before tone mapping.",
+    "Height fog lit and shadowed by the point lights; needs compute shaders (not WebGL 2).",
+    "Bright ceiling strip exceeds linear intensity 1.",
 ];
 
 /// Volumetric fog in the room: thin near the floor and fading with height, scattering mostly forward so the lights

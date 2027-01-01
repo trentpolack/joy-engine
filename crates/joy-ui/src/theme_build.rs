@@ -127,7 +127,13 @@ fn editor_palettes(source: &mut String, default: &Value, extra: &[(&str, &str)])
         identifier(key, "theme-default.json.editor")?;
         source.push_str(&format!("    /// `editor.{key}`.\n    pub {key}: egui::Color32,\n"));
     }
-    source.push_str("}\n/// The bundled editor palettes.\npub mod palettes {\n    use super::Palette;\n");
+    source.push_str(&format!(
+        "}}\nimpl Palette {{\n    /// Every color with its name in `theme-default.json`'s `editor` section, for style sheets.\n    \
+         pub fn named_colors(&self) -> [(&'static str, egui::Color32); {}] {{\n        [{}]\n    }}\n}}\n",
+        keys.len(),
+        keys.iter().map(|key| format!("({key:?}, self.{key})")).collect::<Vec<_>>().join(", ")
+    ));
+    source.push_str("/// The bundled editor palettes.\npub mod palettes {\n    use super::Palette;\n");
     let mut names = Vec::new();
     let mut constant = |source: &mut String, name: &str, dark: bool, colors: &Map<String, Value>, path: &str| {
         let identifier = name.to_ascii_uppercase().replace(' ', "_");

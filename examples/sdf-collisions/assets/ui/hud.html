@@ -1,0 +1,45 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Trent Polack. All Rights Reserved. -->
+<!-- Licensed under the MIT License. -->
+
+<!-- The example's sidebar. `src/hud.rs` publishes the values read here and runs the actions. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>SDF COLLISIONS</title>
+    <link rel="stylesheet" href="hud.css">
+  </head>
+  <body data-style---dock="dock + 'px'">
+    <div id="stage" tabindex="-1"></div>
+    <aside>
+      <h1>SDF COLLISIONS</h1>
+      <p class="muted">The same FORM props, dropped in the same poses. Left: signed distance colliders. Right: the boxes the engine could use before.</p>
+      <p class="muted small">Drag to orbit · scroll to zoom · Space drops more · P pauses · R resets</p>
+
+      <div class="actions">
+        <button id="drop-more" type="button" data-on-activated="drop_more()">DROP MORE <kbd>SPACE</kbd></button>
+        <button id="pause" type="button" data-on-activated="pause()">{{paused ? 'RESUME' : 'PAUSE'}} <kbd>P</kbd></button>
+        <button id="reset" type="button" data-on-activated="reset()">RESET <kbd>R</kbd></button>
+      </div>
+
+      <section data-for="bin in bins">
+        <h2><i data-style-background="bin.tint"></i>{{bin.title}}</h2>
+        <p class="count"><b>{{bin.bodies}}</b> / {{bin.target}} props</p>
+        <p>physics {{bin.mean}} ms/step · worst {{bin.worst}} ms</p>
+        <p class="warning" data-if="bin.escaped">{{bin.escaped}} escaped the bin</p>
+        <p data-if="bin.contacts">{{bin.contacts}}</p>
+        <p data-if="bin.queries">{{bin.queries}}</p>
+      </section>
+
+      <section>
+        <h2><i data-style-background="wall_tint"></i>COLLIDERS</h2>
+        <p class="muted small">Distance grids share {{field_megabytes}} MB across every body.</p>
+        <p data-for="prop in props"><b>{{prop.name}}</b> {{prop.detail}}</p>
+      </section>
+
+      <p class="muted small">{{backend}} · render encode {{render_milliseconds}} ms (CPU)</p>
+      <pre data-if="benchmark">{{benchmark}}</pre>
+      <p class="muted small">Contacts: Giles and Andrews, Real-Time Collision Handling for Signed Distance Fields via Caching and Importance Sampling (Pacific Graphics 2026).</p>
+    </aside>
+  </body>
+</html>

@@ -1,5 +1,5 @@
 # Runtime and Browser Builds
-Joy Engine runs games and tools from one Rust codebase on Windows, macOS, Linux, and browser WebAssembly. Graphics use wgpu, windows and canvases use winit, physics uses rapier, and authoring UI and development tools use egui. Game HUDs use egui or [HTML and CSS pages](game-ui.md). The published web builds use the same simulation and content code as native applications.
+Joy Engine runs games and tools from one Rust codebase on Windows, macOS, Linux, and browser WebAssembly. Graphics use wgpu, windows and canvases use winit, physics uses rapier, the editors, HUDs, and menus are [HTML and CSS pages](game-ui.md), and development tools use egui. The published web builds use the same simulation and content code as native applications.
 
 ## Layout
 `Cargo.toml` defines the engine workspace: the system crates in `crates/`, the `joy-engine` facade package, and the editor and tool editors. Shared package fields, dependency versions, and lints live in its `[workspace.*]` tables. `src/lib.rs` re-exports the system crates under their module names and exports the game-facing API, `prelude`, `web_main!`, `game_assets!`, and `cooked_forms!`. Games and tools depend only on `joy-engine`, never on the system crates or backend crates; the one exception is `joy-cook`, which games that cook FORM meshes name under `[build-dependencies]` (see [cooked meshes](rust-form.md#cooked-meshes)).
@@ -67,8 +67,8 @@ cargo +nightly fmt --all -- --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo clippy --package joy-engine --lib --no-default-features -- -D warnings   # the production facade
 cargo test --workspace
-cargo build --target wasm32-unknown-unknown --lib --examples
-cargo run --example form-viewer
+cargo build --target wasm32-unknown-unknown --features game-ui --lib --examples
+cargo run --features game-ui --example form-viewer
 cargo run -p joy-editor
 ```
 

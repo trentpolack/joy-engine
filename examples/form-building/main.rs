@@ -4,8 +4,8 @@
 //! FORM BUILDING: generate and reshape a building shell from an editable FORM recipe. One source makes cottage,
 //! warehouse, and apartment exteriors; the engine renderer draws their PBR materials.
 //!
-//!     cargo run --example form-building
-//!     cargo run --example form-building -- --mode=baked
+//!     cargo run --features game-ui --example form-building
+//!     cargo run --features game-ui --example form-building -- --mode=baked
 //!     node scripts/rust/build-web.mjs --example form-building
 //!
 //! Drag to orbit and scroll to zoom. In browsers, `?mode=baked` loads the baked cottage without evaluating FORM.

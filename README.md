@@ -3,7 +3,7 @@
 # Joy Engine
 Joy Engine is a Rust game engine for native applications and browser WebAssembly. It provides rendering, simulation, procedural content, audio, input, and authoring tools through the `joy-engine` crate, a facade over the engine's system crates in `crates/` (`joy-core`, `joy-physics`, `joy-gameplay`, `joy-form`, `joy-renderer`, `joy-app`, and others). Games and tools use one implementation on Windows, macOS, Linux, WebGPU, and the WebGL 2 fallback.
 
-The renderer uses wgpu, the window and canvas shell uses winit, physics uses rapier, and the authoring interface uses egui. Games can draw HUDs and menus as HTML and CSS pages with [Ruin](https://github.com/Azazel-Labs/Ruin). Consumers depend on `joy-engine` and its public exports in `src/lib.rs`, never on the system crates or backend crates directly. FORM EDITOR, JOYFX EDITOR, [MATERIAL LAB](tools/material-lab/README.md), and [Joy Editor](editor/README.md) share that renderer and the engine's authoring kit.
+The renderer uses wgpu, the window and canvas shell uses winit, physics uses rapier, and the editors, game HUDs, and menus are HTML and CSS pages drawn with [Ruin](https://github.com/Azazel-Labs/Ruin). egui draws the development tools, script editors, and node graph canvas. Consumers depend on `joy-engine` and its public exports in `src/lib.rs`, never on the system crates or backend crates directly. FORM EDITOR, JOYFX EDITOR, [MATERIAL LAB](tools/material-lab/README.md), and [Joy Editor](editor/README.md) share that renderer and the engine's authoring kit.
 
 ## Setup and Commands
 Requires Rust 1.95 or newer, Node.js 24.18.0 or newer for repository tooling, and the WebAssembly target for browser builds. Linux native builds need `pkg-config`, `libudev-dev`, and `libasound2-dev`; native GPU tests also need a Vulkan driver, such as Debian/Ubuntu's `mesa-vulkan-drivers`.
@@ -14,7 +14,7 @@ rustup toolchain install nightly --profile minimal --component rustfmt
 rustup target add wasm32-unknown-unknown
 npm run check
 npm test
-cargo run --example form-viewer
+cargo run --features game-ui --example form-viewer
 cargo run -p joy-editor
 npm run build:web -- --example form-viewer --release
 npm run docs:api

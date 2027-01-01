@@ -6,161 +6,195 @@
 //! that opens its domain and visualization menus, paging, selection readout, and a read-only table whose index buttons
 //! select elements).
 
-use joy_engine::development::components;
-use joy_engine::egui::{
+use joy_engine::development::page::{
     self,
-    RichText,
-    Ui,
-};
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
+    Action,
+    PageUi,
+    Tone,
 };
 
 use crate::output_inspection::{
     ALL_OUTPUTS_LABEL,
     OutputInspection,
 };
+use crate::page_controls::choice_with_tip;
 use crate::rendering::viewport::Viewport;
 
+/// Arrows for the page buttons.
+const PREVIOUS_ICON: &str = r#"<svg viewBox="0 0 16 16"><path d="M10 3.5L5.5 8l4.5 4.5"/></svg>"#;
+const NEXT_ICON: &str = r#"<svg viewBox="0 0 16 16"><path d="M6 3.5L10.5 8 6 12.5"/></svg>"#;
+
+/// What the VIEW menu calls the preview without an attribute visualization.
+const MATERIAL_VIEW_LABEL: &str = "Material";
+
 /// The SHOW toolbar above the preview. Returns the preview's error when it rejects the chosen output.
-pub fn result_toolbar(ui: &mut Ui, inspection: &mut OutputInspection, viewport: &mut Viewport) -> Option<String> {
-    let mut failure = None;
-    ui.horizontal_wrapped(|ui| {
-        let caption = ui.label(RichText::new("SHOW").color(colors::muted()).size(layout::TYPE_XS));
+pub fn result_toolbar(
+    ui: &mut PageUi<'_>,
+    inspection: &mut OutputInspection,
+    viewport: &mut Viewport,
+) -> Option<String> {
+    let (_, chosen) = page::element(ui, "div", "form-toolbar bar", "output-toolbar", |ui| {
+        ui.class("form-mono").text("SHOW");
         let choices = inspection.output_choices();
-        let current = choices
-            .iter()
-            .find(|(name, _)| name == inspection.output())
-            .map_or_else(|| ALL_OUTPUTS_LABEL.to_owned(), |(_, label)| label.clone());
-        let mut chosen = None;
-        ui.add_enabled_ui(!inspection.pending(), |ui| {
-            egui::ComboBox::from_id_salt("output-select")
-                .selected_text(current)
-                .show_ui(ui, |ui| {
-                    for (name, label) in &choices {
-                        if ui.selectable_label(name == inspection.output(), label).clicked() {
-                            chosen = Some(name.clone());
-                        }
-                    }
-                })
-                .response
-                .labelled_by(caption.id)
-                .on_hover_text("Preview every output together, or one named output() or inspect() snapshot");
+        // An output that is gone shows as every output together.
+        let current = choices.iter().find(|(name, _)| name == inspection.output());
+        let current = current.map_or(ALL_OUTPUTS_LABEL, |(name, _)| name.as_str());
+        let chosen = choice_with_tip(
+            ui,
+            "output-select",
+            current,
+            &choices,
+            !inspection.pending(),
+            Some("Preview every output together, or one named output() or inspect() snapshot"),
+        );
+        page::label(ui, "form-mono form-toolbar-note", "output-kind", inspection.kind());
+        chosen.map(str::to_owned)
+    });
+    chosen.and_then(|name| inspection.choose_output(&name, viewport).err())
+}
+
+/// The ATTRIBUTES panel below the preview, which `open` shows or hides.
+pub fn attribute_panel(
+    ui: &mut PageUi<'_>,
+    inspection: &mut OutputInspection,
+    viewport: &mut Viewport,
+    open: &mut bool,
+) {
+    page::element(ui, "section", "form-attributes bar", "attribute-panel", |ui| {
+        // The whole heading is one button, so the panel opens wherever the author clicks.
+        let hint = if *open { "Hide the attribute table" } else { "Show the attribute table" };
+        let classes = if *open { "form-attributes-heading open" } else { "form-attributes-heading" };
+        let (heading, ()) = page::element(ui, "button", classes, "attributes", |ui| {
+            ui.class("form-triangle").element("i", |_| {});
+            ui.class("form-attributes-title").text("ATTRIBUTES");
+            ui.class("form-mono").text(inspection.summary());
         });
-        if let Some(name) = chosen
-            && let Err(error) = inspection.choose_output(&name, viewport)
-        {
-            failure = Some(error);
+        page::set_attribute(ui, heading.node(), "aria-expanded", Some(if *open { "true" } else { "false" }));
+        ui.tooltip(&heading, hint);
+        if heading.clicked() {
+            *open = !*open;
         }
-        ui.label(RichText::new(inspection.kind()).color(colors::muted()).size(layout::TYPE_XS));
+        if *open {
+            attribute_controls(ui, inspection, viewport);
+            attribute_table(ui, inspection, viewport);
+        }
     });
-    failure
 }
 
-/// The ATTRIBUTES panel below the preview; `reveal` opens it (a viewport pick selected an element).
-pub fn attribute_panel(ui: &mut Ui, inspection: &mut OutputInspection, viewport: &mut Viewport, reveal: bool) {
-    let id = ui.make_persistent_id("form-editor-attributes");
-    let mut state = egui::collapsing_header::CollapsingState::load_with_default_open(ui.ctx(), id, false);
-    if reveal {
-        state.set_open(true);
-    }
-    // The whole heading is one button (not just egui's small arrow), so the panel opens wherever the author clicks.
-    let open = state.is_open();
-    ui.horizontal(|ui| {
-        let (arrow, hint) =
-            if open { ("▼", "Hide the attribute table") } else { ("▶", "Show the attribute table") };
-        let toggle = ui.add(components::button(format!("{arrow}  ATTRIBUTES")).selected(open)).on_hover_text(hint);
-        if toggle.clicked() {
-            state.toggle(ui);
+/// The domain and visualization menus, paging, and readouts.
+fn attribute_controls(ui: &mut PageUi<'_>, inspection: &mut OutputInspection, viewport: &mut Viewport) {
+    let enabled = !inspection.pending();
+    ui.class("form-attribute-controls").id("controls").element("div", |ui| {
+        let domains = inspection.domains();
+        let options: Vec<(String, String)> =
+            domains.iter().map(|domain| (domain.name().to_owned(), domain.name().to_uppercase())).collect();
+        let current = inspection.domain().name();
+        let chosen = choice_with_tip(ui, "attribute-domain", current, &options, enabled, None);
+        if let Some(domain) = domains.into_iter().find(|domain| chosen == Some(domain.name())) {
+            inspection.choose_domain(domain, viewport);
         }
-        ui.label(RichText::new(inspection.summary()).color(colors::muted()).size(layout::TYPE_XS).monospace());
-    });
-    state.store(ui.ctx());
-    if state.is_open() {
-        attribute_body(ui, inspection, viewport);
-    }
-}
-
-/// Menus, paging, readouts, and the table.
-fn attribute_body(ui: &mut Ui, inspection: &mut OutputInspection, viewport: &mut Viewport) {
-    ui.add_enabled_ui(!inspection.pending(), |ui| {
-        ui.horizontal(|ui| {
-            let domains = inspection.domains();
-            let mut domain = inspection.domain();
-            egui::ComboBox::from_id_salt("attribute-domain").selected_text(domain.name().to_uppercase()).show_ui(
-                ui,
-                |ui| {
-                    for candidate in &domains {
-                        ui.selectable_value(&mut domain, *candidate, candidate.name().to_uppercase());
-                    }
-                },
-            );
-            if domain != inspection.domain() {
-                inspection.choose_domain(domain, viewport);
-            }
-            ui.label(RichText::new("VIEW").color(colors::muted()).size(layout::TYPE_XS));
-            let views = inspection.view_names();
-            let mut view = inspection.view().to_owned();
-            let label = |name: &str| if name.is_empty() { "Material".to_owned() } else { name.to_owned() };
-            egui::ComboBox::from_id_salt("attribute-view").selected_text(label(&view)).show_ui(ui, |ui| {
-                for candidate in &views {
-                    ui.selectable_value(&mut view, candidate.clone(), label(candidate));
-                }
-            });
-            if view != inspection.view() {
-                inspection.choose_view(&view, viewport);
-            }
-            if ui
-                .add_enabled(inspection.has_previous_page(), egui::Button::new("←"))
-                .on_hover_text("Previous attribute page")
-                .clicked()
-            {
+        ui.class("form-mono").text("VIEW");
+        let label = |name: String| if name.is_empty() { MATERIAL_VIEW_LABEL.to_owned() } else { name };
+        let options: Vec<(String, String)> =
+            inspection.view_names().into_iter().map(|name| (name.clone(), label(name))).collect();
+        let chosen =
+            choice_with_tip(ui, "attribute-view", inspection.view(), &options, enabled, None).map(str::to_owned);
+        if let Some(view) = chosen {
+            inspection.choose_view(&view, viewport);
+        }
+        page::label(ui, "form-selection", "attribute-selection", &inspection.selection_info());
+        page::label(ui, "form-mono", "attribute-range", inspection.range());
+        ui.class("form-attribute-pages").id("pages").element("div", |ui| {
+            let previous = Action::new("attribute-previous", "")
+                .icon(PREVIOUS_ICON)
+                .enabled(enabled && inspection.has_previous_page())
+                .tip("Previous attribute page");
+            if previous.clicked(ui) {
                 inspection.previous_page();
             }
-            if ui
-                .add_enabled(inspection.has_next_page(), egui::Button::new("→"))
-                .on_hover_text("Next attribute page")
-                .clicked()
-            {
+            let next = Action::new("attribute-next", "")
+                .icon(NEXT_ICON)
+                .enabled(enabled && inspection.has_next_page())
+                .tip("Next attribute page");
+            if next.clicked(ui) {
                 inspection.next_page();
             }
         });
-        ui.horizontal(|ui| {
-            ui.label(RichText::new(inspection.selection_info()).color(colors::text()).size(layout::TYPE_XS));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(RichText::new(inspection.range()).color(colors::muted()).size(layout::TYPE_XS));
-            });
-        });
-        let headings = inspection.headings();
-        let rows = inspection.rows();
-        let selected = inspection.selected();
-        let mut clicked = None;
-        egui::ScrollArea::both().id_salt("attribute-scroll").max_height(160.0).show(ui, |ui| {
-            egui::Grid::new("attribute-table").striped(true).spacing([12.0, 2.0]).show(ui, |ui| {
-                for heading in &headings {
-                    ui.label(RichText::new(heading).color(colors::muted()).size(layout::TYPE_XS).strong());
-                }
-                ui.end_row();
-                for (index, cells) in &rows {
-                    let selected_row = selected == Some(*index);
-                    let button = egui::Button::new(RichText::new(index.to_string()).monospace().size(layout::TYPE_XS))
-                        .selected(selected_row)
-                        .small();
-                    if ui.add(button).on_hover_text(format!("Select {} {index}", inspection.domain().name())).clicked()
-                    {
-                        clicked = Some(*index);
-                    }
-                    for (cell, heading) in cells.iter().zip(headings.iter().skip(1)) {
-                        ui.label(RichText::new(cell).monospace().size(layout::TYPE_XS))
-                            .on_hover_text(format!("{heading}: {cell}"));
-                    }
-                    ui.end_row();
-                }
-            });
-        });
-        if let Some(index) = clicked {
-            inspection.select(Some(index), viewport);
-        }
     });
+}
+
+/// The read-only table; its index buttons select elements.
+fn attribute_table(ui: &mut PageUi<'_>, inspection: &mut OutputInspection, viewport: &mut Viewport) {
+    let headings = inspection.headings();
+    let rows = inspection.rows();
+    let widths = column_widths(&headings, &rows);
+    let selected = inspection.selected();
+    let domain = inspection.domain().name();
+    let enabled = !inspection.pending();
+    let mut clicked = None;
+    // The headings stay in place above the rows, so they are a table of their own with the same column widths.
+    page::element(ui, "div", "form-table-scroll", "attribute-table", |ui| {
+        ui.class("form-table-columns").style(&format!("min-width: {}px", widths.iter().sum::<usize>())).element(
+            "div",
+            |ui| {
+                ui.class("form-table").id("headings").element("table", |ui| {
+                    ui.element("tr", |ui| {
+                        for (column, (heading, width)) in headings.iter().zip(&widths).enumerate() {
+                            ui.id(column).style(&format!("width: {width}px")).element("th", |ui| ui.text(heading));
+                        }
+                    });
+                });
+                ui.class("form-table-rows").id("rows").element("div", |ui| {
+                    ui.class("form-table").element("table", |ui| {
+                        ui.element("tbody", |ui| {
+                            for (index, cells) in &rows {
+                                let is_selected = selected == Some(*index);
+                                ui.class(if is_selected { "selected" } else { "" }).id(index).element("tr", |ui| {
+                                    ui.id("index").style(&format!("width: {}px", widths[0])).element("td", |ui| {
+                                        let select = Action::new(&format!("element:{index}"), &index.to_string())
+                                            .tone(Tone::Quiet)
+                                            .pressed(is_selected)
+                                            .enabled(enabled)
+                                            .tip(&format!("Select {domain} {index}"))
+                                            .clicked(ui);
+                                        if select {
+                                            clicked = Some(*index);
+                                        }
+                                    });
+                                    for (column, (cell, heading)) in
+                                        cells.iter().zip(headings.iter().skip(1)).enumerate()
+                                    {
+                                        let width = format!("width: {}px", widths[column + 1]);
+                                        let (shown, _) = ui.id(column).style(&width).element("td", |ui| ui.text(cell));
+                                        // Only the hovered cell gets its tooltip, rather than one for each of a page's hundreds.
+                                        if shown.hovered() {
+                                            ui.tooltip(&shown, &format!("{heading}: {cell}"));
+                                        }
+                                    }
+                                });
+                            }
+                        });
+                    });
+                });
+            },
+        );
+    });
+    if let Some(index) = clicked {
+        inspection.select(Some(index), viewport);
+    }
+}
+
+/// Each column's width in logical pixels, which its longest text on this page sets; the first is the index buttons'.
+fn column_widths(headings: &[String], rows: &[(usize, Vec<String>)]) -> Vec<usize> {
+    // The table's monospace characters at their size in the style sheet, and the space around a cell's text.
+    const CHARACTER_WIDTH: usize = 6;
+    const CELL_SPACE: usize = 24;
+    const INDEX_WIDTH: usize = 72;
+    let text_width = |text: &String| (text.chars().count() * CHARACTER_WIDTH) + CELL_SPACE;
+    let widths = headings.iter().enumerate().map(|(column, heading)| {
+        let cells = rows.iter().filter_map(|(_, cells)| cells.get(column.checked_sub(1)?));
+        let widest = cells.map(text_width).max().unwrap_or_default().max(text_width(heading));
+        if column == 0 { widest.max(INDEX_WIDTH) } else { widest }
+    });
+    widths.collect()
 }

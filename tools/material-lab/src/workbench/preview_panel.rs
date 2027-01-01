@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The preview pane: the material on a shape, or one channel laid flat and tiled, with its controls. The shape is drawn
-//! by the engine's renderer under the pane (see [`MaterialPreview`]); the pane leaves that rectangle open and draws only
-//! over it. The flat view is egui's own. Drag orbits, Shift-drag turns the lighting, the wheel zooms, a double click
-//! resets, and a click in the channel strip lays that channel flat.
+//! The preview pane: the material on a shape, or one channel laid flat and tiled, with its controls. The controls and
+//! labels are on the page, which leaves slots for the pictures: the engine's renderer draws the shape (see
+//! [`MaterialPreview`]), and egui the flat view and the channel strip's images. Drag orbits, Shift-drag turns the
+//! lighting, the wheel zooms, a double click resets, and a click in the channel strip lays that channel flat.
 
 use crate::preview::environments::PreviewEnvironment;
 use crate::preview::material::{
@@ -21,20 +21,22 @@ use crate::workbench::evaluation::{
     MapChannel,
     PreviewResult,
 };
+use crate::workbench::title_menu;
+use joy_engine::development::page::{
+    self,
+    Action,
+    PageUi,
+};
 use joy_engine::development::{
     ViewportActions,
     ViewportGesture,
     ViewportShortcut,
-    components,
-    paint_checkerboard,
     viewport_input,
 };
 use joy_engine::egui::{
     self,
     Color32,
-    FontId,
     Rect,
-    Sense,
     TextureHandle,
     Ui,
     pos2,
@@ -51,6 +53,11 @@ use serde::{
     Serialize,
 };
 
+/// The checkerboard behind translucent colors: the side of a cell, and its two grays.
+const CHECKER_CELL: f32 = 8.0;
+const CHECKER_LIGHT: Color32 = Color32::from_rgb(0x6f, 0x7c, 0x8f);
+const CHECKER_DARK: Color32 = Color32::from_rgb(0x26, 0x37, 0x4d);
+
 /// Tiles across one UV unit the toolbar offers.
 const TILINGS: [f32; 4] = [1.0, 2.0, 3.0, 4.0];
 
@@ -66,16 +73,15 @@ const ARROW_ORBIT: f32 = 12.0;
 /// How many tiles the flat view can fit in its height.
 const FLAT_ZOOM: std::ops::RangeInclusive<f32> = 0.05..=8.0;
 
-/// Shade behind text over the preview, so it reads over bright maps, and the flat view's own colors. The preview is
-/// dark in every theme, so what is drawn over it is too.
-const LABEL_SHADE: Color32 = Color32::from_rgba_premultiplied(8, 12, 17, 184);
-const LABEL_TEXT: Color32 = Color32::from_rgb(0xb7, 0xc2, 0xd0);
+/// The flat view's own colors. The preview is dark in every theme.
 const FLAT_BACKGROUND: Color32 = Color32::from_rgb(0x10, 0x17, 0x22);
 const OUTSIDE_TILING: Color32 = Color32::from_rgba_premultiplied(15, 20, 28, 191);
 
-/// The channel strip's gap between images and the room its names take, in points.
-const CHANNEL_GAP: f32 = 6.0;
-const CHANNEL_LABEL_HEIGHT: f32 = 16.0;
+/// The page's slot for the preview.
+pub const PREVIEW_SLOT: &str = "preview-slot";
+
+/// What starts the names of the channel strip's buttons, before the channel's title.
+const CHANNEL_PREFIX: &str = "channel";
 
 /// A whole texture, in texture coordinates.
 const WHOLE_TEXTURE: Rect = Rect {
@@ -148,6 +154,10 @@ pub struct PreviewPanel {
     flat: Option<FlatImage>,
     /// Where the last UI pass left room for the 3D preview.
     region: Option<PreviewRegion>,
+    /// Where the page has the preview, the channel strip, and each channel's image; nothing while the pane is hidden.
+    stage: Option<Rect>,
+    strip: Option<Rect>,
+    thumbnails: Vec<(MapChannel, Rect)>,
     /// Whether a bake for the preview is on its way.
     pub busy: bool,
 }
@@ -166,6 +176,9 @@ impl Default for PreviewPanel {
             generation: 0,
             flat: None,
             region: None,
+            stage: None,
+            strip: None,
+            thumbnails: Vec::new(),
             busy: false,
         }
     }
@@ -234,9 +247,11 @@ impl PreviewPanel {
         self.busy = false;
     }
 
-    /// Forget where the preview was: the pane isn't drawn this frame.
+    /// Forget where the preview was, before a page is built that may leave the pane out.
     pub fn hide(&mut self) {
-        self.region = None;
+        self.stage = None;
+        self.strip = None;
+        self.thumbnails.clear();
     }
 
     /// Draw the scene under the pane, in the render phase.
@@ -244,49 +259,41 @@ impl PreviewPanel {
         self.preview.render(target, self.region);
     }
 
-    /// The heading's tools, right to left: reset, follow selection, 2D, and 3D. Returns whether follow selection was
-    /// toggled.
-    pub fn heading_tools(&mut self, ui: &mut Ui, follow_selection: bool) -> bool {
-        ui.spacing_mut().item_spacing.x = layout::SPACE_XS;
-        if ui.add(components::button("Reset")).on_hover_text("Reset the view (or double-click it)").clicked() {
-            self.reset_view();
-        }
-        let follow = components::toggle_button(ui, follow_selection, "Follow selection")
-            .on_hover_text("Show the selected node (otherwise the output); P pins a node")
-            .clicked();
-        for (mode, label, help) in [
-            (PreviewMode::Flat, "2D", "The selected channel, laid flat and tiled"),
-            (PreviewMode::Shaded, "3D", "The material on a shape, lit as FORM EDITOR lights its preview"),
+    /// The heading's tools: 3D, 2D, follow selection, and reset. Returns whether follow selection was toggled.
+    pub fn build_tools(&mut self, ui: &mut PageUi<'_>, follow_selection: bool) -> bool {
+        for (mode, name, label, help) in [
+            (PreviewMode::Shaded, "preview-3d", "3D", "The material on a shape, lit as FORM EDITOR lights its preview"),
+            (PreviewMode::Flat, "preview-2d", "2D", "The selected channel, laid flat and tiled"),
         ] {
-            if components::toggle_button(ui, self.mode == mode, label).on_hover_text(help).clicked() {
+            ui.class("material-mode");
+            if Action::new(name, label).pressed(self.mode == mode).tip(help).clicked(ui) {
                 self.mode = mode;
             }
+        }
+        let follow = Action::new("follow-selection", "Follow selection")
+            .pressed(follow_selection)
+            .tip("Show the selected node (otherwise the output); P pins a node")
+            .clicked(ui);
+        if Action::new("preview-reset", "Reset").tip("Reset the view (or double-click it)").clicked(ui) {
+            self.reset_view();
         }
         follow
     }
 
     /// Shape, lighting, tiling, and displacement.
-    pub fn toolbar(&mut self, ui: &mut Ui) {
+    pub fn build_toolbar(&mut self, ui: &mut PageUi<'_>) {
         let mut settings = self.settings();
-        ui.horizontal_wrapped(|ui| {
-            egui::ComboBox::from_id_salt("preview-shape").selected_text(settings.shape.title()).show_ui(ui, |ui| {
-                for shape in PreviewShape::ALL {
-                    ui.selectable_value(&mut settings.shape, shape, shape.title());
-                }
+        ui.class("bar material-toolbar").id("preview-toolbar").element("div", |ui| {
+            title_menu(ui, "preview-shape", &mut settings.shape, &PreviewShape::ALL, |shape| shape.title().to_owned());
+            title_menu(ui, "preview-lighting", &mut settings.environment, &PreviewEnvironment::ALL, |environment| {
+                environment.title().to_owned()
             });
-            let lighting = egui::ComboBox::from_id_salt("preview-lighting").selected_text(settings.environment.title());
-            lighting.show_ui(ui, |ui| {
-                for environment in PreviewEnvironment::ALL {
-                    ui.selectable_value(&mut settings.environment, environment, environment.title());
-                }
+            title_menu(ui, "preview-tiling", &mut settings.tiling, &TILINGS, |tiling| format!("{tiling}×"));
+            let displace = ui.class("material-displace").id("displace").element("div", |ui| {
+                page::checkbox(ui, "preview-displace", "Displace", &mut settings.displacement);
             });
-            let tiling = egui::ComboBox::from_id_salt("preview-tiling").selected_text(format!("{}×", settings.tiling));
-            tiling.width(52.0).show_ui(ui, |ui| {
-                for tiling in TILINGS {
-                    ui.selectable_value(&mut settings.tiling, tiling, format!("{tiling}×"));
-                }
-            });
-            components::checkbox(ui, &mut settings.displacement, "Displace").on_hover_text(
+            ui.tooltip(
+                &displace.0,
                 "Push the surface out by its height. The engine doesn't displace, so this is off by default.",
             );
         });
@@ -295,86 +302,81 @@ impl PreviewPanel {
         }
     }
 
-    /// The preview filling `rect`, its caption, and pointer and keyboard input.
-    pub fn view(&mut self, ui: &mut Ui, rect: Rect, caption: &str) {
+    /// The preview's slot, with what it shows (`caption`) and how to move it written over it.
+    pub fn build_stage(&mut self, ui: &mut PageUi<'_>, caption: &str) {
+        ui.class("material-stage").id("preview-stage").element("div", |ui| {
+            self.stage = page::slot(ui, PREVIEW_SLOT);
+            page::label(ui, "material-note material-note--caption", "preview-caption", caption);
+            let hint = match self.mode {
+                PreviewMode::Shaded => "Drag to orbit · Shift-drag lighting · Scroll to zoom",
+                PreviewMode::Flat => "Drag to pan · Scroll to zoom",
+            };
+            page::label(ui, "material-note material-note--hint", "preview-hint", hint);
+            if let Some(error) = self.preview.error().filter(|_| self.mode == PreviewMode::Shaded) {
+                page::label(ui, "material-note material-note--error", "preview-error", error);
+            }
+            if self.busy {
+                page::element(ui, "i", "joy-busy material-stage-busy", "preview-busy", |_| {});
+            }
+        });
+    }
+
+    /// A button per channel under its small image; a click lays the channel flat.
+    pub fn build_channels(&mut self, ui: &mut PageUi<'_>) {
+        let (strip, ()) = ui.class("bar material-channels").id("preview-channels").element("div", |ui| {
+            for channel in MapChannel::ALL {
+                let title = channel.title();
+                let active = (self.mode == PreviewMode::Flat) && (channel == self.channel);
+                let classes = if active { "material-channel selected" } else { "material-channel" };
+                let name = format!("{CHANNEL_PREFIX}:{title}");
+                let (button, image) = page::element(ui, "button", classes, &name, |ui| {
+                    let (image, ()) = ui.class("material-channel-image").id("image").element("i", |_| {});
+                    ui.text(title);
+                    page::drawn_rect(ui, image.node())
+                });
+                ui.tooltip(&button, &format!("Show {title} in 2D"));
+                self.thumbnails.extend(image.map(|rect| (channel, rect)));
+                if button.clicked() {
+                    self.channel = channel;
+                    self.mode = PreviewMode::Flat;
+                }
+            }
+        });
+        self.strip = page::drawn_rect(ui, strip.node());
+    }
+
+    /// Draw what the page left room for, and read pointer and keyboard input over the preview.
+    pub fn draw(&mut self, ui: &mut Ui) {
+        self.region = None;
+        if let Some(strip) = self.strip {
+            self.draw_channels(ui, strip);
+        }
+        let Some(rect) = self.stage.filter(Rect::is_positive) else { return };
         let actions = viewport_input(ui, rect, ui.id().with("preview-view"));
         actions.response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, "Preview"));
         if actions.response.double_clicked() || actions.shortcuts.contains(&ViewportShortcut::Reset) {
             self.reset_view();
         }
-        let hint = match self.mode {
+        match self.mode {
             PreviewMode::Shaded => {
                 self.region = Some(PreviewRegion {
                     min: Vec2::new(rect.min.x, rect.min.y),
                     size: Vec2::new(rect.width(), rect.height()),
                 });
                 self.steer(&actions);
-                "DRAG TO ORBIT · SHIFT-DRAG LIGHTING · SCROLL TO ZOOM"
             }
-            PreviewMode::Flat => {
-                self.region = None;
-                self.flat(ui, rect, &actions);
-                "DRAG TO PAN · SCROLL TO ZOOM"
-            }
-        };
-        let painter = ui.painter_at(rect);
-        let corner = rect.left_top() + vec2(10.0, 10.0);
-        preview_label(&painter, corner, egui::Align2::LEFT_TOP, &caption.to_uppercase(), LABEL_TEXT);
-        let corner = rect.right_bottom() - vec2(10.0, 8.0);
-        preview_label(&painter, corner, egui::Align2::RIGHT_BOTTOM, hint, LABEL_TEXT);
-        if let Some(error) = self.preview.error().filter(|_| self.mode == PreviewMode::Shaded) {
-            preview_label(&painter, rect.center(), egui::Align2::CENTER_CENTER, error, colors::danger());
-        }
-        if self.busy {
-            let spinner = Rect::from_min_size(rect.right_top() + vec2(-24.0, 8.0), vec2(14.0, 14.0));
-            ui.put(spinner, egui::Spinner::new().size(12.0).color(colors::accent()));
+            PreviewMode::Flat => self.flat(ui, rect, &actions),
         }
     }
 
-    /// The channel strip's height in a pane `width` points wide.
-    pub fn channel_strip_height(width: f32) -> f32 {
-        channel_width(width) + CHANNEL_LABEL_HEIGHT
-    }
-
-    /// One small image per channel; a click lays the channel flat.
-    pub fn channel_strip(&mut self, ui: &mut Ui) {
-        let width = channel_width(ui.available_width());
-        let mut chosen = None;
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = CHANNEL_GAP;
-            for channel in MapChannel::ALL {
-                let size = vec2(width, width + CHANNEL_LABEL_HEIGHT);
-                let (rect, response) = ui.allocate_exact_size(size, Sense::click());
-                let response = response.on_hover_text(format!("Show {} in 2D", channel.title()));
-                response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, channel.title()));
-                let active = (self.mode == PreviewMode::Flat) && (channel == self.channel);
-                let image = Rect::from_min_size(rect.min, vec2(width, width));
-                let painter = ui.painter();
-                painter.rect_filled(image, 0.0, colors::field());
-                if let Some((_, texture)) = self.channel_images.iter().find(|(candidate, _)| *candidate == channel) {
-                    painter.image(texture.id(), image, WHOLE_TEXTURE, Color32::WHITE);
-                }
-                let stroke = if active || response.hovered() || response.has_focus() {
-                    egui::Stroke::new(layout::BORDER_FOCUS, colors::accent())
-                } else {
-                    egui::Stroke::new(layout::BORDER_THIN, colors::border())
-                };
-                painter.rect_stroke(image, 0.0, stroke, egui::StrokeKind::Inside);
-                painter.text(
-                    pos2(image.center().x, image.bottom() + (CHANNEL_LABEL_HEIGHT * 0.5)),
-                    egui::Align2::CENTER_CENTER,
-                    channel.title().to_uppercase(),
-                    FontId::proportional(layout::TYPE_XS),
-                    if active { colors::accent() } else { colors::muted() },
-                );
-                if response.clicked() {
-                    chosen = Some(channel);
-                }
+    /// The channel strip's images, under the page's buttons.
+    fn draw_channels(&self, ui: &Ui, strip: Rect) {
+        ui.painter().rect_filled(strip, 0.0, colors::panel());
+        for (channel, rect) in &self.thumbnails {
+            ui.painter().rect_filled(*rect, 0.0, colors::field());
+            if let Some((_, texture)) = self.channel_images.iter().find(|(candidate, _)| candidate == channel) {
+                ui.painter().image(texture.id(), *rect, WHOLE_TEXTURE, Color32::WHITE);
             }
-        });
-        if let Some(channel) = chosen {
-            self.channel = channel;
-            self.mode = PreviewMode::Flat;
         }
     }
 
@@ -507,12 +509,6 @@ fn zoom_factor(wheel: f32) -> f32 {
     (wheel.clamp(-ZOOM_LIMIT, ZOOM_LIMIT) * ZOOM_PER_PIXEL).exp()
 }
 
-/// The edge of one channel image in a strip `width` points wide.
-fn channel_width(width: f32) -> f32 {
-    let count = MapChannel::ALL.len() as f32;
-    ((width - (CHANNEL_GAP * (count - 1.0))) / count).clamp(24.0, 64.0)
-}
-
 /// A texel as an opaque (or checkered) pixel of one channel.
 fn shown_texel([red, green, blue, alpha]: [u8; 4], look: FlatLook) -> [u8; 4] {
     match look {
@@ -531,10 +527,18 @@ fn load_image(context: &egui::Context, name: String, size: u32, pixels: &[u8]) -
     context.load_texture(name, image, egui::TextureOptions::LINEAR)
 }
 
-/// Small text over the preview, on a shade of its own.
-fn preview_label(painter: &egui::Painter, position: egui::Pos2, align: egui::Align2, text: &str, color: Color32) {
-    let galley = painter.layout_no_wrap(text.to_owned(), FontId::monospace(layout::TYPE_XS), color);
-    let rect = align.anchor_size(position, galley.size());
-    painter.rect_filled(rect.expand2(vec2(5.0, 3.0)), 0.0, LABEL_SHADE);
-    painter.galley(rect.min, galley, color);
+/// The checkerboard behind translucent colors.
+fn paint_checkerboard(ui: &Ui, rect: Rect) {
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 0.0, CHECKER_DARK);
+    let columns = (rect.width() / CHECKER_CELL).ceil() as usize;
+    let rows = (rect.height() / CHECKER_CELL).ceil() as usize;
+    for row in 0..rows {
+        for column in 0..columns {
+            if (row + column) % 2 == 0 {
+                let min = pos2(rect.left() + (column as f32 * CHECKER_CELL), rect.top() + (row as f32 * CHECKER_CELL));
+                painter.rect_filled(Rect::from_min_size(min, vec2(CHECKER_CELL, CHECKER_CELL)), 0.0, CHECKER_LIGHT);
+            }
+        }
+    }
 }

@@ -126,10 +126,18 @@ pub mod rendering {
 }
 
 /// Game UI (`joy-game-ui`): HUDs, menus, and panels written as HTML and CSS pages, drawn over the scene and under the
-/// egui development tools. Return a [`GamePage`](game_ui::GamePage) from [`App::game_page`].
+/// egui development tools. Open an [`AuthoredPage`](game_ui::AuthoredPage) from the game's assets and return it from
+/// [`App::game_page`].
 #[cfg(feature = "game-ui")]
-#[doc(inline)]
-pub use joy_game_ui as game_ui;
+pub mod game_ui {
+    #[doc(inline)]
+    pub use joy_app::{
+        AuthoredPage,
+        EmbeddedFile,
+    };
+    #[doc(inline)]
+    pub use joy_game_ui::*;
+}
 
 /// Terrain (`joy-terrain`): authored heightfields, paged tile pyramids and packages, streaming, quadtree LOD
 /// selection, synthesized detail, craters, and gameplay sampling, plus the renderer's terrain diagnostics and
@@ -191,7 +199,7 @@ pub use runtime::{
     region_mean_color,
 };
 
-/// Immediate-mode UI for HUDs and tools.
+/// Immediate-mode UI for development tools, script editors, and the node graph canvas.
 pub use egui;
 /// Logging facade; the shell routes it to the terminal natively and to the browser console on the web.
 pub use log;

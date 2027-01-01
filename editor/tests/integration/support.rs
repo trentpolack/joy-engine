@@ -167,6 +167,8 @@ impl Driver {
             pointer: egui::Pos2::ZERO,
         };
         driver.frames(2);
+        let problems = driver.editor.page().problems();
+        assert!(problems.is_empty(), "the page reports no problems: {problems:#?}");
         driver
     }
 
@@ -188,10 +190,7 @@ impl Driver {
 
     /// The center of a named control; panics with the available names when it is missing.
     pub fn center(&self, name: &str) -> Vec2 {
-        let rect = self
-            .editor
-            .control(name)
-            .unwrap_or_else(|| panic!("no control named {name}; available: {:?}", self.editor.view().controls.names()));
+        let rect = self.editor.control(name).unwrap_or_else(|| panic!("no control named {name}"));
         assert!(rect.width() > 0.0 && rect.height() > 0.0, "control {name} is scrolled out of view: {rect:?}");
         Vec2::new(rect.center().x, rect.center().y)
     }
@@ -217,8 +216,10 @@ impl Driver {
         });
     }
 
-    /// Click a named control, then run two frames.
+    /// Click a named control, scrolled into view first, then run two frames.
     pub fn click(&mut self, name: &str) {
+        self.editor.page().reveal(name);
+        self.frames(1);
         let point = self.center(name);
         self.click_at(point);
     }
@@ -234,6 +235,8 @@ impl Driver {
 
     /// Secondary-click a named control.
     pub fn secondary_click(&mut self, name: &str) {
+        self.editor.page().reveal(name);
+        self.frames(1);
         let point = self.center(name);
         self.pointer_move(point);
         self.button(egui::PointerButton::Secondary, true, egui::Modifiers::NONE);

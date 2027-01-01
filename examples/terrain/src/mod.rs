@@ -2,9 +2,10 @@
 // Licensed under the MIT License.
 
 //! The terrain example's modules: tuning, camera controls, the terrain systems (streaming, detail, craters, and
-//! physics), and the Terrain Lab app. `main.rs` and the integration tests in `tests/integration/` both include this
-//! tree.
+//! physics), the interface page, and the Terrain Lab app. `main.rs` and the integration tests in `tests/integration/`
+//! both include this tree.
 
+pub mod hud;
 pub mod terrain_camera_controls;
 pub mod terrain_config;
 pub mod terrain_lab;

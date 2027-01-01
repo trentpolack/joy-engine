@@ -78,5 +78,6 @@ pub use scene_effects_controls::{
     EffectPreset,
     EffectQuality,
     EffectTuning,
+    SCENE_EFFECTS,
     SceneEffectsControls,
 };

@@ -1,5 +1,5 @@
 # FORM Viewer
-Inspect the engine's bundled FORM scripts and instances with live scalar parameters, Lit/Layered/Unlit shading, and time-of-day controls. Drag with the primary mouse button to orbit, use Distance to zoom, and select an asset to reframe it.
+Inspect the engine's bundled FORM scripts and instances with live scalar parameters, Lit/Layered/Unlit shading, and time-of-day controls. Drag with the primary mouse button to orbit, scroll to zoom, and select an asset to reframe it.
 
 ```bash
 npm run dev --workspace @joy-engine/example-form-viewer

@@ -73,8 +73,7 @@ fn the_content_browser_opens_searches_filters_and_creates_assets() {
     assert!(!driver.has("search"));
     driver.press("KeyP", egui::Modifiers::COMMAND);
     assert!(driver.has("search"));
-    let focused = driver.ui().memory(|memory| memory.has_focus(egui::Id::new("search")));
-    assert!(focused, "Cmd/Ctrl+P focuses search");
+    assert_eq!(driver.editor.page().focused().as_deref(), Some("search"), "Cmd/Ctrl+P focuses search");
 
     // New creates a starter asset without overwriting and opens it.
     driver.click("new-asset");
@@ -212,6 +211,7 @@ fn saves_conflicts_external_reloads_and_repair_views() {
     driver.editor.workspace_mut().poll();
     driver.frames(2);
     assert!(driver.has("repair:assets/levels/track.joylevel"));
+    driver.frames(2);
     driver.capture("workspace-repair");
     {
         let tab = driver.editor.workspace_mut().tab_mut("assets/levels/track.joylevel").unwrap();
@@ -271,6 +271,16 @@ fn sessions_restore_project_tabs_active_tab_and_panel_widths() {
         driver.click("row:assets/levels/track.joylevel");
         driver.click("row:assets/form/pillar.form");
         driver.click("tab:assets/levels/track.joylevel");
+        let original = driver.editor.workspace().layout().content_browser_width;
+        let divider = driver.center("assets-divider");
+        driver.drag(divider, divider + Vec2::new(60.0, 0.0), 0);
+
+        // A double-click restores the default width.
+        driver.frames(60);
+        driver.click("assets-divider");
+        driver.click("assets-divider");
+        assert_eq!(driver.editor.workspace().layout().content_browser_width, original);
+        driver.frames(60);
         let divider = driver.center("assets-divider");
         driver.drag(divider, divider + Vec2::new(60.0, 0.0), 0);
         let width = driver.editor.workspace().layout().content_browser_width;

@@ -24,6 +24,7 @@ pub type ToolFactory = Box<dyn Fn() -> Box<dyn AuthoringTool>>;
 /// One registered tool.
 struct ToolRegistration {
     name: String,
+    styles: &'static str,
     extensions: Vec<String>,
     create: ToolFactory,
 }
@@ -45,11 +46,13 @@ impl ToolRegistry {
     pub fn register(&mut self, create: impl Fn() -> Box<dyn AuthoringTool> + 'static) {
         let probe = create();
         let name = probe.tool_name().to_owned();
+        let styles = probe.page_styles();
         let extensions = probe.document_extensions().iter().map(|extension| extension.to_lowercase()).collect();
         self.tools.insert(
             0,
             ToolRegistration {
                 name,
+                styles,
                 extensions,
                 create: Box::new(create),
             },
@@ -69,6 +72,11 @@ impl ToolRegistry {
     /// Registered tool names, in registration order.
     pub fn names(&self) -> Vec<&str> {
         self.tools.iter().rev().map(|registration| registration.name.as_str()).collect()
+    }
+
+    /// Every registered tool's style sheet, for the page that hosts them.
+    pub fn styles(&self) -> Vec<&'static str> {
+        self.tools.iter().map(|registration| registration.styles).collect()
     }
 
     fn find(&self, extension: &str) -> Option<&ToolRegistration> {
@@ -102,11 +110,6 @@ impl ToolTab {
             area: None,
             pending: Some(document),
         }
-    }
-
-    /// Draw the tool's toolbar actions (Apply or Run, Live) into the host toolbar.
-    pub fn toolbar_actions(&mut self, ui: &mut joy_engine::egui::Ui) {
-        self.tool.toolbar_actions(ui);
     }
 
     /// Where the tool's preview stands, for the host toolbar.

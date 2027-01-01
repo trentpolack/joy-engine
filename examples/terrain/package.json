@@ -6,11 +6,11 @@
   "author": "Trent Polack",
   "license": "MIT",
   "scripts": {
-    "dev": "cargo run --package joy-engine --example terrain",
+    "dev": "cargo run --package joy-engine --features game-ui --example terrain",
     "build": "node ../../scripts/rust/build-web.mjs --example terrain --release --title \"TERRAIN \u00b7 Joy Engine\" --out dist",
     "preview": "node ../../scripts/preview-web.mjs",
-    "check": "cargo check --package joy-engine --example terrain",
-    "test": "cargo test --package joy-engine terrain",
+    "check": "cargo check --package joy-engine --features game-ui --example terrain",
+    "test": "cargo test --package joy-engine --features game-ui terrain",
     "capture": "node ../../scripts/capture-web.mjs"
   },
   "dependencies": {

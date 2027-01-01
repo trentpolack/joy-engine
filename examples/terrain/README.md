@@ -1,5 +1,5 @@
 # Terrain Example
-Dragon Pit demonstrates streamed quadtree terrain through the Rust engine: a paged tile pyramid with continuous LOD, synthesized detail below the authored two-unit spacing, craters, and physics props resting on terrain colliders. From JoyGames run `npm run dev:example:terrain` for a native window or `npm run build:example:terrain` for browser output in this workspace's `dist/`. The site route is `/examples/terrain/`. From the engine root use `cargo run --example terrain`.
+Dragon Pit demonstrates streamed quadtree terrain through the Rust engine: a paged tile pyramid with continuous LOD, synthesized detail below the authored two-unit spacing, craters, and physics props resting on terrain colliders. From JoyGames run `npm run dev:example:terrain` for a native window or `npm run build:example:terrain` for browser output in this workspace's `dist/`. The site route is `/examples/terrain/`. From the engine root use `cargo run --features game-ui --example terrain`.
 
 Primary drag orbits, wheel zooms, and right-button flight uses WASD and Q/E. Command or Alt plus wheel pans; G selects a grazing view and O restores the overview. C blasts a crater under the pointer and P drops SDF crates and spheres near the focus. CONFIG provides tolerance, LOD visualization, synthesized detail, a camera tour, stable detail, a crater at the focus, and a prop drop. The landscape draws through the engine renderer as a scene terrain instance, lit, shadowed, and under the sky. Browser query `backend=webgpu` or `backend=webgl` selects the backend.
 
@@ -10,7 +10,7 @@ To stream real files, package the asset and point the example at the folder (nat
 
 ```sh
 cargo run -p joy-terrain --bin joy-terrain-package -- examples/terrain/assets/dragon-pit/terrain.json /tmp/dragon-pit-package
-cargo run --example terrain -- --package=/tmp/dragon-pit-package
+cargo run --features game-ui --example terrain -- --package=/tmp/dragon-pit-package
 ```
 
 In a browser, serve the package folder beside the page and open `?package=<prefix>`; the page then fetches only the tiles the view and the props need. A missing or invalid package falls back to the embedded asset with a status message.
