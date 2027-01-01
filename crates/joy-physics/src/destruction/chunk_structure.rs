@@ -582,27 +582,9 @@ fn ray_box_distance(origin: DVec3, direction: DVec3, chunk: &DestructibleChunkDe
     if let Some(shape) = &chunk.shape {
         return shape.ray_entry(origin, direction);
     }
-    let mut minimum: f64 = 0.0;
-    let mut maximum = f64::INFINITY;
-    for axis in 0..3 {
-        let half = chunk.size[axis] / 2.0;
-        let lower = chunk.center[axis] - half;
-        let upper = chunk.center[axis] + half;
-        if direction[axis].abs() < PARALLEL_EPSILON {
-            if origin[axis] < lower || origin[axis] > upper {
-                return None;
-            }
-            continue;
-        }
-        let first = (lower - origin[axis]) / direction[axis];
-        let second = (upper - origin[axis]) / direction[axis];
-        minimum = minimum.max(first.min(second));
-        maximum = maximum.min(first.max(second));
-        if maximum < minimum {
-            return None;
-        }
-    }
-    Some(minimum)
+    let half = chunk.size / 2.0;
+    joy_core::math::ray_box_interval(origin, direction, chunk.center - half, chunk.center + half, PARALLEL_EPSILON)
+        .map(|(entry, _)| entry)
 }
 
 /// Strict overlap of two axis-aligned boxes on every axis.

@@ -105,6 +105,13 @@ fn materialSurface(input: SurfaceInput) -> MaterialSurface {
   surface.alpha = base.a;
   surface.metallic = clamp(material.f0Metallic.a*sampledMetallic, 0.0, 1.0);
   surface.roughness = clamp(material.f90Roughness.a*sampledRoughness, MIN_ROUGHNESS, 1.0);
+  // Subpixel normal variation broadens the microfacet distribution. Small bevels
+  // and normal-map details otherwise turn into unstable, needle-bright glints.
+  // Bound the variance so a silhouette never turns a polished material chalky.
+  let normalDx = dpdx(surface.normal);
+  let normalDy = dpdy(surface.normal);
+  let normalVariance = min(0.15, 0.5*(dot(normalDx, normalDx) + dot(normalDy, normalDy)));
+  surface.roughness = sqrt(min(1.0, surface.roughness*surface.roughness + normalVariance));
   surface.occlusion = select(1.0, sampledOcclusion, material.maps.y > 0.5);
   surface.diffuse = base.rgb*(1.0 - surface.metallic);
   surface.f0 = mix(material.f0Metallic.rgb, base.rgb, surface.metallic);
@@ -209,12 +216,16 @@ fn materialIndirect(surface: MaterialSurface, ambient: AmbientLight) -> vec3f {
     if(surface.hazeWeight > 0.0) {
       radiance = mix(radiance, environmentSpecular(ambient, reflection, surface.hazeRoughness), surface.hazeWeight);
     }
-    specular = radiance*scale;
+    // Occlusion maps describe cavities, not a uniform dimmer. The view-aware
+    // specular term suppresses environment light leaking into recessed metal.
+    let specularVisibility = clamp(pow(nv + surface.occlusion, exp2(-16.0*surface.roughness - 1.0)) - 1.0 + surface.occlusion, 0.0, 1.0);
+    let horizon = clamp(1.0 + dot(reflection, surface.coatNormal), 0.0, 1.0);
+    specular = radiance*scale*specularVisibility*horizon*horizon;
   } else {
     let brdf = analyticEnvironmentBrdf(nv, surface.roughness);
-    specular = ambientIrradiance(ambient, reflection)*((fresnel*brdf.x) + (surface.f90*brdf.y));
+    specular = ambientIrradiance(ambient, reflection)*((fresnel*brdf.x) + (surface.f90*brdf.y))*surface.occlusion;
   }
-  var layer = (diffuse + specular)*surface.occlusion;
+  var layer = diffuse*surface.occlusion + specular;
   if(max(surface.fuzzColor.r, max(surface.fuzzColor.g, surface.fuzzColor.b)) > 0.0) {
     layer = (layer*sheenScaling(surface.fuzzColor)) + (surface.fuzzColor*ambientIrradiance(ambient, n)*0.5*surface.occlusion);
   }

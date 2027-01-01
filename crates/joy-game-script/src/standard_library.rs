@@ -133,6 +133,15 @@ pub(crate) fn register(lua: &Lua, definitions: &mut LuaDefinitions) -> mlua::Res
         LuaSignature::new(&["x", "y", "z"]).doc("Immutable f64 world vector; arithmetic returns a new value."),
         |_, (x, y, z): (f64, f64, f64)| Ok(ScriptVec3(DVec3::new(x, y, z))),
     )?;
+    bindings.function(
+        "ray_box_entry",
+        LuaSignature::new(&["origin", "direction", "minimum", "maximum"])
+            .doc("First forward box hit, zero inside or nil on miss. Unit directions give distance, displacements give fractions."),
+        |_, (origin, direction, minimum, maximum): (ScriptVec3, ScriptVec3, ScriptVec3, ScriptVec3)| {
+            Ok(joy_core::math::ray_box_interval(origin.0, direction.0, minimum.0, maximum.0, 1e-12)
+                .map(|(entry, _)| entry))
+        },
+    )?;
     bindings.function("seeded_random", LuaSignature::new(&["seed"]), |_, seed: i64| Ok(ScriptRandom::seeded(seed)))?;
     register_math(lua, definitions)?;
     for name in ["math", "string", "table", "utf8"] {

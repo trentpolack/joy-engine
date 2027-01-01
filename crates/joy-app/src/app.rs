@@ -112,6 +112,19 @@ impl RenderTarget<'_> {
         Ok(())
     }
 
+    /// Draw independent left and right views, each with its own frame inputs, before a shared UI pass.
+    /// See [Renderer::encode_pair] for sizing, resource lifetime, and errors.
+    pub fn draw_pair(
+        &mut self,
+        scene: &RenderScene,
+        cameras: [&impl Camera; 2],
+        inputs: [&FrameInputs<'_>; 2],
+    ) -> Result<(), RenderError> {
+        self.renderer.encode_pair(self.encoder, scene, cameras, inputs, self.output)?;
+        self.drawn = true;
+        Ok(())
+    }
+
     /// The renderer, for display settings, picking, and diagnostics.
     pub fn renderer(&mut self) -> &mut Renderer {
         self.renderer

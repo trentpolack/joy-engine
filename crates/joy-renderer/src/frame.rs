@@ -17,6 +17,7 @@ use joy_render_types::{
 };
 
 use crate::environment::ImageLighting;
+use crate::material::MaterialAsset;
 use crate::particles::ParticleFrame;
 
 /// Point lights the renderer draws per frame: the width of the light texture every lit pass reads (`pointLights` in
@@ -123,6 +124,32 @@ impl PresentationTime {
     }
 }
 
+/// A world-space vertex for a transient material surface. A zero normal requests
+/// faceted shading. UVs repeat outside `[0, 1]`; colors are linear, straight RGBA.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct SurfaceVertex {
+    /// World position in metres.
+    pub position: [f32; 3],
+    /// Unit world-space normal, or zero for a geometric face normal.
+    pub normal: [f32; 3],
+    /// Linear color multiplying the material's base color.
+    pub color: [f32; 4],
+    /// Texture coordinates, with a top-left origin.
+    pub uv: [f32; 2],
+}
+
+/// Borrowed triangles sharing an opaque material, for deforming or fractured
+/// surfaces that cannot retain a resident mesh. Complete triples draw; a trailing
+/// one or two vertices are ignored. Materials and textures stay cached while
+/// their owning assets live. Missing custom models skip only their own batch.
+#[derive(Clone, Copy, Debug)]
+pub struct SurfaceTriangles<'a> {
+    /// World-space triangle list, including authored normals and texture coordinates.
+    pub vertices: &'a [SurfaceVertex],
+    /// Validated opaque material. Masked and blended coverage are rejected.
+    pub material: &'a MaterialAsset,
+}
+
 /// Borrowed inputs for one frame. Geometry is world space; time comes from the renderer's presentation clock.
 #[derive(Clone, Copy, Debug)]
 pub struct FrameInputs<'a> {
@@ -142,6 +169,16 @@ pub struct FrameInputs<'a> {
     pub clear_color: LinearColor,
     /// Opaque triangles (three vertices each), lit like `Shading::Lit` meshes.
     pub opaque_triangles: &'a [ColorVertex],
+    /// Optional opaque material for the transient triangles. The renderer borrows the validated asset for this
+    /// frame, caches its GPU resources by identity, and releases them after its last owner drops. Vertex colors
+    /// multiply its base color; normals are faceted and UVs are zero. This lets procedural and destructible geometry
+    /// use the same layered reflectance, lighting, and shadows as resident meshes. Only opaque coverage is accepted;
+    /// masked or blended geometry belongs in a scene mesh. Unregistered models skip this stream, as for scene meshes.
+    /// `None` retains the default stylized lit material.
+    pub opaque_material: Option<&'a MaterialAsset>,
+    /// Additional opaque surfaces with independent materials, normals, and UVs.
+    /// They participate in depth, shadows, and forward/deferred lighting alike.
+    pub opaque_surfaces: &'a [SurfaceTriangles<'a>],
     /// Transparent triangles (three vertices each), unlit, blended with straight alpha. Every transparent element of a
     /// frame (these triangles, blended scene meshes, and [`particles`](Self::particles)) is sorted back to front
     /// together, by view depth: a triangle by its centroid, a mesh by the center of its bounds, and a particle batch by
@@ -168,6 +205,8 @@ impl Default for FrameInputs<'_> {
             ambient: None,
             clear_color: LinearColor::BLACK,
             opaque_triangles: &[],
+            opaque_material: None,
+            opaque_surfaces: &[],
             transparent_triangles: &[],
             particles: None,
             image_lighting: None,

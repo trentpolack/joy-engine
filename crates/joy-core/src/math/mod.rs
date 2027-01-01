@@ -82,6 +82,49 @@ pub fn distance_to_rectangle_edge(width: f64, height: f64, angle: f64) -> f64 {
     horizontal.min(vertical)
 }
 
+/// The forward interval where `origin + direction * t` lies inside an inclusive axis-aligned box.
+/// All coordinates share one space. Unit directions yield distances, displacements yield fractions
+/// (intersect the result with 0..=1 for a segment). An inside start enters at zero. Components
+/// smaller than the positive `parallel_epsilon` are stationary, allowing callers to retain their
+/// own scale tolerance. Invalid bounds, non-finite inputs, and misses return `None`.
+pub fn ray_box_interval(
+    origin: DVec3,
+    direction: DVec3,
+    minimum: DVec3,
+    maximum: DVec3,
+    parallel_epsilon: f64,
+) -> Option<(f64, f64)> {
+    if !origin.is_finite()
+        || !direction.is_finite()
+        || !minimum.is_finite()
+        || !maximum.is_finite()
+        || minimum.cmpgt(maximum).any()
+        || !parallel_epsilon.is_finite()
+        || parallel_epsilon <= 0.0
+    {
+        return None;
+    }
+    let mut enter: f64 = 0.0;
+    let mut exit = f64::INFINITY;
+    for axis in 0..3 {
+        let step = direction[axis];
+        if step.abs() < parallel_epsilon {
+            if origin[axis] < minimum[axis] || origin[axis] > maximum[axis] {
+                return None;
+            }
+            continue;
+        }
+        let first = (minimum[axis] - origin[axis]) / step;
+        let second = (maximum[axis] - origin[axis]) / step;
+        enter = enter.max(first.min(second));
+        exit = exit.min(first.max(second));
+        if enter > exit {
+            return None;
+        }
+    }
+    Some((enter, exit))
+}
+
 #[cfg(test)]
 #[path = "mod.test.rs"]
 mod tests;

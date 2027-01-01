@@ -13,6 +13,11 @@ Games own tuning and palettes in Rust configuration modules. External documents 
 
 Preserve time units, update order, random-number consumption, collision behavior, and rendering order during structural refactors. Keep intentional behavior changes separate. Gameplay randomness stays independent from cosmetic randomness; deterministic scenarios use seeded streams and portable numerical helpers.
 
+## Lua Game State
+Use the [generated LuaLS definitions](rust-game-script.md#lua-editor-definitions) for engine and game bindings registered in Rust. Describe shared Lua-owned records once in the game's checked-in `types.d.lua` at the project root. Mark it `---@meta`, prefix type names with the game name, and keep it out of runtime assets, script lists, and generated directories. Model the live state, including nested collections, optional fields, and variants. A Rust presentation snapshot can omit fields used by the simulation.
+
+Annotate hook and helper parameters and return values with `---@param` and `---@return`. Let LuaLS infer loop variables and intermediate expressions. If a type is lost, fix the owning field or function signature first. Use `---@cast` only where a guard or a documented invariant identifies a specific variant. Update the declarations with the code that constructs and consumes the records, and check both editor diagnostics and runtime behavior.
+
 ## FORM Authoring
 Use `const` for immutable values, lookup tables, fixed calculations, and finished geometry. Keep `let` for reassignment, `ref` arguments, and geometry or instance builders that will be edited. A constant holds a frozen snapshot of geometry or instances read from a variable, leaving that variable editable; use `copy()` when a separate editable value of a constant is needed.
 

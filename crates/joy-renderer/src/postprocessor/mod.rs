@@ -469,7 +469,12 @@ impl PostProcessor {
     }
 
     /// Record bloom and the resolve after the scene and its effects, ending in `output`.
-    pub fn encode(&self, encoder: &mut wgpu::CommandEncoder, output: &wgpu::TextureView) {
+    pub fn encode(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        output: &wgpu::TextureView,
+        viewport: Option<(u32, u32, u32)>,
+    ) {
         let graph = self.graph.as_ref().expect("prepare runs before encode");
 
         for step in &graph.bloom_steps {
@@ -482,6 +487,7 @@ impl PostProcessor {
             let target = FullscreenTarget {
                 view: &graph.bloom_levels[step.output].view,
                 load,
+                viewport: None,
                 blend_constant: Some(wgpu::Color {
                     r: weight,
                     g: weight,
@@ -492,7 +498,11 @@ impl PostProcessor {
             draw_fullscreen(encoder, step.stage.label(), target, pipeline, &[&step.pass.bind_group]);
         }
 
-        let target = FullscreenTarget::cleared(output);
+        let mut target = match viewport {
+            Some((x, _, _)) if x > 0 => FullscreenTarget::blended(output),
+            _ => FullscreenTarget::cleared(output),
+        };
+        target.viewport = viewport;
         draw_fullscreen(encoder, "resolve", target, &self.resolve_pipeline, &[&graph.resolve.bind_group]);
     }
 

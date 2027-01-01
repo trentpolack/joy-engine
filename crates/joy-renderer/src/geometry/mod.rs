@@ -9,6 +9,9 @@
 //! shading in display (sRGB) values build in those values and decode the finished list with
 //! [`decode_display_colors`]. Math runs in `f64` and rounds once per vertex.
 
+pub mod celestial;
+pub mod mechanical;
+
 use std::f64::consts::{
     PI,
     TAU,

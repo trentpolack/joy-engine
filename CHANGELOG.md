@@ -2,6 +2,23 @@
 
 This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR (formerly FORM LAB), JOYFX EDITOR (formerly PARTICLE LAB), and the engine examples. Entries are grouped by day, newest first, using America/Detroit dates. Work before 10-08-2026 happened inside [JoyGames](https://github.com/trentpolack/JoyGames); its [CHANGELOG](https://github.com/trentpolack/JoyGames/blob/develop/CHANGELOG.md) is the historical record for that period.
 
+## 01-01-2027
+### Rendering
+- Added a bounded loft builder for offset rounded sections with smooth normals, closed ends, and metre UVs. CALVINBALL migrated its wing and major hull geometry. Corrected atmospheric grazing angles for orbital observers and improved nebula light, dust, and stellar coverage.
+- Added validated, bounded revolved surfaces with smooth radial normals and metre UVs for mechanical assets and procedural previews; CALVINBALL migrated its faceted pipe and nozzle builders.
+- Added cavity-aware environment specular occlusion and a normal-map horizon term. Reworked orbital radiance into continents, ocean glint, detailed weather, cloud shadow, and atmospheric limbs, plus a retained textured nebula shared with reflection lighting.
+
+## 12-31-2026
+### Game Scripts
+- Documented how games can describe Lua-owned state in a project-local `types.d.lua` and use generated Rust binding types in function signatures.
+
+### Rendering and Gameplay
+- Added borrowed opaque surface batches with independent materials, UVs, and normals across forward, deferred, depth, and shadow paths. Added retained per-pixel orbital body textures and matching environment-radiance sampling for metal reflections. Covered multi-material transient parity against resident geometry.
+- Added an optional validated opaque material for transient geometry, sharing resident meshes' PBR, depth, and shadow paths. Added specular antialiasing to layered shading and bounded, reusable builders for orbital planets, nebulae, and stars. CALVINBALL removed its baked hull lighting and game-owned celestial builders in favor of these paths.
+- Added side-by-side presentation for two cameras with independent frame inputs, upload buffers, and post-processing histories. The additional view is released on return to single-camera rendering.
+- Fixed a build error in Buffer Overview by rendering each view into the full offscreen texture before placing its tile.
+- Shared the double-precision ray-box interval test between terrain, destructible chunks, and games, including a Lua entry query for targeting individual volumes.
+
 ## 12-30-2026
 ### FORM Tooling
 - Fixed FORM catalog parsing in Windows CRLF checkouts, including VS Code extension builds, and preserved the guide's line endings when checking or regenerating its reference sections.

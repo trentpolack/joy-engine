@@ -95,6 +95,9 @@ Hooks and modules compile as text only. The platform `^` operator is rejected be
 
 `ScriptRandom` exposes `random:next_unit()` and `random:range(minimum, maximum)`. Each method advances the engine's seeded stream exactly once. `random.lend(&mut host_stream, || ...)` preserves host/script draw order. `seeded_random(seed)` creates a separate script-owned stream. Gameplay and cosmetic streams remain separate; unseeded `math.random` and clocks are unavailable.
 
+## Box Queries
+Use `ray_box_entry(origin, direction, minimum, maximum)` with four vectors in a common coordinate space. It returns the first nonnegative ray parameter, zero inside the box, or `nil` on a miss. A unit direction gives distance. To sweep a segment pass `finish - start` as the direction and accept values at most one. Components below 1e-12 in magnitude count as parallel. Transform into local coordinates before querying a moving or rotated box. The underlying Rust `math::ray_box_interval` also returns the exit parameter and accepts a caller-defined parallel tolerance so terrain and destructible structures keep their scale conventions.
+
 ## Limits and Diagnostics
 `ScriptLimits` exposes two honest Lua limits:
 

@@ -307,7 +307,7 @@ pub struct RendererDiagnostics {
     /// Opaque batches shaded forward while deferred lighting ran: materials the G-buffer cannot hold, or models
     /// without deferred support.
     pub forward_opaque_batches: usize,
-    /// Submeshes left out because their material names a shading model nothing registered.
+    /// Submeshes and transient opaque streams left out because their material names an unregistered shading model.
     pub unavailable_materials: usize,
     /// Particle instances drawn this frame, after culling.
     pub particles: usize,
@@ -481,6 +481,8 @@ struct FrameResources {
 
 /// The engine's renderer. Borrows scenes and cameras per frame; owns all GPU resources it creates.
 pub struct Renderer {
+    // Each in-flight view needs independent upload buffers, light lists, and temporal history.
+    secondary: Option<Box<Renderer>>,
     resources: FrameResources,
     // Scene effects, when enabled and supported.
     effects: Option<EffectsState>,
@@ -635,6 +637,7 @@ impl Renderer {
             output_format,
         };
         let mut renderer = Self {
+            secondary: None,
             resources,
             effects: None,
             profiler: FrameProfiler::default(),
@@ -729,6 +732,9 @@ impl Renderer {
 
     /// Restart temporal effect history, for camera cuts, teleports, and other discontinuities the renderer cannot see.
     pub fn reset_history(&mut self) {
+        if let Some(right) = &mut self.secondary {
+            right.reset_history();
+        }
         if let Some(effects) = &mut self.effects {
             effects.reset_history();
         }
@@ -1023,6 +1029,66 @@ impl Renderer {
         inputs: &FrameInputs<'_>,
         output: &wgpu::TextureView,
     ) -> Result<(), RenderError> {
+        self.secondary = None;
+        self.encode_view(encoder, scene, camera, inputs, output, None)
+    }
+
+    /// Draw two independent cameras of one scene into equal left and right regions, with any odd
+    /// pixel on the right. Both cameras receive their region's aspect ratio. Each view has separate
+    /// transient geometry, lighting, and post-processing history. The next single-view encode drops
+    /// the additional GPU resources. Diagnostics describe the left view. As with [Self::encode],
+    /// use a matching output view and submit before the next frame. Requires at least two columns.
+    pub fn encode_pair(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        scene: &RenderScene,
+        cameras: [&impl Camera; 2],
+        inputs: [&FrameInputs<'_>; 2],
+        output: &wgpu::TextureView,
+    ) -> Result<(), RenderError> {
+        let (width, height) = self.physical_size();
+        if width < 2 || height == 0 {
+            return Err(RenderError::InvalidFrame("two views need at least two columns and one row".into()));
+        }
+        validate_frame(inputs[1])?;
+        let split = width / 2;
+        self.resources.physical_size = (split, height);
+        let left = self.encode_view(encoder, scene, cameras[0], inputs[0], output, Some((0, split, height)));
+        self.resources.physical_size = (width, height);
+        left?;
+
+        let resources = &self.resources;
+        // Rebuild when structural settings change, but allow live post-process tuning without
+        // discarding the second camera's history every frame.
+        if let Some(right) = self.secondary.as_mut() {
+            right.set_post_process(resources.options.post_process.clone());
+        }
+        if self.secondary.as_ref().is_none_or(|right| right.resources.options != resources.options) {
+            self.secondary =
+                Some(Box::new(Self::new(&resources.gpu, resources.output_format, resources.options.clone())));
+        }
+        let right = self.secondary.as_mut().expect("second view was just prepared");
+        // Registrations are append-only. Keep custom materials at the same indices in both views,
+        // including models registered between frames or before the first paired frame.
+        for id in right.resources.models.len()..resources.models.len() {
+            right.register_shading_model(resources.models.get(id).definition.clone())?;
+        }
+        right.resize(width - split, height, resources.scale_factor);
+        right.set_presentation_time(resources.presentation_time);
+        right.set_display_output(resources.post.display_output());
+        right.set_debug_view(resources.debug_view);
+        right.encode_view(encoder, scene, cameras[1], inputs[1], output, Some((split, width - split, height)))
+    }
+
+    fn encode_view(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        scene: &RenderScene,
+        camera: &impl Camera,
+        inputs: &FrameInputs<'_>,
+        output: &wgpu::TextureView,
+        viewport: Option<(u32, u32, u32)>,
+    ) -> Result<(), RenderError> {
         let (width, height) = self.resources.physical_size;
         if width == 0 || height == 0 {
             return Err(RenderError::InvalidFrame("the drawing buffer has no area; call resize first".into()));
@@ -1036,7 +1102,7 @@ impl Renderer {
         }
         self.profiler.begin_frame(self.resources.gpu.device());
         self.profiler.mark(encoder, FramePhase::Prepare);
-        let result = self.encode_frame(encoder, scene, inputs, output, camera_frame);
+        let result = self.encode_frame(encoder, scene, inputs, output, camera_frame, viewport);
         match &result {
             Ok(()) => self.profiler.end_frame(encoder),
             // The planner already counted this frame's shadow maps as rendered; render them all on the next frame.
@@ -1072,7 +1138,7 @@ impl Renderer {
         });
         self.profiler.begin_frame(&device);
         self.profiler.mark(&mut lit, FramePhase::Prepare);
-        if let Err(error) = self.encode_frame(&mut lit, scene, inputs, &frame_view, camera_frame) {
+        if let Err(error) = self.encode_frame(&mut lit, scene, inputs, &frame_view, camera_frame, None) {
             self.shadow_planner.invalidate();
             self.resources.debug_view = saved_view;
             self.overview = Some(overview);
@@ -1119,7 +1185,7 @@ impl Renderer {
             let mut encoder = device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("buffer overview tile"),
             });
-            if let Err(error) = self.encode_frame(&mut encoder, scene, inputs, &frame_view, camera_frame) {
+            if let Err(error) = self.encode_frame(&mut encoder, scene, inputs, &frame_view, camera_frame, None) {
                 self.shadow_planner.invalidate();
                 result = Err(error);
                 break;
@@ -1155,6 +1221,7 @@ impl Renderer {
         inputs: &FrameInputs<'_>,
         output: &wgpu::TextureView,
         camera_frame: CameraFrame,
+        viewport: Option<(u32, u32, u32)>,
     ) -> Result<(), RenderError> {
         // The frame borrows each owner on its own: the GPU resources, the effects, and the preparation state.
         let Self {
@@ -1204,6 +1271,12 @@ impl Renderer {
         let view_depth = ViewDepth::new(&camera_frame);
         let culled_meshes = batcher.cull_camera(&proxies, scene, camera_frame.view_projection());
         resources.prepare_default_materials()?;
+        if let Some(material) = inputs.opaque_material {
+            resources.materials.prepare(&resources.gpu, &mut resources.mipmaps, &resources.models, material)?;
+        }
+        for surface in inputs.opaque_surfaces {
+            resources.materials.prepare(&resources.gpu, &mut resources.mipmaps, &resources.models, surface.material)?;
+        }
         resources.upload_assets(instance_assets(scene, batcher.visible().iter().copied()))?;
 
         // Camera batches. Instances: identity (for transient triangles), opaque batches, blended meshes in queue order,
@@ -1225,8 +1298,48 @@ impl Renderer {
         // triangles after them.
         let transient = &mut scratch.transient;
         transient.clear();
-        append_opaque_transient(inputs.opaque_triangles, transient);
-        let transient_opaque = transient.len() as u32;
+        let transient_available =
+            inputs.opaque_material.is_none_or(|material| resources.materials.get(material.id()).is_some());
+        if transient_available {
+            append_opaque_transient(inputs.opaque_triangles, transient);
+        }
+        let mut surface_items = Vec::with_capacity(inputs.opaque_surfaces.len() + 1);
+        if !transient.is_empty() {
+            surface_items.push(resources.transient_item(0..transient.len() as u32, inputs.opaque_material));
+        }
+        let mut unavailable_surfaces = 0;
+        for surface in inputs.opaque_surfaces {
+            if resources.materials.get(surface.material.id()).is_none() {
+                unavailable_surfaces += usize::from(!surface.vertices.is_empty());
+                continue;
+            }
+            let start = transient.len() as u32;
+            transient.extend(surface.vertices.as_chunks::<3>().0.iter().flatten().map(|vertex| MeshVertex {
+                position: vertex.position,
+                normal: vertex.normal,
+                color: vertex.color,
+                uv: vertex.uv,
+            }));
+            let end = transient.len() as u32;
+            if end > start {
+                surface_items.push(resources.transient_item(start..end, Some(surface.material)));
+            }
+        }
+        // Shadow invalidation hashes the accepted positions, including independent
+        // surface batches. Missing models must neither occlude nor cast shadows.
+        let opaque_triangles: std::borrow::Cow<'_, [ColorVertex]> = if inputs.opaque_surfaces.is_empty() {
+            std::borrow::Cow::Borrowed(&inputs.opaque_triangles[..transient.len()])
+        } else {
+            std::borrow::Cow::Owned(
+                transient
+                    .iter()
+                    .map(|vertex| ColorVertex {
+                        position: vertex.position,
+                        color: vertex.color,
+                    })
+                    .collect(),
+            )
+        };
 
         // Particle integration (1 of 2): particles cull and sort for the stable camera, and their images upload before
         // any pass opens, like meshes and materials; each surviving batch then joins the transparent queue at one depth
@@ -1258,8 +1371,7 @@ impl Renderer {
         let transparent_items = resources.transparent_items(&transparent, &camera_batches.blends, blend_start);
 
         // Shadows: which maps render, and each rendering view's casters, batched once their materials are prepared.
-        let opaque_triangles = &inputs.opaque_triangles[..transient_opaque as usize];
-        let transient_bounds = triangle_bounds(opaque_triangles);
+        let transient_bounds = triangle_bounds(&opaque_triangles);
         let shadow_frame = ShadowFrame {
             options: resources.options.shadows,
             max_texture_dimension: resources.gpu.capabilities().max_texture_dimension,
@@ -1275,7 +1387,7 @@ impl Renderer {
             changes: ShadowInputs {
                 scene: scene.id(),
                 proxies: &proxies,
-                transient: opaque_triangles,
+                transient: &opaque_triangles,
                 transient_bounds,
                 terrain: TerrainShadowKey {
                     revision: scene.terrain_revision(),
@@ -1302,8 +1414,8 @@ impl Renderer {
         let mut view_casters = Vec::with_capacity(shadows.views.len());
         for view in &mut shadows.views {
             view_casters.push(batcher.batch_casters(&caster_inputs, &view.casters, raws, &mut view.items));
-            if view.transient && transient_opaque > 0 {
-                view.items.push(resources.transient_item(0..transient_opaque));
+            if view.transient {
+                view.items.extend(surface_items.iter().cloned());
             }
             view.items.push(terrain_item());
         }
@@ -1328,9 +1440,7 @@ impl Renderer {
             depth_order.push(terrain_item());
         }
         depth_order.extend(camera_batches.opaque.iter().cloned());
-        if transient_opaque > 0 {
-            depth_order.push(resources.transient_item(0..transient_opaque));
-        }
+        depth_order.extend(surface_items);
         let opaque = OpaqueQueues::new(depth_order, resources.options.depth_prepass);
         resources.write_instances(raws);
         resources.write_transient(transient);
@@ -1479,7 +1589,7 @@ impl Renderer {
         }
 
         profiler.mark(encoder, FramePhase::Post);
-        resources.post.encode(encoder, output);
+        resources.post.encode(encoder, output, viewport);
         drop(proxies);
         resources.release_dropped_meshes();
         resources.particles.release_dropped();
@@ -1502,7 +1612,9 @@ impl Renderer {
         diagnostics.lighting_passes = lighting_passes;
         diagnostics.forward_opaque_batches = if deferred { opaque.forward_batches() } else { 0 };
         diagnostics.render_size = render_size;
-        diagnostics.unavailable_materials = camera_batches.unavailable;
+        diagnostics.unavailable_materials = camera_batches.unavailable
+            + unavailable_surfaces
+            + usize::from(!transient_available && !inputs.opaque_triangles.is_empty());
         diagnostics.particles = particle_counts.instances;
         diagnostics.particle_batches_culled = particle_counts.culled_batches;
         Ok(())
@@ -1553,16 +1665,18 @@ impl FrameResources {
     // --- Draw items -----------------------------------------------------------------------------------------------
 
     /// The item that draws `vertices` of the transient stream as lit opaque triangles.
-    fn transient_item(&self, vertices: std::ops::Range<u32>) -> DrawItem {
+    fn transient_item(&self, vertices: std::ops::Range<u32>, material: Option<&MaterialAsset>) -> DrawItem {
+        let material = material.unwrap_or(&self.default_lit);
+        let model = self.materials.get(material.id()).map_or(LIT_MODEL_ID, |(model, _)| model);
         DrawItem {
             geometry: DrawGeometry::Transient {
                 vertices,
             },
-            model: LIT_MODEL_ID,
-            material: self.default_lit.id(),
+            model,
+            material: material.id(),
             instances: 0..1,
             masked: false,
-            deferred: true,
+            deferred: self.materials.deferred(material.id()),
         }
     }
 
@@ -2348,6 +2462,11 @@ fn append_opaque_transient(triangles: &[ColorVertex], vertices: &mut Vec<MeshVer
 /// Reject frame values the shaders cannot use safely. Lights are not checked here: invalid point and directional lights
 /// are skipped instead (see [`FrameInputs`]).
 fn validate_frame(inputs: &FrameInputs<'_>) -> Result<(), RenderError> {
+    if inputs.opaque_material.is_some_and(|material| material.blends() || material.masks())
+        || inputs.opaque_surfaces.iter().any(|surface| surface.material.blends() || surface.material.masks())
+    {
+        return Err(RenderError::InvalidFrame("Transient opaque materials must use opaque coverage.".into()));
+    }
     let ambient = inputs.resolved_ambient();
     if !ambient.is_finite() || ambient < 0.0 {
         return Err(RenderError::InvalidFrame("ambient irradiance must be finite and nonnegative".into()));

@@ -92,3 +92,25 @@ fn failed_hooks_close_lua54_locals_and_preserve_the_original_error() {
     assert_eq!(state.get_as::<bool>("closed"), Some(true));
     assert!(error.to_string().contains("original failure"), "{error}");
 }
+
+#[test]
+fn box_casts_distinguish_grazing_inside_and_missed_shots() {
+    let engine = ScriptEngine::default();
+    let script = Script::compile(
+        &engine,
+        "casts.lua",
+        r#"
+        function test(this)
+            local maximum = vec3(1, 1, 1)
+            local delta = vec3(0, 0, -8)
+            assert(ray_box_entry(vec3(1, 0, 3), delta, -maximum, maximum) == 0.25)
+            assert(ray_box_entry(vec3(2, 0, 3), delta, -maximum, maximum) == nil)
+            assert(ray_box_entry(vec3(0, 0, 3), -delta, -maximum, maximum) == nil)
+            assert(ray_box_entry(vec3(0, 0, 0), delta, -maximum, maximum) == 0)
+        end
+    "#,
+        &[ScriptHook::new("test", 0)],
+    )
+    .unwrap();
+    script.call(&engine, "test", &mut ScriptState::new(), ()).unwrap();
+}
