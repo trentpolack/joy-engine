@@ -3,6 +3,11 @@
 This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR (formerly FORM LAB), JOYFX EDITOR (formerly PARTICLE LAB), and the engine examples. Entries are grouped by day, newest first, using America/Detroit dates. Work before 10-08-2026 happened inside [JoyGames](https://github.com/trentpolack/JoyGames); its [CHANGELOG](https://github.com/trentpolack/JoyGames/blob/develop/CHANGELOG.md) is the historical record for that period.
 
 ## 01-01-2027
+### Game UI
+- Added HTML and CSS game pages behind the new `game-ui` feature: games return a `GamePage` from `App::game_page`, publish values to it, and read its actions. [Ruin](https://github.com/Azazel-Labs/Ruin) draws it between the scene and the egui development tools on native, WebGPU, and WebGL 2. See [Game UI](docs/game-ui.md).
+- Web builds of games that use pages add Ruin's notices, and those of what it embeds, to `THIRD-PARTY-NOTICES.txt`. Native builds should ship `crates/joy-game-ui/THIRD-PARTY-NOTICES.txt`.
+- `HeadlessShell` can press and release the pointer as the windowed shell does, so tests can play through a page.
+
 ### MATERIAL LAB
 - Added MATERIAL LAB (`tools/material-lab/`): a node-graph editor for seamless PBR materials with GPU evaluation, FORM pixel scripts, and exports to engine materials, FORM instances, PNG maps, and MaterialX. It runs natively, in a Joy Editor tab for `.materiallab` files, and as the `materiallab` command line. It keeps its document format, bundled examples, and `.joymat` import. There is no browser build.
 

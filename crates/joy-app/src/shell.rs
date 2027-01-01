@@ -6,7 +6,8 @@
 //!
 //! Startup proceeds as: create the window or canvas, create the GPU device for its surface, create the renderer and UI
 //! layer, call [`App::start`], then run frames. Each frame: tick the clock, update input, run the input, simulation,
-//! and presentation phases, acquire the surface, run the render phase, paint UI, present, and run the after-frame phase.
+//! and presentation phases, acquire the surface, run the render phase, paint the app's game page and then egui, present,
+//! and run the after-frame phase. Input goes the other way, from the top layer down: egui, the game page, then gameplay.
 //! A phase error stops the loop and is shown to the player. Hiding the window resets the clock; losing focus releases
 //! held input. On HDR surfaces the shell re-reads the display's headroom about once a second (it follows the brightness
 //! slider on Apple displays), and ten times a second for the first few seconds after startup, resizes, and moves, while
@@ -28,6 +29,7 @@ use joy_input::{
 };
 use joy_renderer::{
     BackendPreference,
+    DisplayOutput,
     GpuContext,
     MAX_DISPLAY_HEADROOM,
     PresentationTime,
@@ -73,6 +75,7 @@ use crate::clock::{
     FrameClock,
 };
 use crate::fixed_tick::FixedTicker;
+use crate::game_ui::GameUi;
 use crate::surface::ConfiguredSurface;
 
 /// Seconds between reads of an HDR display's headroom and SDR white level.
@@ -194,6 +197,7 @@ enum Phase {
 /// Everything the frame loop owns once startup succeeds. Field order is drop order: UI and renderer before the surface.
 struct Running {
     egui: EguiLayer,
+    game_ui: GameUi,
     renderer: Renderer,
     surface: ConfiguredSurface,
     gpu: GpuContext,
@@ -306,7 +310,12 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
             }
             return;
         };
-        let consumed = running.egui.on_window_event(&running.window, &event);
+        // The page checks for egui areas and text entry above it, so it can hear events first. A key it acts on (Tab to a
+        // button, Enter to press it) stays with it; egui would otherwise move its own focus with the same key.
+        let page_took = running.game_ui.offer_event(&mut self.app, &running.window, &running.egui, &event);
+        let page_key = page_took && matches!(event, WindowEvent::KeyboardInput { .. });
+        let egui_took = !page_key && running.egui.on_window_event(&running.window, &event);
+        let consumed = page_took || egui_took;
 
         match event {
             WindowEvent::CloseRequested if self.app.close_requested() => {
@@ -454,6 +463,7 @@ impl<A: App> WindowedShell<A> {
         renderer.resize(size.width, size.height, scale_factor);
         renderer.set_display_output(display);
         let egui = EguiLayer::new(&gpu, &window, surface.view_format, display);
+        let mut game_ui = GameUi::new(surface.view_format, display);
         // Before the first present, macOS reports only the headroom it grants windows without extended-range content;
         // say where it is headed so the startup line is not mistaken for the display's limit.
         match surface.potential_headroom(&gpu).filter(|potential| *potential > display.effective_headroom() + 0.05) {
@@ -480,9 +490,11 @@ impl<A: App> WindowedShell<A> {
         }
         // Compile the shading models' pipelines now, behind the loading screen, rather than in the first frames.
         renderer.warm_up_pipelines();
+        game_ui.warm_up(&mut self.app, &gpu);
 
         self.phase = Phase::Running(Box::new(Running {
             egui,
+            game_ui,
             renderer,
             surface,
             gpu,
@@ -527,6 +539,7 @@ impl<A: App> WindowedShell<A> {
         };
         let Running {
             egui,
+            game_ui,
             renderer,
             surface,
             gpu,
@@ -565,9 +578,13 @@ impl<A: App> WindowedShell<A> {
             now_seconds: started.elapsed().as_secs_f64(),
             settling_until: *display_settling_until,
         };
-        follow_display(surface, gpu, renderer, egui, display_poll, next_display_poll);
+        if let Some(display) = follow_display(surface, gpu, renderer, display_poll, next_display_poll) {
+            egui.set_display_output(gpu, display);
+            game_ui.set_display_output(gpu, display);
+        }
+        game_ui.begin_frame(app, time.time_seconds);
         // UI text entry suspends gameplay input, so typing into a field never drives the game.
-        input.set_typing(egui.wants_keyboard());
+        input.set_typing(egui.wants_keyboard() || game_ui.is_typing(app));
         input.set_gamepads(gamepads.poll());
         let lock_held = *pointer_lock && pointer_lock_held(window);
         input.set_pointer_locked(lock_held);
@@ -629,12 +646,14 @@ impl<A: App> WindowedShell<A> {
         let diagnostics = renderer.diagnostics().clone();
         let profile = renderer.frame_profile().cloned();
 
-        // Immediate-mode UI over the scene.
+        // The app's page over the scene, then immediate-mode UI over both.
         let size = [surface.config.width, surface.config.height];
+        game_ui.paint(app, gpu, viewport, &mut encoder, &view, size);
         egui.paint(gpu, window, &mut encoder, &view, size, |context| {
             app.ui(context, &mut frame);
             frame.dev_tools.ui(context, &diagnostics, profile.as_ref(), viewport);
         });
+        game_ui.apply_to_window(app, window, *pointer_lock);
 
         gpu.queue().submit([encoder.finish()]);
         window.pre_present_notify();
@@ -682,28 +701,28 @@ struct DisplayPoll {
     settling_until: f64,
 }
 
-/// Read an HDR surface's display when its poll is due and hand a changed headroom or SDR white level to the renderer
-/// and UI: every [`DISPLAY_SETTLE_POLL_SECONDS`] while the headroom settles, then every [`DISPLAY_POLL_SECONDS`].
-/// Standard surfaces never change.
+/// Read an HDR surface's display when its poll is due and hand a changed headroom or SDR white level to the renderer,
+/// returning it for the UI layers: every [`DISPLAY_SETTLE_POLL_SECONDS`] while the headroom settles, then every
+/// [`DISPLAY_POLL_SECONDS`]. Standard surfaces never change.
 fn follow_display(
     surface: &ConfiguredSurface,
     gpu: &GpuContext,
     renderer: &mut Renderer,
-    egui: &mut EguiLayer,
     poll: DisplayPoll,
     next_poll: &mut f64,
-) {
+) -> Option<DisplayOutput> {
     if !surface.encoding.is_extended() || poll.now_seconds < *next_poll {
-        return;
+        return None;
     }
     let interval =
         if poll.now_seconds < poll.settling_until { DISPLAY_SETTLE_POLL_SECONDS } else { DISPLAY_POLL_SECONDS };
     *next_poll = poll.now_seconds + interval;
     let display = surface.display_output(gpu);
-    if display != renderer.display_output() {
-        renderer.set_display_output(display);
-        egui.set_display_output(gpu, display);
+    if display == renderer.display_output() {
+        return None;
     }
+    renderer.set_display_output(display);
+    Some(display)
 }
 
 /// Create the GPU device for a window's surface.

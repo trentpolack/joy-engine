@@ -5,8 +5,8 @@
 //!
 //! Runs the same phases as the windowed shell with a fixed elapsed time per frame and an offscreen target, so app
 //! behavior and rendering can be verified without a display. [`HeadlessShell::step`] skips the UI phase;
-//! [`HeadlessShell::step_with_ui`] runs it with synthetic egui input (pointer, keys, text) and paints the UI over the
-//! capture, so tools can be driven and screenshotted through their real interface. Native only.
+//! [`HeadlessShell::step_with_ui`] runs it with synthetic egui input (pointer, keys, text) and paints the app's game page
+//! and UI over the capture, so games and tools can be driven and screenshotted through their real interface. Native only.
 
 use crate::development::DevTools;
 use joy_input::{
@@ -15,6 +15,7 @@ use joy_input::{
 };
 use joy_renderer::{
     BackendPreference,
+    DisplayOutput,
     GpuContext,
     OffscreenTarget,
     PresentationTime,
@@ -34,6 +35,7 @@ use crate::app::{
 };
 use crate::clock::FrameClock;
 use crate::fixed_tick::FixedTicker;
+use crate::game_ui::GameUi;
 use crate::shell::ShellError;
 
 /// Headless runner configuration.
@@ -68,6 +70,10 @@ impl Default for HeadlessOptions {
         }
     }
 }
+
+/// DOM index of the primary mouse button.
+#[cfg(feature = "game-ui")]
+const PRIMARY_BUTTON: u16 = 0;
 
 /// Environment variable naming the folder [`HeadlessShell::save_capture`] writes review captures to.
 pub const CAPTURE_DIRECTORY_VARIABLE: &str = "JOY_CAPTURE_DIR";
@@ -104,6 +110,7 @@ pub struct HeadlessShell {
     requests: ShellRequests,
     frame_seconds: f64,
     time_seconds: f64,
+    game_ui: GameUi,
     ui: Option<HeadlessUi>,
 }
 
@@ -131,6 +138,7 @@ impl HeadlessShell {
             requests: ShellRequests::default(),
             frame_seconds: f64::from(options.frame_seconds),
             time_seconds: 0.0,
+            game_ui: GameUi::new(joy_renderer::CAPTURE_FORMAT, DisplayOutput::default()),
             ui: None,
         })
     }
@@ -179,6 +187,32 @@ impl HeadlessShell {
         &mut self.input
     }
 
+    /// Press the primary mouse button at `position` (logical pixels) as the windowed shell does: the app's game page
+    /// hears it first, and gameplay only when the page leaves it. Returns whether the page took it. Call between frames;
+    /// page layout is the last [`step_with_ui`](Self::step_with_ui) frame's.
+    #[cfg(feature = "game-ui")]
+    pub fn press_pointer(&mut self, app: &mut impl App, position: joy_core::math::Vec2) -> bool {
+        let taken = app.game_page().is_some_and(|page| {
+            page.pointer_move(position);
+            page.pointer_press(position)
+        });
+        self.input.handle_pointer_move(position);
+        if !taken {
+            self.input.handle_mouse_button(PRIMARY_BUTTON, true);
+        }
+        taken
+    }
+
+    /// Release the primary mouse button at `position` (logical pixels). Releases reach both the page and gameplay.
+    #[cfg(feature = "game-ui")]
+    pub fn release_pointer(&mut self, app: &mut impl App, position: joy_core::math::Vec2) {
+        if let Some(page) = app.game_page() {
+            page.pointer_release(position);
+        }
+        self.input.handle_pointer_move(position);
+        self.input.handle_mouse_button(PRIMARY_BUTTON, false);
+    }
+
     /// The renderer, for diagnostics and display settings.
     pub fn renderer(&self) -> &Renderer {
         &self.renderer
@@ -190,8 +224,9 @@ impl HeadlessShell {
     }
 
     /// Run one frame including the UI phase with synthetic `input` (logical points; a missing `screen_rect` covers
-    /// the whole target) and paint the UI over the capture, as the windowed shell does. Returns egui's platform output
-    /// (copied text, cursor, opened URLs). UI text entry suspends gameplay input, as in the windowed shell.
+    /// the whole target) and paint the app's game page and UI over the capture, as the windowed shell does. Returns
+    /// egui's platform output (copied text, cursor, opened URLs). UI text entry suspends gameplay input, as in the
+    /// windowed shell.
     pub fn step_with_ui(&mut self, app: &mut impl App, input: egui::RawInput) -> AppResult<egui::PlatformOutput> {
         self.run_frame(app, Some(input)).map(Option::unwrap_or_default)
     }
@@ -227,9 +262,9 @@ impl HeadlessShell {
         time.fixed_ticks = self.ticker.advance(time.elapsed_seconds);
         time.fixed_interpolation = self.ticker.interpolation();
         self.time_seconds += self.frame_seconds;
-        if let Some(ui) = &self.ui {
-            self.input.set_typing(ui.context.egui_wants_keyboard_input());
-        }
+        self.game_ui.begin_frame(app, time.time_seconds);
+        let egui_typing = self.ui.as_ref().is_some_and(|ui| ui.context.egui_wants_keyboard_input());
+        self.input.set_typing(egui_typing || self.game_ui.is_typing(app));
         self.input.update(f64::from(time.elapsed_seconds));
         let viewport = self.viewport();
         let mut frame = Frame {
@@ -264,6 +299,8 @@ impl HeadlessShell {
         let mut platform_output = None;
         if let (Some(mut input), Some(ui)) = (ui_input, self.ui.as_mut()) {
             let (width, height) = self.target.size();
+            let size = [width, height];
+            self.game_ui.paint(app, &self.gpu, viewport, &mut encoder, self.target.view(), size);
             input
                 .screen_rect
                 .get_or_insert(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32)));
@@ -271,7 +308,7 @@ impl HeadlessShell {
             input.predicted_dt = time.elapsed_seconds.max(1.0 / 60.0);
             let mut full_output = ui.context.run_ui(input, |root| app.ui(root.ctx(), &mut frame));
             platform_output = Some(std::mem::take(&mut full_output.platform_output));
-            ui.painter.paint(&self.gpu, &ui.context, &mut encoder, self.target.view(), [width, height], full_output);
+            ui.painter.paint(&self.gpu, &ui.context, &mut encoder, self.target.view(), size, full_output);
         }
         self.gpu.queue().submit([encoder.finish()]);
         app.after_frame(&mut frame)?;

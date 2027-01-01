@@ -124,18 +124,6 @@ pub mod text_styles {
     }
 }
 
-// Archivo and Archivo Black, the HTML tools' type, under the SIL Open Font License 1.1 (see the
-// license files beside them in `fonts/`).
-const ARCHIVO_REGULAR: &[u8] = include_bytes!("../fonts/Archivo-Regular.ttf");
-const ARCHIVO_SEMIBOLD: &[u8] = include_bytes!("../fonts/Archivo-SemiBold.ttf");
-// Official static weights from Omnibus-Type/Archivo, covered by `fonts/Archivo-OFL.txt`.
-const ARCHIVO_MEDIUM: &[u8] = include_bytes!("../fonts/Archivo-Medium.ttf");
-const ARCHIVO_BOLD: &[u8] = include_bytes!("../fonts/Archivo-Bold.ttf");
-const ARCHIVO_BLACK: &[u8] = include_bytes!("../fonts/ArchivoBlack-Regular.ttf");
-// Unmodified JetBrains Mono Regular (https://github.com/JetBrains/JetBrainsMono) under the SIL Open Font License 1.1
-// (`fonts/JetBrainsMono-OFL.txt`): a tall-x-height code face that stays legible at the console's and editors' small sizes.
-const JETBRAINS_MONO_REGULAR: &[u8] = include_bytes!("../fonts/JetBrainsMono-Regular.ttf");
-
 // Font data names registered with egui.
 const FONT_ARCHIVO: &str = "Archivo";
 const FONT_ARCHIVO_SEMIBOLD: &str = "Archivo SemiBold";
@@ -153,6 +141,15 @@ fn install_editor_fonts(context: &egui::Context, use_editor_body: bool) {
         FontData,
         FontDefinitions,
         FontFamily,
+    };
+
+    use crate::fonts::{
+        ARCHIVO_BLACK,
+        ARCHIVO_BOLD,
+        ARCHIVO_MEDIUM,
+        ARCHIVO_REGULAR,
+        ARCHIVO_SEMIBOLD,
+        JETBRAINS_MONO_REGULAR,
     };
 
     let mut fonts = FontDefinitions::default();

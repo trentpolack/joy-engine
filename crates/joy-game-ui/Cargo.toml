@@ -1,0 +1,40 @@
+# Copyright (c) 2026 Trent Polack. All Rights Reserved.
+# Licensed under the MIT License.
+
+# Joy Engine game UI: HTML and CSS pages (HUDs, menus, and panels) laid out and drawn by Ruin over the rendered scene.
+# Development tools stay on egui (`joy-ui`).
+#
+#   cargo test -p joy-game-ui
+
+[package]
+name = "joy-game-ui"
+description = "Joy Engine game UI: HTML and CSS HUDs, menus, and panels drawn over the scene by Ruin."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+joy-core.workspace = true
+joy-renderer.workspace = true
+# The bundled fonts, viewport metrics, and the scRGB interface composite, shared with the egui layer.
+joy-ui.workspace = true
+log.workspace = true
+ruin.workspace = true
+thiserror.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
+# Paint tests wait on a headless device and its readback.
+pollster.workspace = true
+
+# Architecture layer, enforced by `npm run check` (see `[workspace.metadata.joy]` in the workspace manifest).
+[package.metadata.joy]
+layer = "platform"
+
+[lints]
+workspace = true

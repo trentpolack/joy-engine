@@ -14,6 +14,9 @@
 //! [`GameAssets`] embeds a game's authored text assets ([`game_assets!`]) and hot reloads them in native development
 //! builds; it lives here because release and browser builds need it too.
 //!
+//! With the `game-ui` feature an app can return an HTML and CSS page (`joy-game-ui`) from `App::game_page`; the shell
+//! draws it over the scene, under egui, and offers it input before gameplay.
+//!
 //! The shell composes the other platform crates (`joy-input`, `joy-ui`, and, with the `devtools` feature,
 //! `joy-devtools`) with `joy-renderer`; apps reach all of them through `joy_engine::runtime`. Without `devtools`
 //! (release and browser production builds) the shell compiles no development UI, and [`DevTools`] is an inert stand-in
@@ -26,6 +29,7 @@ mod clock;
 mod development;
 mod fixed_tick;
 mod game_assets;
+mod game_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod launch;

@@ -69,6 +69,7 @@ joy-environment.workspace = true
 joy-form.workspace = true
 joy-fx.workspace = true
 joy-game-script = { workspace = true, optional = true }
+joy-game-ui = { workspace = true, optional = true }
 joy-gameplay.workspace = true
 joy-input.workspace = true
 joy-physics.workspace = true
@@ -106,6 +107,9 @@ devtools = ["dep:joy-devtools", "joy-app/devtools"]
 authoring = ["devtools", "dep:joy-authoring", "dep:joy-compute", "dep:joy-node-graph", "dep:joy-project"]
 # Only consumers using gameplay scripts need the Lua VM and browser WASI runtime.
 game-script = ["dep:joy-game-script", "joy-gameplay/game-script", "joy-app/lua"]
+# HTML and CSS game pages (`game_ui`): HUDs and menus laid out and drawn by Ruin. Opt-in because it roughly doubles a
+# small game's browser download (SPACE SCUFFLES: 4.6 to 9.0 MB gzipped); development tools stay on egui either way.
+game-ui = ["dep:joy-game-ui", "joy-app/game-ui"]
 # Games enable this in `[dev-dependencies]` only (`joy-engine = { workspace = true, features = ["test-support"] }`),
 # so test helpers never reach game builds.
 test-support = ["dep:joy-test-support"]
@@ -145,6 +149,7 @@ default-members = [
   "crates/joy-form",
   "crates/joy-fx",
   "crates/joy-game-script",
+  "crates/joy-game-ui",
   "crates/joy-gameplay",
   "crates/joy-input",
   "crates/joy-node-graph",
@@ -185,6 +190,7 @@ joy-engine = { path = "." }
 joy-form = { path = "crates/joy-form" }
 joy-fx = { path = "crates/joy-fx" }
 joy-game-script = { path = "crates/joy-game-script" }
+joy-game-ui = { path = "crates/joy-game-ui" }
 joy-gameplay = { path = "crates/joy-gameplay" }
 joy-input = { path = "crates/joy-input" }
 joy-node-graph = { path = "crates/joy-node-graph" }
@@ -254,6 +260,12 @@ egui = "0.36.2"
 # Layout only; egui continues to own widgets, input, text, and painting.
 taffy = { version = "0.15.1", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }
 egui-wgpu = { version = "0.36.2", default-features = false }
+
+# HTML and CSS layout, text, and painting for game UI. `wgpu-30` draws on the wgpu version above, which also decides
+# the browser backends: leave Ruin's own `webgl` feature off, because it links a second wgpu. Its defaults (a thread
+# pool, the system clipboard, and a math font) are left out to keep browser builds small. License notices are in
+# `crates/joy-game-ui/THIRD-PARTY-NOTICES.txt`; check them whenever this version changes.
+ruin = { version = "=0.222.0", default-features = false, features = ["bind", "wgpu-30", "winit"] }
 
 # Native only: members list these under `cfg(not(target_arch = "wasm32"))`.
 # egui-winit's pinned release does not build for WebAssembly; browsers use `browser::egui_input` instead.
@@ -352,6 +364,7 @@ winit = ["platform"]
 egui = ["platform"]
 egui-wgpu = ["platform"]
 egui-winit = ["platform"]
+ruin = ["platform"]
 gilrs = ["platform"]
 cpal = ["platform"]
 rfd = ["platform"]

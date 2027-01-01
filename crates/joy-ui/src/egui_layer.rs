@@ -13,6 +13,7 @@ use winit::window::Window;
 use crate::linear_composite::{
     INTERFACE_FORMAT,
     LinearComposite,
+    clear_interface,
 };
 
 /// Owns egui's context, winit input translation, and the wgpu painter.
@@ -104,6 +105,13 @@ impl EguiLayer {
         self.context.egui_wants_keyboard_input()
     }
 
+    /// Whether egui claims a press at a winit position (`x`, `y`, in the window's physical pixels), for layers drawn
+    /// under it.
+    pub fn claims_press_at(&self, window: &Window, x: f64, y: f64) -> bool {
+        let scale = window.scale_factor();
+        claims_press(&self.context, egui::pos2((x / scale) as f32, (y / scale) as f32))
+    }
+
     /// Run one UI pass and paint it over `output`.
     pub fn paint(
         &mut self,
@@ -136,23 +144,6 @@ impl EguiLayer {
         self.painter.paint(gpu, &self.context, encoder, interface, size_in_pixels, full_output);
         composite.composite(encoder, output);
     }
-}
-
-/// Clear the UI intermediate to transparent before egui paints into it.
-fn clear_interface(encoder: &mut wgpu::CommandEncoder, interface: &wgpu::TextureView) {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("ui clear"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view: interface,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
-                store: wgpu::StoreOp::Store,
-            },
-            depth_slice: None,
-        })],
-        ..Default::default()
-    });
 }
 
 /// Paints egui's output with wgpu, and owns the textures it draws. Shared by the windowed shell and `HeadlessShell`.

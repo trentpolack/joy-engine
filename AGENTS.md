@@ -64,7 +64,7 @@ Keep the unit suite focused on core behavior and costly regressions: document an
 Do not add tests solely for coverage counts, trivial helpers, fixed tuning values, visual styling, source-text patterns, or implementation details already exercised through behavior. Review appearance and game feel with the existing browser checks and captures. Preserve regression cases for data loss, resource leaks, runaway work, and compatibility failures.
 
 ## Workspace structure
-- `crates/`: the engine's system crates (`joy-core`, `joy-render-types`, `joy-terrain`, `joy-environment`, `joy-physics`, `joy-gameplay`, `joy-game-script`, `joy-form`, `joy-fx`, `joy-dcc-gltf`, `joy-project`, `joy-node-graph`, `joy-compute`, `joy-renderer`, `joy-scene`, `joy-app`, `joy-input`, `joy-audio`, `joy-storage`, `joy-ui`, `joy-devtools`, and `joy-authoring`), each with its own tests and fixtures; each crate names its architecture layer in its `Cargo.toml` (`[package.metadata.joy]`).
+- `crates/`: the engine's system crates (`joy-core`, `joy-render-types`, `joy-terrain`, `joy-environment`, `joy-physics`, `joy-gameplay`, `joy-game-script`, `joy-game-ui`, `joy-form`, `joy-fx`, `joy-dcc-gltf`, `joy-project`, `joy-node-graph`, `joy-compute`, `joy-renderer`, `joy-scene`, `joy-app`, `joy-input`, `joy-audio`, `joy-storage`, `joy-ui`, `joy-devtools`, and `joy-authoring`), each with its own tests and fixtures; each crate names its architecture layer in its `Cargo.toml` (`[package.metadata.joy]`).
 - `src/`, `schemas/`, `assets/`: the `joy-engine` facade package (public entry points are listed in [README.md](README.md)), which re-exports the system crates under their module names, plus shared schemas and assets.
 - `tests/`, `scripts/`, `docs/`: the facade's tests and the tooling tests, tooling, guides and API documentation sources. Every package keeps unit tests beside the module they test (`<file>.test.rs`) and its other tests in its own `tests/` folder (`integration/`, `fixtures/`, and `tooling/`); see the [Rust coding standards](docs/rust-coding-standards.md#tests).
 - `editor/`: Joy Editor (`joy-editor`), a separate Rust package with npm build metadata.
@@ -105,7 +105,7 @@ Move code into the engine (the engine crate that owns it) when it is stable beha
 - Always aim to build out the core engine (`crates/`) with functionality that can benefit all current and future projects.
 - Keep a consistent DPI/resolution for projects; ensure the 3D scene and HUD/UI elements have the proper scale for standard or high DPI displays. A higher resolution/DPI should not materially change how much the player can see.
 - Aim for quality rendering; stylized does not have to mean compromised fidelity or effects.
-- Games and previews render through Joy Engine. Use the shared egui HUD and development interfaces where appropriate; keep web page infrastructure separate from simulation and rendering.
+- Games and previews render through Joy Engine. Use the shared egui HUD or HTML and CSS pages ([Game UI](docs/game-ui.md)) for games, and keep development interfaces on egui; keep web page infrastructure separate from simulation and rendering.
 - Browser rendering targets WebGPU with a WebGL 2 fallback. Native rendering uses the engine's wgpu backend selection.
 - Favor explicit ownership, small modules, and clear state transitions. Use object-oriented patterns when they improve clarity, but do not force them where a simpler functional or data-driven shape is clearer.
 - Keep code clear, well-formatted, and documented (in-line/commented).

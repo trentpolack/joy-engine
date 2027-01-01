@@ -50,6 +50,11 @@ const THIRD_PARTY_LICENSES = [
   'crates/joy-ui/fonts/ArchivoBlack-OFL.txt',
   'crates/joy-ui/fonts/JetBrainsMono-OFL.txt'
 ];
+// Engine features whose code only some games link, by the crate that brings them in.
+const GAME_SCRIPT_CRATE = 'joy-game-script';
+const GAME_UI_CRATE = 'joy-game-ui';
+// Notices for Ruin and everything it brings along, shipped with the games that draw pages.
+const GAME_UI_NOTICES = 'crates/joy-game-ui/THIRD-PARTY-NOTICES.txt';
 // Fonts the page's loading screen uses, copied into `fonts/` beside it; the engine already embeds and licenses them.
 const STATUS_FONTS = [
   'crates/joy-ui/fonts/ArchivoBlack-Regular.ttf',
@@ -85,7 +90,9 @@ if(!/^[A-Za-z0-9_-]+$/.test(options.canvas)) {
 const manifestPath = resolve(options['manifest-path']);
 const workspaceRoot = dirname(manifestPath);
 const bindgen = findBindgen(requiredBindgenVersion(resolve(workspaceRoot, 'Cargo.lock')));
-const cargoEnvironment = usesGameScripts() ? luaWasmEnvironment() : process.env;
+const linkedCrates = listLinkedCrates();
+// Games without scripting do not need a WASI toolchain.
+const cargoEnvironment = linkedCrates.has(GAME_SCRIPT_CRATE) ? luaWasmEnvironment() : process.env;
 
 const profile = options.release && !options.dev ? 'web-release' : 'dev';
 const cargoArguments = ['rustc', '--manifest-path', manifestPath, '--target', WASM_TARGET, '--package', options.package, '--profile', profile];
@@ -179,10 +186,12 @@ function copyStatusFonts(directory) {
 }
 
 /**
- * Licenses for the SDF collision reference implementation and embedded authoring fonts, separated by a rule.
+ * Licenses for the SDF collision reference implementation and embedded fonts, and for the page renderer in games that
+ * link it, separated by a rule.
  */
 function thirdPartyNotices() {
-  const notices = THIRD_PARTY_LICENSES.map(path => readFileSync(resolve(engineRoot, path), 'utf8').trimEnd());
+  const paths = linkedCrates.has(GAME_UI_CRATE) ? [...THIRD_PARTY_LICENSES, GAME_UI_NOTICES] : THIRD_PARTY_LICENSES;
+  const notices = paths.map(path => readFileSync(resolve(engineRoot, path), 'utf8').trimEnd());
   return `${notices.join('\n\n----------------------------------------\n\n')}\n`;
 }
 
@@ -222,15 +231,15 @@ function cargoTargetDirectory() {
   return JSON.parse(result.stdout).target_directory;
 }
 
-/** Resolve only the selected package's dependencies; games without scripting do not need a WASI toolchain. */
-function usesGameScripts() {
+/** Names of the crates the selected package links in a browser build, resolved without building. */
+function listLinkedCrates() {
   const dependencyArguments = ['tree', '--manifest-path', manifestPath, '--package', options.package, '--target', WASM_TARGET,
     '--edges', 'normal', '--prefix', 'none', '--format', '{p}'];
   const result = spawnSync('cargo', dependencyArguments, {encoding: 'utf8', maxBuffer: 64*1024*1024});
   if(result.error || result.status !== 0) {
     fail(result.error?.message ?? result.stderr ?? 'cargo tree failed.');
   }
-  return /^joy-game-script /m.test(result.stdout);
+  return new Set(result.stdout.split('\n').map(line => line.split(' ')[0]));
 }
 
 function run(command, commandArguments, environment = process.env) {

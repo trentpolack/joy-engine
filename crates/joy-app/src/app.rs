@@ -183,7 +183,15 @@ pub trait App: 'static {
         true
     }
 
-    /// Build immediate-mode HUD and tool UI. Runs after rendering and draws over the scene.
+    /// The HTML and CSS page to draw over the scene, when the app has one. The app keeps ownership and publishes the
+    /// page's values in any phase before the UI phase; the shell offers the page input before gameplay and draws it under
+    /// egui. Return the same page every frame: a different one is laid out and uploaded from scratch.
+    #[cfg(feature = "game-ui")]
+    fn game_page(&mut self) -> Option<&mut joy_game_ui::GamePage> {
+        None
+    }
+
+    /// Build immediate-mode HUD and tool UI. Runs after rendering and draws over the scene and the game page.
     fn ui(&mut self, _context: &egui::Context, _frame: &mut Frame<'_>) {}
 
     /// Work after the frame is submitted (diagnostics, captures).
