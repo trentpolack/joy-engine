@@ -28,5 +28,5 @@ pub use display::{
 #[doc(hidden)]
 pub use egui_layer::{
     EguiLayer,
-    paint_output,
+    UiPainter,
 };

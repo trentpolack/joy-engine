@@ -1,0 +1,458 @@
+{
+  "format" : "joy-materialgen",
+  "graph" : {
+    "edges" : [
+      {
+        "from" : {
+          "node" : "n2",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n3",
+          "port" : "foreground"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n1",
+          "port" : "height"
+        },
+        "to" : {
+          "node" : "n3",
+          "port" : "background"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n1",
+          "port" : "id"
+        },
+        "to" : {
+          "node" : "n4",
+          "port" : "input"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n1",
+          "port" : "height"
+        },
+        "to" : {
+          "node" : "n7",
+          "port" : "input"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n4",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n6",
+          "port" : "foreground"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n5",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n6",
+          "port" : "background"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n7",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n6",
+          "port" : "mask"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n2",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n8",
+          "port" : "foreground"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n6",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n8",
+          "port" : "background"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n2",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n9",
+          "port" : "input"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n3",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n10",
+          "port" : "height"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n3",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n11",
+          "port" : "height"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n8",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n12",
+          "port" : "baseColor"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n10",
+          "port" : "normal"
+        },
+        "to" : {
+          "node" : "n12",
+          "port" : "normal"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n9",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n12",
+          "port" : "roughness"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n3",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n12",
+          "port" : "height"
+        }
+      },
+      {
+        "from" : {
+          "node" : "n11",
+          "port" : "output"
+        },
+        "to" : {
+          "node" : "n12",
+          "port" : "ambientOcclusion"
+        }
+      }
+    ],
+    "next" : 13,
+    "nodes" : [
+      {
+        "id" : "n1",
+        "params" : {
+          "bevel" : {
+            "float" : 0.3
+          },
+          "columns" : {
+            "int" : 4
+          },
+          "mortar" : {
+            "float" : 0.1
+          },
+          "offset" : {
+            "float" : 0.5
+          },
+          "rows" : {
+            "int" : 8
+          },
+          "seed" : {
+            "int" : 0
+          },
+          "variation" : {
+            "float" : 0.2
+          }
+        },
+        "position" : {
+          "x" : 0,
+          "y" : 0
+        },
+        "type" : "materialgen.bricks"
+      },
+      {
+        "id" : "n2",
+        "params" : {
+          "kind" : {
+            "option" : "perlin"
+          },
+          "octaves" : {
+            "int" : 5
+          },
+          "roughness" : {
+            "float" : 0.5
+          },
+          "scale" : {
+            "int" : 16
+          },
+          "seed" : {
+            "int" : 3
+          }
+        },
+        "position" : {
+          "x" : 0,
+          "y" : 250
+        },
+        "type" : "materialgen.noise"
+      },
+      {
+        "id" : "n3",
+        "name" : "Pitted Height",
+        "params" : {
+          "mode" : {
+            "option" : "multiply"
+          },
+          "opacity" : {
+            "float" : 0.25
+          }
+        },
+        "position" : {
+          "x" : 220,
+          "y" : 0
+        },
+        "type" : "materialgen.blend"
+      },
+      {
+        "id" : "n4",
+        "name" : "Brick Colors",
+        "params" : {
+          "ramp" : {
+            "ramp" : [
+              {
+                "color" : [
+                  0.47843137254901963,
+                  0.1803921568627451,
+                  0.12156862745098039,
+                  1
+                ],
+                "position" : 0
+              },
+              {
+                "color" : [
+                  0.6431372549019608,
+                  0.2823529411764706,
+                  0.1803921568627451,
+                  1
+                ],
+                "position" : 0.5
+              },
+              {
+                "color" : [
+                  0.7647058823529411,
+                  0.41568627450980394,
+                  0.27058823529411763,
+                  1
+                ],
+                "position" : 1
+              }
+            ]
+          }
+        },
+        "position" : {
+          "x" : 220,
+          "y" : 250
+        },
+        "type" : "materialgen.gradientMap"
+      },
+      {
+        "id" : "n5",
+        "name" : "Mortar",
+        "params" : {
+          "color" : {
+            "color" : [
+              0.7215686274509804,
+              0.6901960784313725,
+              0.6352941176470588,
+              1
+            ]
+          }
+        },
+        "position" : {
+          "x" : 220,
+          "y" : 500
+        },
+        "type" : "materialgen.uniform.color"
+      },
+      {
+        "id" : "n6",
+        "name" : "Base Color",
+        "params" : {
+          "mode" : {
+            "option" : "normal"
+          },
+          "opacity" : {
+            "float" : 1
+          }
+        },
+        "position" : {
+          "x" : 440,
+          "y" : 250
+        },
+        "type" : "materialgen.blend"
+      },
+      {
+        "id" : "n7",
+        "name" : "Brick Mask",
+        "params" : {
+          "contrast" : {
+            "float" : 0.95
+          },
+          "position" : {
+            "float" : 0.03
+          }
+        },
+        "position" : {
+          "x" : 440,
+          "y" : 0
+        },
+        "type" : "materialgen.histogramScan"
+      },
+      {
+        "id" : "n8",
+        "name" : "Grime",
+        "params" : {
+          "mode" : {
+            "option" : "multiply"
+          },
+          "opacity" : {
+            "float" : 0.35
+          }
+        },
+        "position" : {
+          "x" : 660,
+          "y" : 250
+        },
+        "type" : "materialgen.blend"
+      },
+      {
+        "id" : "n9",
+        "name" : "Roughness",
+        "params" : {
+          "gamma" : {
+            "float" : 1
+          },
+          "inHigh" : {
+            "float" : 1
+          },
+          "inLow" : {
+            "float" : 0
+          },
+          "outHigh" : {
+            "float" : 0.95
+          },
+          "outLow" : {
+            "float" : 0.65
+          }
+        },
+        "position" : {
+          "x" : 660,
+          "y" : 500
+        },
+        "type" : "materialgen.levels"
+      },
+      {
+        "id" : "n10",
+        "params" : {
+          "format" : {
+            "option" : "opengl"
+          },
+          "intensity" : {
+            "float" : 3
+          }
+        },
+        "position" : {
+          "x" : 660,
+          "y" : 0
+        },
+        "type" : "materialgen.normal"
+      },
+      {
+        "id" : "n11",
+        "params" : {
+          "depth" : {
+            "float" : 1.5
+          },
+          "radius" : {
+            "float" : 0.02
+          }
+        },
+        "position" : {
+          "x" : 660,
+          "y" : -250
+        },
+        "type" : "materialgen.ao"
+      },
+      {
+        "id" : "n12",
+        "params" : {
+
+        },
+        "position" : {
+          "x" : 880,
+          "y" : 125
+        },
+        "type" : "materialgen.output"
+      }
+    ]
+  },
+  "metadata" : {
+    "name" : "Bricks"
+  },
+  "settings" : {
+    "export.channels" : {
+      "string" : "baseColor,normal,roughness,metallic,height,ambientOcclusion"
+    },
+    "export.height16" : {
+      "bool" : true
+    },
+    "export.packORM" : {
+      "bool" : false
+    },
+    "export.pattern" : {
+      "string" : "{name}_{channel}"
+    },
+    "seed" : {
+      "int" : 0
+    },
+    "size" : {
+      "int" : 512
+    }
+  },
+  "version" : 1
+}

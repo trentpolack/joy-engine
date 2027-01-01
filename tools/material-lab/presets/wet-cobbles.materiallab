@@ -1,0 +1,147 @@
+{
+  "assets": {},
+  "format": "joy-material-lab",
+  "graph": {
+    "edges": [
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n2",
+          "port": "material"
+        }
+      },
+      {
+        "from": {
+          "node": "n2",
+          "port": "out"
+        },
+        "to": {
+          "node": "n3",
+          "port": "material"
+        }
+      },
+      {
+        "from": {
+          "node": "n3",
+          "port": "out"
+        },
+        "to": {
+          "node": "n4",
+          "port": "material"
+        }
+      }
+    ],
+    "next": 5,
+    "nodes": [
+      {
+        "id": "n1",
+        "params": {
+          "cracks": 0.25,
+          "gap": 0.016,
+          "gapColor": [
+            0.28,
+            0.24,
+            0.2
+          ],
+          "irregularity": 0.5,
+          "roughness": 0.7,
+          "roundness": 0.75,
+          "scale": 7,
+          "seed": 0,
+          "stoneColor": [
+            0.46,
+            0.45,
+            0.43
+          ],
+          "style": "cobbles",
+          "variation": 0.5
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "material.surface.stone"
+      },
+      {
+        "id": "n2",
+        "params": {
+          "amount": 0.5,
+          "buildUp": 0.01,
+          "cavities": 1,
+          "colorA": [
+            0.22,
+            0.19,
+            0.15
+          ],
+          "colorB": [
+            0.16,
+            0.13,
+            0.1
+          ],
+          "edges": 0,
+          "metallic": 0,
+          "occlusion": 0.3,
+          "patches": 0.3,
+          "radius": 0.008,
+          "roughness": 0.92,
+          "scale": 8,
+          "seed": 0,
+          "softness": 0.12
+        },
+        "position": {
+          "x": 200,
+          "y": 0
+        },
+        "type": "material.layer.dirt"
+      },
+      {
+        "id": "n3",
+        "params": {
+          "darkening": 0.75,
+          "edge": 0.02,
+          "level": 0.42,
+          "puddleRoughness": 0.03,
+          "ripples": 0.3,
+          "scale": 4,
+          "seed": 0,
+          "wetness": 0.7
+        },
+        "position": {
+          "x": 400,
+          "y": 0
+        },
+        "type": "material.layer.wetness"
+      },
+      {
+        "id": "n4",
+        "params": {
+          "alphaCutoff": 0.5,
+          "alphaMode": "OPAQUE",
+          "normalStrength": 1,
+          "occlusion": 0.8,
+          "occlusionRadius": 0.02,
+          "relief": 0.04
+        },
+        "position": {
+          "x": 600,
+          "y": 0
+        },
+        "type": "material.output"
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Rounded cobbles after the rain: soaked stone darkens and shines, and water pools into mirror-flat puddles in the low joints.",
+    "name": "Wet Cobbles"
+  },
+  "settings": {
+    "previewResolution": 512,
+    "resolution": 1024,
+    "seed": 0,
+    "tileSize": 2
+  },
+  "version": 1
+}

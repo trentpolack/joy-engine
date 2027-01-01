@@ -17,5 +17,6 @@ mod example_sdf_collisions;
 #[cfg(feature = "devtools")]
 mod example_terrain;
 mod fixed_tick;
+mod interface_textures;
 #[cfg(feature = "devtools")]
 mod rendering_scene_effects;

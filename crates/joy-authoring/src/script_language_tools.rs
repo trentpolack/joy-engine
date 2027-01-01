@@ -21,6 +21,9 @@ use joy_core::scripting::{
 /// The line comment prefix FORM and JOYFX scripts are authored with (`//` also reads as a comment).
 const LINE_COMMENT: &str = "#";
 
+/// The keyword that declares a FORM parameter.
+const FORM_PARAMETER_KEYWORD: &str = "param";
+
 /// What a highlighted span is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum TokenKind {
@@ -87,15 +90,22 @@ impl ScriptSyntax {
         }
     }
 
-    /// FORM: the FORM catalog plus attribute-domain keywords, quoted strings, `param` declarations highlighted as
-    /// parameters wherever they are used afterwards, components after `.`, and `@` names marked invalid (the FORM EDITOR
-    /// stream language).
+    /// A language that shares FORM's syntax, from its own catalog: quoted strings, `param` declarations highlighted as
+    /// parameters wherever they are used afterwards, and components after `.`.
+    pub fn form_dialect(catalog: &ScriptLanguageCatalog) -> Self {
+        Self {
+            strings: true,
+            components: true,
+            parameter_keyword: Some(FORM_PARAMETER_KEYWORD.to_owned()),
+            ..Self::from_catalog(catalog)
+        }
+    }
+
+    /// FORM itself: [`form_dialect`](Self::form_dialect) over the FORM catalog plus attribute-domain keywords, with `@`
+    /// names marked invalid (the FORM EDITOR stream language).
     pub fn form() -> Self {
-        let mut syntax = Self::from_catalog(&joy_form::form_language_catalog());
+        let mut syntax = Self::form_dialect(&joy_form::form_language_catalog());
         syntax.keywords.extend(joy_form::FORM_ATTRIBUTE_DOMAINS.iter().map(|name| (*name).to_owned()));
-        syntax.strings = true;
-        syntax.components = true;
-        syntax.parameter_keyword = Some("param".to_owned());
         syntax.invalid_sigil = Some('@');
         syntax
     }

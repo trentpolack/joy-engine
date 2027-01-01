@@ -1,0 +1,75 @@
+{
+  "assets": {},
+  "format": "joy-material-lab",
+  "graph": {
+    "edges": [
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n2",
+          "port": "material"
+        }
+      }
+    ],
+    "next": 3,
+    "nodes": [
+      {
+        "id": "n1",
+        "params": {
+          "fuzz": 0.5,
+          "irregularity": 0.4,
+          "roughness": 0.85,
+          "seed": 0,
+          "thickness": 0.9,
+          "threads": 40,
+          "warpColor": [
+            0.12,
+            0.2,
+            0.38
+          ],
+          "weave": "twill",
+          "weftColor": [
+            0.7,
+            0.71,
+            0.7
+          ]
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "material.surface.fabric"
+      },
+      {
+        "id": "n2",
+        "params": {
+          "alphaCutoff": 0.5,
+          "alphaMode": "OPAQUE",
+          "normalStrength": 1,
+          "occlusion": 0.8,
+          "occlusionRadius": 0.02,
+          "relief": 0.006
+        },
+        "position": {
+          "x": 200,
+          "y": 0
+        },
+        "type": "material.output"
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Indigo warp over a pale weft in a twill weave, with a little fuzz: the threads come through in the normals.",
+    "name": "Denim"
+  },
+  "settings": {
+    "previewResolution": 512,
+    "resolution": 1024,
+    "seed": 0,
+    "tileSize": 0.25
+  },
+  "version": 1
+}

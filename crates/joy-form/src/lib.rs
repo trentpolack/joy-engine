@@ -124,9 +124,12 @@ pub use language_information::{
 };
 pub use materials::{
     AlphaMode,
+    DEFAULT_MATERIAL_NAME,
     FormMaterial,
     FormMaterialTextures,
+    is_material_name,
 };
+pub use math::noise as form_noise;
 pub use modules::{
     MODULE_EXTENSION,
     ModuleLoader,
@@ -150,6 +153,12 @@ pub use primitives::{
 
 /// Largest FORM instance document, in bytes; capacity includes base64 texture expansion.
 pub const DOCUMENT_FILE_BYTES: usize = 64_000_000;
+
+/// Most materials one palette holds.
+pub const DOCUMENT_MATERIALS: usize = materials::MAX_MATERIALS;
+
+/// Longest material name, in ASCII characters.
+pub const MATERIAL_NAME_LENGTH: usize = materials::MAX_MATERIAL_NAME_LENGTH;
 
 /// Largest embedded material texture, in decoded bytes.
 pub const DOCUMENT_TEXTURE_BYTES: usize = materials::MAX_TEXTURE_BYTES;
@@ -254,7 +263,7 @@ pub fn default_material() -> Json {
 ///
 /// `None` yields the Default material alone. Names must be unique ASCII identifiers; factors lie in 0–1; textures are
 /// embedded PNG, JPEG, or WebP data URLs within [`DOCUMENT_TEXTURE_BYTES`] each and
-/// [`DOCUMENT_TOTAL_TEXTURE_BYTES`] together; at most 128 materials.
+/// [`DOCUMENT_TOTAL_TEXTURE_BYTES`] together; at most [`DOCUMENT_MATERIALS`] materials.
 pub fn read_materials(materials: Option<&Json>) -> Result<Vec<Json>, FormValueError> {
     materials::read_materials(materials).map_err(FormValueError)
 }

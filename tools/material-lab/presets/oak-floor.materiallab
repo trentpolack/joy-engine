@@ -1,0 +1,109 @@
+{
+  "assets": {},
+  "format": "joy-material-lab",
+  "graph": {
+    "edges": [
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n2",
+          "port": "material"
+        }
+      },
+      {
+        "from": {
+          "node": "n2",
+          "port": "out"
+        },
+        "to": {
+          "node": "n3",
+          "port": "material"
+        }
+      }
+    ],
+    "next": 4,
+    "nodes": [
+      {
+        "id": "n1",
+        "params": {
+          "bevel": 0.004,
+          "darkColor": [
+            0.4,
+            0.26,
+            0.14
+          ],
+          "finish": 0.5,
+          "gap": 0.004,
+          "grain": 1,
+          "knots": 0.3,
+          "lightColor": [
+            0.66,
+            0.47,
+            0.29
+          ],
+          "planks": 5,
+          "rings": 12,
+          "seed": 0,
+          "segments": 2,
+          "variation": 0.4,
+          "wear": 0.35
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "material.surface.planks"
+      },
+      {
+        "id": "n2",
+        "params": {
+          "angle": 0,
+          "brightness": 0.08,
+          "cells": 10,
+          "density": 0.4,
+          "depth": 0.006,
+          "length": 0.12,
+          "roughness": 0.55,
+          "seed": 0,
+          "spread": 0.9,
+          "width": 0.0015
+        },
+        "position": {
+          "x": 200,
+          "y": 0
+        },
+        "type": "material.layer.scratches"
+      },
+      {
+        "id": "n3",
+        "params": {
+          "alphaCutoff": 0.5,
+          "alphaMode": "OPAQUE",
+          "normalStrength": 1,
+          "occlusion": 0.8,
+          "occlusionRadius": 0.02,
+          "relief": 0.015
+        },
+        "position": {
+          "x": 400,
+          "y": 0
+        },
+        "type": "material.output"
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Oak boards with rings, grain and the odd knot under a satin finish, lightly scuffed by use.",
+    "name": "Oak Floor"
+  },
+  "settings": {
+    "previewResolution": 512,
+    "resolution": 1024,
+    "seed": 0,
+    "tileSize": 2
+  },
+  "version": 1
+}

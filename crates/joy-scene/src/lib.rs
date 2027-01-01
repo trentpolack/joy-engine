@@ -11,7 +11,8 @@
 //! only path from FORM output to the screen, live or cooked at build time. [`FormPlacement`]s carry the points a FORM
 //! asset tags for its host, and [`placement_entities`] turns their `object` templates into level entities, so levels
 //! can be built from procedural assets. [`environment_lighting`]
-//! lights frames from the environment simulation, so games, tools, and previews present the same content the same way.
+//! lights frames from the environment simulation, so games, tools, and previews present the same content the same way,
+//! and the studio ([`prepare_studio_environment`]) is the one light tool previews inspect assets in.
 //! Everything here draws through `joy-renderer`'s retained [`RenderScene`](joy_renderer::RenderScene);
 //! `joy_engine::rendering` combines both crates for games and tools.
 
@@ -22,6 +23,7 @@ mod form_assets;
 mod form_placements;
 mod level_scene;
 mod post_process_volumes;
+mod studio_lighting;
 
 pub use asset_scene::{
     AssetScene,
@@ -81,3 +83,11 @@ pub use level_scene::{
     LevelSceneError,
 };
 pub use post_process_volumes::PostProcessVolumes;
+pub use studio_lighting::{
+    STUDIO_AMBIENT,
+    STUDIO_BACKGROUND,
+    STUDIO_KEY_DIRECTION,
+    STUDIO_KEY_INTENSITY,
+    prepare_studio_environment,
+    studio_shadow_options,
+};

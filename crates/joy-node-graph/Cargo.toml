@@ -1,0 +1,35 @@
+# Copyright (c) 2026 Trent Polack. All Rights Reserved.
+# Licensed under the MIT License.
+
+# Joy Engine node graphs: typed ports and parameters, wiring rules, cache signatures, evaluation with a cache, document
+# repair, and undo, for tools whose documents are graphs, such as MATERIAL LAB. Knows nothing about what nodes compute
+# or how they are drawn; the graph editor itself is `joy-authoring`'s `graph_editor`.
+#
+#   cargo test -p joy-node-graph
+
+[package]
+name = "joy-node-graph"
+description = "Joy Engine node graphs: typed ports and parameters, wiring rules, cached evaluation, document repair, undo, and export file helpers."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+joy-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+indexmap.workspace = true
+thiserror.workspace = true
+png.workspace = true
+web-time.workspace = true
+
+# Architecture layer, enforced by `npm run check` (see `[workspace.metadata.joy]` in the workspace manifest).
+[package.metadata.joy]
+layer = "content"
+
+[lints]
+workspace = true

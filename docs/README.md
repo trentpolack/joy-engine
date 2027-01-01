@@ -9,8 +9,8 @@ Joy Engine is a Rust workspace shared by native games, WebAssembly games, and au
 - [Gameplay](gameplay.md), [game scripts](rust-game-script.md), [simulation and physics](rust-simulation.md), and [environment](environment.md).
 - [FORM](rust-form.md), [particles](particles.md), [terrain](terrain.md), and [content formats](rust-content.md).
 - [Input](input.md), [audio](audio.md), and [storage](rust-storage.md).
-- [Live tuning](tuning.md), [asset hot reload](hot-reload.md), the [console and profiling](console-and-profiling.md), and the [authoring kit](rust-authoring.md).
-- [Joy Editor](../editor/README.md) and [engine examples](../examples/README.md).
+- [Live tuning](tuning.md), [asset hot reload](hot-reload.md), the [console and profiling](console-and-profiling.md), the [authoring kit](rust-authoring.md), and [node graphs](node-graphs.md).
+- [Joy Editor](../editor/README.md), [MATERIAL LAB](../tools/material-lab/README.md), and [engine examples](../examples/README.md).
 - [Direct Taffy layout](rust-ui-layout.md): native layout trees, egui regions, and editor integration.
 - [Patch delivery](patch-delivery.md).
 - [Repository audit](repository-audit.md): repeatable maintenance checks and independent audit tests.

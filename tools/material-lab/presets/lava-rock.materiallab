@@ -1,0 +1,314 @@
+{
+  "assets": {},
+  "format": "joy-material-lab",
+  "graph": {
+    "edges": [
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n3",
+          "port": "a"
+        }
+      },
+      {
+        "from": {
+          "node": "n2",
+          "port": "out"
+        },
+        "to": {
+          "node": "n3",
+          "port": "b"
+        }
+      },
+      {
+        "from": {
+          "node": "n3",
+          "port": "out"
+        },
+        "to": {
+          "node": "n4",
+          "port": "in"
+        }
+      },
+      {
+        "from": {
+          "node": "n2",
+          "port": "out"
+        },
+        "to": {
+          "node": "n5",
+          "port": "in"
+        }
+      },
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n6",
+          "port": "in"
+        }
+      },
+      {
+        "from": {
+          "node": "n4",
+          "port": "out"
+        },
+        "to": {
+          "node": "n7",
+          "port": "baseColor"
+        }
+      },
+      {
+        "from": {
+          "node": "n3",
+          "port": "out"
+        },
+        "to": {
+          "node": "n7",
+          "port": "height"
+        }
+      },
+      {
+        "from": {
+          "node": "n6",
+          "port": "out"
+        },
+        "to": {
+          "node": "n7",
+          "port": "roughness"
+        }
+      },
+      {
+        "from": {
+          "node": "n5",
+          "port": "out"
+        },
+        "to": {
+          "node": "n7",
+          "port": "emissive"
+        }
+      },
+      {
+        "from": {
+          "node": "n7",
+          "port": "out"
+        },
+        "to": {
+          "node": "n8",
+          "port": "material"
+        }
+      }
+    ],
+    "next": 9,
+    "nodes": [
+      {
+        "id": "n1",
+        "label": "Rock",
+        "params": {
+          "balance": 0,
+          "contrast": 1,
+          "octaves": 6,
+          "roughness": 0.55,
+          "scale": 4,
+          "seed": 0,
+          "stretch": 1,
+          "style": "ridged"
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "material.noise"
+      },
+      {
+        "id": "n2",
+        "label": "Cracks",
+        "params": {
+          "edgeWidth": 0.07,
+          "jitter": 1,
+          "metric": "euclidean",
+          "mode": "cracks",
+          "scale": 5,
+          "seed": 0,
+          "softness": 0.5
+        },
+        "position": {
+          "x": 0,
+          "y": 240
+        },
+        "type": "material.cells"
+      },
+      {
+        "id": "n3",
+        "label": "Carve cracks",
+        "params": {
+          "mode": "subtract",
+          "opacity": 0.8
+        },
+        "position": {
+          "x": 260,
+          "y": 0
+        },
+        "type": "material.blend"
+      },
+      {
+        "id": "n4",
+        "label": "Basalt",
+        "params": {
+          "preset": "custom",
+          "ramp": [
+            {
+              "color": [
+                0.05,
+                0.045,
+                0.045
+              ],
+              "position": 0
+            },
+            {
+              "color": [
+                0.16,
+                0.14,
+                0.13
+              ],
+              "position": 0.6
+            },
+            {
+              "color": [
+                0.32,
+                0.29,
+                0.26
+              ],
+              "position": 1
+            }
+          ]
+        },
+        "position": {
+          "x": 520,
+          "y": -160
+        },
+        "type": "material.gradient-map"
+      },
+      {
+        "id": "n5",
+        "label": "Glow",
+        "params": {
+          "preset": "custom",
+          "ramp": [
+            {
+              "color": [
+                0,
+                0,
+                0
+              ],
+              "position": 0
+            },
+            {
+              "color": [
+                0.45,
+                0.03,
+                0
+              ],
+              "position": 0.35
+            },
+            {
+              "color": [
+                1,
+                0.32,
+                0.02
+              ],
+              "position": 0.75
+            },
+            {
+              "color": [
+                1,
+                0.8,
+                0.35
+              ],
+              "position": 1
+            }
+          ]
+        },
+        "position": {
+          "x": 520,
+          "y": 240
+        },
+        "type": "material.gradient-map"
+      },
+      {
+        "id": "n6",
+        "label": "Roughness",
+        "params": {
+          "gamma": 1,
+          "inHigh": 1,
+          "inLow": 0,
+          "outHigh": 0.95,
+          "outLow": 0.62
+        },
+        "position": {
+          "x": 520,
+          "y": 40
+        },
+        "type": "material.levels"
+      },
+      {
+        "id": "n7",
+        "params": {
+          "baseColor": [
+            0.75,
+            0.75,
+            0.75
+          ],
+          "emission": 1,
+          "emissive": [
+            0,
+            0,
+            0
+          ],
+          "height": 0.5,
+          "metallic": 0,
+          "occlusion": 1,
+          "opacity": 1,
+          "roughness": 0.5
+        },
+        "position": {
+          "x": 800,
+          "y": 0
+        },
+        "type": "material.compose"
+      },
+      {
+        "id": "n8",
+        "params": {
+          "alphaCutoff": 0.5,
+          "alphaMode": "OPAQUE",
+          "normalStrength": 1,
+          "occlusion": 0.8,
+          "occlusionRadius": 0.02,
+          "relief": 0.04
+        },
+        "position": {
+          "x": 1060,
+          "y": 0
+        },
+        "type": "material.output"
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Ridged basalt split by glowing cracks, built from noise, cells, blends and gradient maps the way a Joy Material Gen graph would be.",
+    "name": "Lava Rock"
+  },
+  "settings": {
+    "previewResolution": 512,
+    "resolution": 1024,
+    "seed": 0,
+    "tileSize": 2
+  },
+  "version": 1
+}

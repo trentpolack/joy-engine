@@ -2,8 +2,8 @@
 # Licensed under the MIT License.
 
 # Joy Editor on the Rust engine: the authoring workspace for game projects (content browser, document tabs, saves with
-# conflict handling, the level editor, and FORM EDITOR and JOYFX EDITOR as hosted tabs). Modules live in `src/` and
-# support the native application and browser build.
+# conflict handling, the level editor, and FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB as hosted tabs). Modules live in
+# `src/` and support the native application and browser build.
 #
 #   cargo run -p joy-editor -- --workspace=<hosting workspace>
 #   cargo test -p joy-editor
@@ -11,7 +11,7 @@
 
 [package]
 name = "joy-editor"
-description = "Joy Editor: the Joy Engine authoring workspace for levels, reusable objects, FORM meshes, and particle effects."
+description = "Joy Editor: the Joy Engine authoring workspace for levels, reusable objects, FORM meshes, materials, and particle effects."
 version = "0.1.0"
 edition.workspace = true
 rust-version.workspace = true
@@ -32,6 +32,10 @@ joy-engine = { workspace = true, features = ["authoring"] }
 # Hosted as tabs through `joy_engine::development::AuthoringTool`, without their own browser entry points.
 form-editor = { path = "../tools/form-editor", default-features = false }
 joyfx-editor = { path = "../tools/joyfx-editor", default-features = false }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# MATERIAL LAB is native only, as is editing project files.
+material-lab = { path = "../tools/material-lab" }
 
 [lints]
 workspace = true

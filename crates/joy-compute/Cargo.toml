@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Trent Polack. All Rights Reserved.
+# Licensed under the MIT License.
+
+# Joy Engine GPU compute for authoring tools: a windowless wgpu device, WGSL kernels compiled once and cached, a command
+# recorder, pooled buffers and textures, and readback. Nodes of a `joy-node-graph` graph run on it.
+#
+#   cargo test -p joy-compute
+
+[package]
+name = "joy-compute"
+description = "Joy Engine GPU compute for authoring tools: a windowless device, cached WGSL kernels, a command recorder, pooled resources, and readback."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+# The crate is empty in WebAssembly builds: browsers don't allow blocking on the GPU.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+joy-node-graph.workspace = true
+wgpu.workspace = true
+pollster.workspace = true
+thiserror.workspace = true
+log.workspace = true
+
+# Architecture layer, enforced by `npm run check` (see `[workspace.metadata.joy]` in the workspace manifest).
+[package.metadata.joy]
+layer = "rendering"
+
+[lints]
+workspace = true

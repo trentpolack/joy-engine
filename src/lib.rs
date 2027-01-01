@@ -15,8 +15,8 @@
 //! | --- | --- | --- |
 //! | foundation | [`core`] (`joy-core`), [`scripting`] (`joy-core`), [`render_types`] (`joy-render-types`) | Math, transforms, colors, seeded random, primitive shapes, script language information; GPU-free meshes, materials, and lights |
 //! | simulation | [`environment`] (`joy-environment`), [`terrain`] (`joy-terrain`), [`physics`] (`joy-physics`), [`gameplay`] (`joy-gameplay`), `game_script` (`joy-game-script`) | Solar time and wind, terrain heightfields, tile pyramids, streaming, detail, and craters, rigid bodies, entities, controllers, levels, sandboxed Lua game scripts (`game-script` feature) |
-//! | content | [`dcc`] (`joy-dcc-gltf`), [`form`] (`joy-form`), [`particles`] (`joy-fx`), [`project`] (`joy-project`) | GLB and glTF mesh import, the FORM procedural modeling language (renderer-free geometry), `.joyfx` particle documents, scripts, and simulation, project manifests |
-//! | rendering | [`rendering`] (`joy-renderer`, `joy-scene`) | The wgpu renderer every game, tool, and preview draws with, including particle drawing, and the scene presentation of levels, FORM meshes, and effects |
+//! | content | [`dcc`] (`joy-dcc-gltf`), [`form`] (`joy-form`), [`particles`] (`joy-fx`), [`project`] (`joy-project`), [`node_graph`] (`joy-node-graph`) | GLB and glTF mesh import, the FORM procedural modeling language (renderer-free geometry), `.joyfx` particle documents, scripts, and simulation, project manifests, node graphs and their documents |
+//! | rendering | [`rendering`] (`joy-renderer`, `joy-scene`), `compute` (`joy-compute`, native only) | The wgpu renderer every game, tool, and preview draws with, including particle drawing, the scene presentation of levels, FORM meshes, and effects, and GPU compute for authoring tools |
 //! | platform | [`runtime`] (`joy-app`, `joy-input`, `joy-audio`, `joy-storage`, `joy-ui`), [`development`] (`joy-devtools`, `joy-authoring`) | The game shell, frame phases, embedded game assets, input and gamepads, audio, storage, egui UI and theme, dev tools, the authoring kit, browser glue |
 //!
 //! Cargo features decide what a build ships:
@@ -24,8 +24,8 @@
 //!   panels, live tuning, and effect editors. Without it the shell compiles no development UI; [`Frame::dev_tools`] is an
 //!   inert [`DevTools`] that accepts published values, and [`runtime::development_dock_height`] is zero, so game code
 //!   needs `#[cfg(feature = "devtools")]` only around the editors it attaches.
-//! - `authoring`: the authoring kit, native file dialogs, and `project` manifests behind Joy Editor, FORM EDITOR, and
-//!   JOYFX EDITOR (implies `devtools`).
+//! - `authoring`: the authoring kit, native file dialogs, [`node_graph`], `compute`, and `project` manifests behind Joy
+//!   Editor, FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB (implies `devtools`).
 //! - `game-script`: sandboxed Lua game scripts (`game_script`). `test-support`: golden-file helpers (`testing`).
 //!
 //! Games depend on the facade with `default-features = false` and turn `devtools` on through a default feature of their
@@ -105,9 +105,16 @@ pub use joy_dcc_gltf as dcc;
 pub use joy_form as form;
 #[doc(inline)]
 #[cfg(feature = "authoring")]
+pub use joy_node_graph as node_graph;
+#[doc(inline)]
+#[cfg(feature = "authoring")]
 pub use joy_project as project;
 
 // Rendering.
+#[doc(inline)]
+#[cfg(all(feature = "authoring", not(target_arch = "wasm32")))]
+pub use joy_compute as compute;
+
 /// The renderer every game, tool, and preview draws with (`joy-renderer`), plus scene presentation for levels, FORM
 /// meshes, and per-entity particle effects (`joy-scene`), in one place for games and tools.
 pub mod rendering {

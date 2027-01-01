@@ -1,5 +1,5 @@
 # Rust Authoring Kit
-The authoring kit is the shared egui toolkit that FORM EDITOR, JOYFX EDITOR, and Joy Editor build their UI from. It is the `joy-authoring` crate (platform layer), reached through the engine's `development` module with the facade's `authoring` feature (which the editor and tools enable; games never do, so their builds carry no file dialogs or authoring widgets), and includes the [`AuthoringTool`](../crates/joy-authoring/src/authoring_tool.rs) hosting contract, so tools depend only on `joy-engine`. Its egui widgets use explicit ownership: controls borrow authored values and return what happened, and tools own their documents.
+The authoring kit is the shared egui toolkit that FORM EDITOR, JOYFX EDITOR, MATERIAL LAB, and Joy Editor build their UI from. It is the `joy-authoring` crate (platform layer), reached through the engine's `development` module with the facade's `authoring` feature (which the editor and tools enable; games never do, so their builds carry no file dialogs or authoring widgets), and includes the [`AuthoringTool`](../crates/joy-authoring/src/authoring_tool.rs) hosting contract, so tools depend only on `joy-engine`. Its egui widgets use explicit ownership: controls borrow authored values and return what happened, and tools own their documents.
 
 Keep tool UI in modules separate from document and model logic; the kit follows the same split (`lab_values.rs` holds the UI-free rules behind `lab_controls.rs`), so a later UI technology change touches only UI modules.
 
@@ -101,6 +101,9 @@ editor.go_to_line(error.line as usize);
 - **Read-only** views (`.read_only()` with `show_read_only`, for JSON) keep highlighting and selection with language tools off, on the surface fill.
 
 The catalogs are the engine's: `form::form_language_catalog()` and `particles::particle_language_catalog()`, both returning `scripting::ScriptLanguageCatalog`.
+
+## Node Graphs
+`development::graph_editor` is the canvas, node library, and inspector for node-graph tools, over the graph model in `joy_engine::node_graph`. See [Node Graphs](node-graphs.md).
 
 ## Viewport Input
 `viewport_input(ui, rect, id)` reads camera gestures for a 3D viewport: a captured drag that orbits with the primary button and pans with Shift or any other button (the mode is fixed when the drag begins), wheel zoom in page pixels (positive toward the author), a primary click without modifiers or movement (for picking), and F, 0, and arrow shortcuts while the viewport has keyboard focus. Pressing the viewport focuses it and locks the arrow keys to it, so shortcuts never reach text fields. The caller maps `ViewportActions` onto its own camera.

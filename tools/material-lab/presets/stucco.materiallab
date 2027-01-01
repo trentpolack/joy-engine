@@ -1,0 +1,76 @@
+{
+  "assets": {},
+  "format": "joy-material-lab",
+  "graph": {
+    "edges": [
+      {
+        "from": {
+          "node": "n1",
+          "port": "out"
+        },
+        "to": {
+          "node": "n2",
+          "port": "material"
+        }
+      }
+    ],
+    "next": 3,
+    "nodes": [
+      {
+        "id": "n1",
+        "params": {
+          "bumps": 0.7,
+          "color": [
+            0.82,
+            0.76,
+            0.64
+          ],
+          "cracks": 0.15,
+          "pores": 0.5,
+          "roughness": 0.85,
+          "seed": 0,
+          "stainColor": [
+            0.5,
+            0.44,
+            0.35
+          ],
+          "stains": 0.3,
+          "style": "stucco",
+          "variation": 0.5
+        },
+        "position": {
+          "x": 0,
+          "y": 0
+        },
+        "type": "material.surface.plaster"
+      },
+      {
+        "id": "n2",
+        "params": {
+          "alphaCutoff": 0.5,
+          "alphaMode": "OPAQUE",
+          "normalStrength": 1,
+          "occlusion": 0.8,
+          "occlusionRadius": 0.02,
+          "relief": 0.03
+        },
+        "position": {
+          "x": 200,
+          "y": 0
+        },
+        "type": "material.output"
+      }
+    ]
+  },
+  "metadata": {
+    "description": "Warm painted stucco with a trowelled texture, a few hairline cracks and rain stains: one surface node.",
+    "name": "Stucco"
+  },
+  "settings": {
+    "previewResolution": 512,
+    "resolution": 1024,
+    "seed": 0,
+    "tileSize": 2
+  },
+  "version": 1
+}

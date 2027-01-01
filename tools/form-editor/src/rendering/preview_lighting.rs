@@ -1,24 +1,16 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Preview-only inspection lighting and the procedural studio environment.
+//! Preview-only inspection lighting over the engine's studio (`rendering::prepare_studio_environment`).
 //!
-//! These settings light the preview alone: they never enter a document, a `.forminst` save, or an export. The studio
-//! environment is an original equirectangular image (two soft panels over a floor-to-ceiling gradient) that the engine
-//! integrates into image-based lighting once; intensity and rotation are per-frame inputs that reuse it.
-use joy_engine::core::LinearColor;
+//! These settings light the preview alone: they never enter a document, a `.forminst` save, or an export.
+
 use joy_engine::math::DVec3;
-use joy_engine::math::deterministic;
 use joy_engine::rendering::{
-    EnvironmentMapOptions,
+    STUDIO_KEY_DIRECTION,
+    STUDIO_KEY_INTENSITY,
     ShadowQuality,
 };
-
-/// Editor-only ambient irradiance under the studio light.
-pub const EDITOR_AMBIENT: f32 = 0.03;
-
-/// Linear background behind the preview.
-pub const EDITOR_BACKGROUND: LinearColor = LinearColor::rgb(0.08, 0.10, 0.13);
 
 /// Every preview lighting setting.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -49,13 +41,13 @@ pub struct PreviewLightingSettings {
 
 /// The inspection defaults (`DEFAULT_PREVIEW_LIGHTING`).
 pub const DEFAULT_PREVIEW_LIGHTING: PreviewLightingSettings = PreviewLightingSettings {
-    direction_x: 0.35,
-    direction_y: 0.85,
-    direction_z: 0.4,
+    direction_x: STUDIO_KEY_DIRECTION[0],
+    direction_y: STUDIO_KEY_DIRECTION[1],
+    direction_z: STUDIO_KEY_DIRECTION[2],
     color_r: 1.0,
     color_g: 1.0,
     color_b: 1.0,
-    intensity: 3.0,
+    intensity: STUDIO_KEY_INTENSITY,
     environment_intensity: 1.0,
     environment_rotation: 0.0,
     casts_shadow: true,
@@ -230,75 +222,6 @@ impl PreviewLightingSettings {
         let length = DVec3::new(self.direction_x, self.direction_y, self.direction_z).length().max(1e-12);
         [(self.direction_x / length) as f32, (self.direction_y / length) as f32, (self.direction_z / length) as f32]
     }
-}
-
-/// The studio image's size and lights (`STUDIO_ENVIRONMENT`).
-pub struct StudioEnvironment {
-    /// Width in pixels.
-    pub width: u32,
-    /// Height in pixels.
-    pub height: u32,
-    /// Radiance at the bottom row.
-    pub floor: f64,
-    /// Radiance at the top row.
-    pub ceiling: f64,
-    /// Panel radiance multiplier.
-    pub panel_power: f64,
-    /// Panel half-width as a fraction of the longitude.
-    pub panel_width: f64,
-    /// Panel half-height as a fraction of the latitude.
-    pub panel_height: f64,
-    /// Panel centers as longitude fractions.
-    pub panels: [f64; 2],
-    /// Panel linear colors.
-    pub panel_colors: [[f64; 3]; 2],
-}
-
-/// The studio FORM EDITOR lights its preview with.
-pub const STUDIO_ENVIRONMENT: StudioEnvironment = StudioEnvironment {
-    width: 256,
-    height: 128,
-    floor: 0.045,
-    ceiling: 0.22,
-    panel_power: 7.0,
-    panel_width: 0.08,
-    panel_height: 0.55,
-    panels: [0.12, 0.58],
-    panel_colors: [[1.0, 0.89, 0.74], [0.65, 0.8, 1.0]],
-};
-
-/// Integration settings for the studio: the engine defaults (a 128-texel specular cube and 64 filtered samples).
-pub fn studio_environment_options() -> EnvironmentMapOptions {
-    EnvironmentMapOptions::default()
-}
-
-/// Generate the studio's linear HDR equirectangular RGBA pixels, top row first.
-pub fn create_studio_pixels() -> Vec<f32> {
-    let config = &STUDIO_ENVIRONMENT;
-    let (width, height) = (config.width as usize, config.height as usize);
-    let mut data = vec![0.0_f32; width * height * 4];
-    for y in 0..height {
-        let latitude = (y as f64 + 0.5) / height as f64;
-        let ambient = config.floor + ((config.ceiling - config.floor) * (1.0 - latitude));
-        for x in 0..width {
-            let longitude = (x as f64 + 0.5) / width as f64;
-            let offset = ((y * width) + x) * 4;
-            for channel in 0..3 {
-                let mut radiance = ambient;
-                for (panel, center) in config.panels.iter().enumerate() {
-                    let distance = (longitude - center).abs().min(1.0 - (longitude - center).abs());
-                    let vertical = (latitude - 0.38) / config.panel_height;
-                    let shape = deterministic::exp(
-                        -deterministic::powi(distance / config.panel_width, 8) - deterministic::powi(vertical, 8),
-                    );
-                    radiance += config.panel_power * config.panel_colors[panel][channel] * shape;
-                }
-                data[offset + channel] = radiance as f32;
-            }
-            data[offset + 3] = 1.0;
-        }
-    }
-    data
 }
 
 /// The display name of an engine shadow preset.

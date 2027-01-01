@@ -27,7 +27,7 @@ pub struct EguiLayer {
     state: egui_winit::State,
     #[cfg(target_arch = "wasm32")]
     state: crate::web_input::WebEguiInput,
-    painter: egui_wgpu::Renderer,
+    painter: UiPainter,
     /// Present for extended linear outputs, where egui paints into an intermediate first.
     composite: Option<LinearComposite>,
 }
@@ -57,7 +57,7 @@ impl EguiLayer {
             LinearComposite::new(gpu.device(), gpu.queue(), output_format, display.effective_sdr_white_level())
         });
         let painter_format = if composite.is_some() { INTERFACE_FORMAT } else { output_format };
-        let painter = egui_wgpu::Renderer::new(gpu.device(), painter_format, egui_wgpu::RendererOptions::default());
+        let painter = UiPainter::new(gpu.device(), painter_format);
         Self {
             context,
             state,
@@ -126,14 +126,14 @@ impl EguiLayer {
         self.state.handle_platform_output(window, platform_output);
 
         let Some(composite) = &mut self.composite else {
-            paint_output(&mut self.painter, gpu, &self.context, encoder, output, size_in_pixels, full_output);
+            self.painter.paint(gpu, &self.context, encoder, output, size_in_pixels, full_output);
             return;
         };
 
         // Extended linear output: paint into the cleared intermediate, then blend it over the scene.
         let interface = composite.interface_view(gpu.device(), size_in_pixels);
         clear_interface(encoder, interface);
-        paint_output(&mut self.painter, gpu, &self.context, encoder, interface, size_in_pixels, full_output);
+        self.painter.paint(gpu, &self.context, encoder, interface, size_in_pixels, full_output);
         composite.composite(encoder, output);
     }
 }
@@ -155,49 +155,69 @@ fn clear_interface(encoder: &mut wgpu::CommandEncoder, interface: &wgpu::Texture
     });
 }
 
-/// Tessellate one UI pass's output and paint it over `output` with `painter`, consuming every texture update (uploads
-/// before painting, frees after), as egui requires. Shared by the windowed shell and `HeadlessShell`.
-pub fn paint_output(
-    painter: &mut egui_wgpu::Renderer,
-    gpu: &GpuContext,
-    context: &egui::Context,
-    encoder: &mut wgpu::CommandEncoder,
-    output: &wgpu::TextureView,
-    size_in_pixels: [u32; 2],
-    full_output: egui::FullOutput,
-) {
-    let pixels_per_point = full_output.pixels_per_point;
-    let primitives = context.tessellate(full_output.shapes, pixels_per_point);
-    let screen = egui_wgpu::ScreenDescriptor {
-        size_in_pixels,
-        pixels_per_point,
-    };
-    let mut textures = full_output.textures_delta;
-    for (id, deltas) in textures.set.drain() {
-        for delta in &deltas {
-            painter.update_texture(gpu.device(), gpu.queue(), id, delta);
+/// Paints egui's output with wgpu, and owns the textures it draws. Shared by the windowed shell and `HeadlessShell`.
+pub struct UiPainter {
+    renderer: egui_wgpu::Renderer,
+    /// Textures egui freed in the last painted pass. That pass may still have drawn them, and freeing destroys them, so
+    /// they stay until the next one: its commands have been submitted by then.
+    retired: Vec<egui::TextureId>,
+}
+
+impl UiPainter {
+    /// A painter for targets of `format`.
+    pub fn new(device: &wgpu::Device, format: wgpu::TextureFormat) -> Self {
+        Self {
+            renderer: egui_wgpu::Renderer::new(device, format, egui_wgpu::RendererOptions::default()),
+            retired: Vec::new(),
         }
     }
-    painter.update_buffers(gpu.device(), gpu.queue(), encoder, &primitives, &screen);
-    {
-        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: Some("egui"),
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view: output,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Load,
-                    store: wgpu::StoreOp::Store,
-                },
-                depth_slice: None,
-            })],
-            ..Default::default()
-        });
-        let mut pass = pass.forget_lifetime();
-        painter.render(&mut pass, &primitives, &screen);
-    }
-    for id in textures.free.drain() {
-        painter.free_texture(&id);
+
+    /// Tessellate one UI pass's output and paint it over `output`, consuming every texture update. The caller submits
+    /// `encoder` before painting the next pass.
+    pub fn paint(
+        &mut self,
+        gpu: &GpuContext,
+        context: &egui::Context,
+        encoder: &mut wgpu::CommandEncoder,
+        output: &wgpu::TextureView,
+        size_in_pixels: [u32; 2],
+        full_output: egui::FullOutput,
+    ) {
+        for id in self.retired.drain(..) {
+            self.renderer.free_texture(&id);
+        }
+
+        let pixels_per_point = full_output.pixels_per_point;
+        let primitives = context.tessellate(full_output.shapes, pixels_per_point);
+        let screen = egui_wgpu::ScreenDescriptor {
+            size_in_pixels,
+            pixels_per_point,
+        };
+        let mut textures = full_output.textures_delta;
+        for (id, deltas) in textures.set.drain() {
+            for delta in &deltas {
+                self.renderer.update_texture(gpu.device(), gpu.queue(), id, delta);
+            }
+        }
+        self.renderer.update_buffers(gpu.device(), gpu.queue(), encoder, &primitives, &screen);
+        {
+            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("egui"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: output,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Load,
+                        store: wgpu::StoreOp::Store,
+                    },
+                    depth_slice: None,
+                })],
+                ..Default::default()
+            });
+            let mut pass = pass.forget_lifetime();
+            self.renderer.render(&mut pass, &primitives, &screen);
+        }
+        self.retired.extend(textures.free.drain());
     }
 }
 

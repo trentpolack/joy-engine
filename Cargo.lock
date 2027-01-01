@@ -438,6 +438,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "color_quant"
+version = "1.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3d7b894f5411737b7867f4827955924d7c254fc9f4d91a6aad6b097804b1018b"
+
+[[package]]
 name = "colorchoice"
 version = "1.0.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1023,6 +1029,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "gif"
+version = "0.14.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee8cfcc411d9adbbaba82fb72661cc1bcca13e8bba98b364e62b2dba8f960159"
+dependencies = [
+ "color_quant",
+ "weezl",
+]
+
+[[package]]
 name = "gilrs"
 version = "0.11.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1262,10 +1278,15 @@ checksum = "85ab80394333c02fe689eaf900ab500fbd0c2213da414687ebf995a65d5a6104"
 dependencies = [
  "bytemuck",
  "byteorder-lite",
+ "color_quant",
+ "gif",
+ "image-webp",
  "moxcms",
  "num-traits",
  "png",
  "tiff",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]
@@ -1443,7 +1464,6 @@ dependencies = [
  "console_error_panic_hook",
  "console_log",
  "egui",
- "egui-wgpu",
  "env_logger",
  "image",
  "joy-core",
@@ -1488,6 +1508,7 @@ dependencies = [
  "joy-core",
  "joy-form",
  "joy-fx",
+ "joy-node-graph",
  "joy-storage",
  "joy-ui",
  "js-sys",
@@ -1499,6 +1520,17 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "joy-compute"
+version = "1.0.0"
+dependencies = [
+ "joy-node-graph",
+ "log",
+ "pollster",
+ "thiserror 2.0.21",
+ "wgpu",
 ]
 
 [[package]]
@@ -1559,6 +1591,7 @@ dependencies = [
  "form-editor",
  "joy-engine",
  "joyfx-editor",
+ "material-lab",
 ]
 
 [[package]]
@@ -1570,6 +1603,7 @@ dependencies = [
  "joy-app",
  "joy-audio",
  "joy-authoring",
+ "joy-compute",
  "joy-core",
  "joy-dcc-gltf",
  "joy-devtools",
@@ -1579,6 +1613,7 @@ dependencies = [
  "joy-game-script",
  "joy-gameplay",
  "joy-input",
+ "joy-node-graph",
  "joy-physics",
  "joy-project",
  "joy-render-types",
@@ -1670,6 +1705,19 @@ dependencies = [
  "wasm-bindgen",
  "web-sys",
  "winit",
+]
+
+[[package]]
+name = "joy-node-graph"
+version = "1.0.0"
+dependencies = [
+ "indexmap",
+ "joy-core",
+ "png",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "web-time",
 ]
 
 [[package]]
@@ -1961,6 +2009,18 @@ name = "mach2"
 version = "0.6.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dae608c151f68243f2b000364e1f7b186d9c29845f7d2d85bd31b9ad77ad552b"
+
+[[package]]
+name = "material-lab"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "indexmap",
+ "joy-engine",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
 
 [[package]]
 name = "matrixmultiply"
