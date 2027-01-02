@@ -3,15 +3,27 @@
 
 //! A page whose regions are built from code with the controls in this crate.
 
-use joy_core::math::Vec2;
+use joy_core::math::{
+    Rect,
+    Vec2,
+};
 use joy_game_ui::{
     GamePage,
     PageUi,
 };
-use joy_ui::theme::Palette;
+use joy_ui::theme::{
+    Palette,
+    STYLE_TOKENS,
+};
 
 use crate::controls::ELEMENT_ID;
 use crate::fields::PageFields;
+use crate::shortcut::{
+    HistoryStep,
+    Shortcut,
+    take_history_step,
+    take_shortcut,
+};
 
 /// The class of what fills a region, which every style rule is nested under.
 const WORKSPACE: &str = "workspace";
@@ -19,10 +31,9 @@ const WORKSPACE: &str = "workspace";
 const REGION: &str = "page-region";
 /// The class of an open menu's or drop-down's popup in the widget library.
 const POPUP: &str = "ru-popup";
-/// What the style sheets call the palette's colors, before their names.
-const COLOR_PROPERTY: &str = "--joy-color-";
 /// The page's own files, beside the style sheets its owner adds.
 const PAGE_FILE: &str = "page.html";
+const TOKEN_STYLES: &str = "tokens.css";
 const SHARED_STYLES: &str = "controls.css";
 /// The icon the style sheet draws a menu of more actions with.
 const MORE_ICON: &str = "more.svg";
@@ -53,7 +64,7 @@ impl ControlPage {
     pub fn new(name: &str, regions: &[&str], styles: &[PageStyles<'_>]) -> Self {
         let link = |file: &str| format!("<link rel=\"stylesheet\" href=\"{file}\">");
         let links: String =
-            std::iter::once(SHARED_STYLES).chain(styles.iter().map(|sheet| sheet.file)).map(link).collect();
+            [TOKEN_STYLES, SHARED_STYLES].into_iter().chain(styles.iter().map(|sheet| sheet.file)).map(link).collect();
         let bodies: String =
             regions.iter().map(|region| format!("<div {ELEMENT_ID}=\"{region}\" class=\"{REGION}\"></div>")).collect();
         let markup = format!(
@@ -65,6 +76,7 @@ impl ControlPage {
             let file = path.rsplit('/').next().unwrap_or(path);
             match file {
                 PAGE_FILE => Ok(markup.clone()),
+                TOKEN_STYLES => Ok(STYLE_TOKENS.to_owned()),
                 SHARED_STYLES => Ok(include_str!("../assets/controls.css").to_owned()),
                 MORE_ICON => Ok(include_str!("../assets/more.svg").to_owned()),
                 _ => styles
@@ -97,7 +109,10 @@ impl ControlPage {
     ) -> Output {
         let fields = &mut self.fields;
         let begins = !std::mem::replace(&mut self.begun, true);
-        let colors = palette_style(palette);
+        if begins {
+            fields.keys = std::mem::take(self.page.unused_keys());
+        }
+        let colors = palette.style();
         let output = self.page.build(id, |ui| {
             if begins {
                 fields.begin_frame(ui);
@@ -117,6 +132,7 @@ impl ControlPage {
     /// End the frame: hand the page what its fields asked for, such as the keyboard focus and copied text.
     pub fn finish(&mut self) {
         self.begun = false;
+        *self.page.unused_keys() = std::mem::take(&mut self.fields.keys);
         self.fields.end_frame(&mut self.page);
         if let Some(name) = self.fields.take_focus() {
             self.page.focus(&name);
@@ -124,9 +140,18 @@ impl ControlPage {
     }
 
     /// Where the control or slot called `name` was last drawn, in logical points; `None` when it is not on the page.
-    pub fn rect(&self, name: &str) -> Option<egui::Rect> {
-        let rect = self.page.element_rect(name)?;
-        Some(egui::Rect::from_min_size(egui::pos2(rect.min.x, rect.min.y), egui::vec2(rect.size.x, rect.size.y)))
+    pub fn rect(&self, name: &str) -> Option<Rect> {
+        self.page.element_rect(name)
+    }
+
+    /// [`PageFields::take_shortcut`] for code that runs before or after the page is built.
+    pub fn take_shortcut(&mut self, shortcut: Shortcut) -> bool {
+        take_shortcut(self.page.unused_keys(), shortcut)
+    }
+
+    /// [`PageFields::take_history_step`] for code that runs before or after the page is built.
+    pub fn take_history_step(&mut self) -> Option<HistoryStep> {
+        take_history_step(self.page.unused_keys())
     }
 
     /// Whether the page covers `point` (logical points), so what is under it should ignore the pointer there.
@@ -148,15 +173,6 @@ impl ControlPage {
     pub fn fields(&mut self) -> &mut PageFields {
         &mut self.fields
     }
-}
-
-/// The custom properties that give the style sheets `palette`'s colors.
-fn palette_style(palette: &Palette) -> String {
-    let declaration = |(name, color): (&str, egui::Color32)| {
-        let [red, green, blue, _] = color.to_array();
-        format!("{COLOR_PROPERTY}{}: #{red:02x}{green:02x}{blue:02x}", name.replace('_', "-"))
-    };
-    palette.named_colors().into_iter().map(declaration).collect::<Vec<_>>().join("; ")
 }
 
 #[cfg(test)]

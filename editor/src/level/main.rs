@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use joy_engine::core::{
     RandomSource,
     SeededRandom,
+    json_number,
 };
 use joy_engine::form::{
     CompiledScript,
@@ -73,7 +74,6 @@ use crate::interaction::numeric_controls::{
     FieldDrafts,
     NumberBounds,
     display_number,
-    json_number,
     parse_number,
 };
 use crate::interaction::viewport_input::snap_point;

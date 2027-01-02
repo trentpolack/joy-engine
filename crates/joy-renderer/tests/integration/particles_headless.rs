@@ -7,7 +7,7 @@
 //! and arcade frames place particles between their translucent layers in the games' display-color convention.
 //!
 //! Needs a GPU adapter (a software adapter such as llvmpipe is enough); without one each test prints a message and
-//! returns. Set `JOY_RENDER_CAPTURE_DIR` to keep PNG captures of the shape, blend, and arcade scenes. Native only.
+//! returns. Set `JOY_CAPTURE_DIR` to keep PNG captures of the shape, blend, and arcade scenes. Native only.
 #![cfg(not(target_arch = "wasm32"))]
 
 use joy_core::LinearColor;
@@ -165,9 +165,9 @@ fn render(
     (target.read_rgba(gpu).expect("readback"), renderer)
 }
 
-/// Keep `pixels` as `name` when `JOY_RENDER_CAPTURE_DIR` is set.
+/// Keep `pixels` as `name` when `JOY_CAPTURE_DIR` is set.
 fn save_capture(name: &str, pixels: &[u8], size: (u32, u32)) {
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
+    if let Ok(directory) = std::env::var("JOY_CAPTURE_DIR") {
         std::fs::create_dir_all(&directory).expect("capture directory");
         let path = std::path::Path::new(&directory).join(name);
         image::save_buffer(&path, pixels, size.0, size.1, image::ColorType::Rgba8).expect("png written");
@@ -271,7 +271,7 @@ fn every_shape_and_blend_mode_covers_its_particle_and_blends_as_authored() {
     assert!(premultiplied[0] > soft(alpha_y)[0], "premultiplied RGB is not weighted by alpha again");
 
     // The single-row scene the CPU triangle path was captured with, for review against it.
-    if std::env::var("JOY_RENDER_CAPTURE_DIR").is_ok() {
+    if std::env::var("JOY_CAPTURE_DIR").is_ok() {
         let definition = shapes_definition(&[(ParticleBlend::Alpha, 0.0)]);
         let effect = ParticleEffect::new(&definition, ParticleEffectOptions::default()).unwrap();
         let mut textures = ParticleTextureSet::new();
@@ -515,7 +515,7 @@ fn arcade_frames_place_particles_between_their_layers_in_the_games_color_convent
     assert!(covered[2] > covered[0] + 60, "triangles above the sort point draw over particles: {covered:?}");
 
     // The arcade effects in the games' color convention, for review against the games' captures.
-    if std::env::var("JOY_RENDER_CAPTURE_DIR").is_ok() {
+    if std::env::var("JOY_CAPTURE_DIR").is_ok() {
         let (width, height) = (960_u32, 480_u32);
         particles.clear();
         let blast = arcade_effect("cultivation-burst.joyfx", 240.0, 240.0, 9);

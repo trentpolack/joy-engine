@@ -53,12 +53,8 @@ pub use session::{
     asset_id,
 };
 
+use joy_core::color::Color;
 use std::path::Path;
-
-use egui::{
-    Color32,
-    Context,
-};
 
 use joy_node_graph::io::bytes_to_base64;
 use joy_node_graph::{
@@ -75,6 +71,7 @@ use crate::file_dialogs::{
     OpenedFile,
 };
 use crate::page::{
+    HistoryStep,
     PageFields,
     PagePicture,
     PageUi,
@@ -217,7 +214,7 @@ impl ParamEdit {
 /// their own.
 pub trait EditorHost<S> {
     /// The accent for a node category: the stripe on a node's header and the category's heading in the library.
-    fn category_color(&self, _category: &str) -> Color32 {
+    fn category_color(&self, _category: &str) -> Color {
         colors::muted()
     }
 
@@ -274,23 +271,14 @@ pub trait EditorHost<S> {
 
 impl<S> EditorHost<S> for () {}
 
-/// Handles Ctrl/⌘-Z (undo) and Shift-Ctrl/⌘-Z or Ctrl-Y (redo) for the session, unless a text field has focus (it has
-/// its own undo). Call it once per frame. egui matches shortcuts ignoring an extra Shift, so redo has to be checked
-/// first, which this does.
-pub fn undo_shortcuts<S: Clone + PartialEq, T>(context: &Context, session: &mut EditorSession<S, T>) {
-    if context.text_edit_focused() {
-        return;
-    }
-    let (redo, undo) = context.input_mut(|input| {
-        let redo = input.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)
-            || input.consume_key(egui::Modifiers::CTRL, egui::Key::Y);
-        (redo, !redo && input.consume_key(egui::Modifiers::COMMAND, egui::Key::Z))
-    });
-    if redo {
-        session.redo();
-    } else if undo {
-        session.undo();
-    }
+/// Undo or redo in `session` when its keys were pressed and no text field had a use for them, as one with its own history
+/// does. Call it once per frame.
+pub fn undo_shortcuts<S: Clone + PartialEq, T>(fields: &mut PageFields, session: &mut EditorSession<S, T>) {
+    match fields.take_history_step() {
+        Some(HistoryStep::Undo) => session.undo(),
+        Some(HistoryStep::Redo) => session.redo(),
+        None => false,
+    };
 }
 
 #[cfg(test)]

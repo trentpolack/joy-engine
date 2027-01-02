@@ -22,9 +22,9 @@ use crate::page::{
     page_viewport,
 };
 
-/// Draws pages into presentation views of one format; owned by the shell beside its egui layer.
+/// Draws pages into presentation views of one format; owned by the shell.
 ///
-/// Page white is SDR white on every output, as egui's is: extended linear (scRGB) targets draw through the interface
+/// Page white is SDR white on every output: extended linear (scRGB) targets draw through the interface
 /// composite, and the other encodings take the page's sRGB-encoded output as it is. WebGPU and native devices keep the
 /// page's records in storage buffers; WebGL 2 has none, so Ruin keeps them in textures there.
 pub struct GameUiLayer {

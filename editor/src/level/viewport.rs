@@ -22,6 +22,7 @@ use joy_engine::gameplay::{
     component_type,
 };
 use joy_engine::math::{
+    Rect,
     Vec2,
     Vec3,
 };
@@ -56,27 +57,6 @@ use crate::interaction::viewport_input::{
     snap_point,
     snap_value,
 };
-
-/// A rectangle of the window in logical pixels with a top-left origin.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct ViewRegion {
-    /// Top-left corner.
-    pub origin: Vec2,
-    /// Width and height.
-    pub size: Vec2,
-}
-
-impl ViewRegion {
-    /// Whether `point` lies inside the region.
-    pub fn contains(&self, point: Vec2) -> bool {
-        point.cmpge(self.origin).all() && point.cmplt(self.origin + self.size).all()
-    }
-
-    /// The region's center.
-    pub fn center(&self) -> Vec2 {
-        self.origin + (self.size * 0.5)
-    }
-}
 
 /// A move-gizmo handle.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -149,7 +129,7 @@ pub struct LevelViewport {
 
     // Window placement, refreshed by the UI every frame.
     /// The viewport's rectangle in the window.
-    pub region: ViewRegion,
+    pub region: Rect,
     /// The window size in logical pixels.
     pub viewport_size: Vec2,
 
@@ -179,7 +159,7 @@ impl LevelViewport {
             snap: 1.0,
             tool: LevelTool::Select,
             effects: SceneEffectsControls::new(),
-            region: ViewRegion::default(),
+            region: Rect::ZERO,
             viewport_size: Vec2::ZERO,
             drag: None,
             selected: None,
@@ -267,7 +247,7 @@ impl LevelViewport {
 
     /// The camera mapped onto the viewport region.
     pub fn region_camera(&self) -> RegionCamera<'_, OrbitCamera> {
-        RegionCamera::new(&self.camera, self.viewport_size, self.region.origin, self.region.size)
+        RegionCamera::new(&self.camera, self.viewport_size, self.region.min, self.region.size())
     }
 
     /// The world ray through a window point.
@@ -436,12 +416,12 @@ impl LevelViewport {
         let basis = self.camera.basis();
         let post_process = self.effects.with_bloom_choice(self.post_process.resolve(basis.eye));
         target.renderer().set_post_process(post_process);
-        let grid: Vec<_> = if self.show_grid && self.region.size.y > 0.0 {
+        let grid: Vec<_> = if self.show_grid && self.region.height() > 0.0 {
             let view = EditorGridView {
                 target: self.camera.target.to_array().map(f64::from),
                 backward: basis.backward.to_array().map(f64::from),
                 distance: f64::from(self.camera.distance),
-                viewport_height_pixels: f64::from(self.region.size.y.max(1.0)),
+                viewport_height_pixels: f64::from(self.region.height().max(1.0)),
                 height: 0.0,
             };
             match self.grid.frame(&view) {
@@ -466,7 +446,7 @@ impl LevelViewport {
             particles: Some(&self.particles),
             ..Default::default()
         };
-        let camera = RegionCamera::new(&self.camera, self.viewport_size, self.region.origin, self.region.size);
+        let camera = RegionCamera::new(&self.camera, self.viewport_size, self.region.min, self.region.size());
         target.draw(&self.scene, &camera, &inputs).map_err(|error| error.to_string())
     }
 }

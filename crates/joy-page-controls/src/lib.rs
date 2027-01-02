@@ -20,6 +20,7 @@ mod fields;
 mod images;
 pub mod lab_values;
 mod numbers;
+mod shortcut;
 
 pub use control_page::{
     ControlPage,
@@ -34,7 +35,10 @@ pub use controls::{
     caption,
     checkbox,
     choice,
+    choice_index,
     choice_with_tips,
+    choose,
+    choose_with_tips,
     collapsible,
     dialog,
     dialog_actions,
@@ -42,6 +46,7 @@ pub use controls::{
     element,
     empty,
     error,
+    field_row,
     icons,
     label,
     menu,
@@ -52,7 +57,6 @@ pub use controls::{
     panel_heading,
     popover,
     set_attribute,
-    shortcut_letter,
     status,
     toggle,
 };
@@ -75,6 +79,11 @@ pub use numbers::{
     PageEdit,
     PageNumber,
     PageSeed,
+};
+pub use shortcut::{
+    HistoryStep,
+    Shortcut,
+    shortcut_letter,
 };
 
 /// How far a press moves before it drags rather than clicks, in logical points.

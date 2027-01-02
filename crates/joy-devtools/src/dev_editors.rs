@@ -102,11 +102,6 @@ impl DevEditors {
         self.post.as_ref().is_some_and(PostProcessEditor::paused)
     }
 
-    /// The post-processing editor, once attached.
-    pub fn post_editor(&self) -> Option<&PostProcessEditor> {
-        self.post.as_ref()
-    }
-
     /// The post-processing editor, mutably.
     pub fn post_editor_mut(&mut self) -> Option<&mut PostProcessEditor> {
         self.post.as_mut()

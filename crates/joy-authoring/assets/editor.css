@@ -5,6 +5,16 @@
    and node graphs. Nested like that sheet's rules, so these outrank the widget library's too. */
 
 .workspace {
+  /* A tool's own window: its header and the open document's bar. */
+  .tool-header { display: flex; align-items: center; gap: 6px; flex: none; height: 58px; padding: 0 16px; background: var(--joy-color-header); border-bottom: 3px solid var(--joy-color-accent); }
+  .tool-title { flex: none; color: var(--joy-color-accent); font: 400 28px/1 var(--joy-type-display); letter-spacing: -1.2px; white-space: nowrap; }
+  .tool-version { flex: none; align-self: flex-start; margin: 11px 12px 0 4px; padding: 3px 5px; border: 1px solid var(--joy-color-accent); color: var(--joy-color-accent); font-size: var(--joy-type-xs); line-height: 1.2; }
+  .tool-header .joy-button, .tool-header .ru-menu-head { min-height: 32px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .project-bar { display: flex; align-items: center; gap: 10px; flex: none; height: 46px; padding: 0 16px; background: var(--joy-color-surface); border-bottom: 1px solid var(--joy-color-line); }
+  .project-marker { flex: none; width: 7px; height: 7px; background: var(--joy-color-accent); }
+  .unsaved-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--joy-color-accent-hover); pointer-events: auto; }
+  .rule { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--joy-color-border); }
+
   /* Viewports take the pointer, and the renderer's picture shows through them. Text over one lets the pointer through to
      it. */
   .bar, .viewport { pointer-events: auto; }
@@ -14,7 +24,7 @@
   /* Script editor. Font size, line height, and widths come from `script_editor`, which places everything by them. */
   .joy-script { position: relative; display: flex; flex: 1; align-self: stretch; min-width: 0; min-height: 0; border: 1px solid var(--joy-color-line); background: var(--joy-color-script); pointer-events: auto; }
   .joy-script:focus-within { border-color: var(--joy-color-border); }
-  .joy-script-view { flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+  .joy-script-view { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
   .joy-script-body { position: relative; display: flex; width: 100%; min-height: 100%; font-family: var(--joy-type-code); font-variant-ligatures: none; }
   .joy-script-active { position: absolute; top: 0; left: 0; right: 0; height: 1lh; background: color-mix(in srgb, var(--joy-color-surface) 45%, transparent); pointer-events: none; }
   .joy-script-text { position: relative; display: block; flex: 1; min-width: 0; height: 100%; margin: 0; border: 0; outline: 0; background: transparent; color: var(--joy-color-text); font: inherit; white-space: pre; overflow: hidden; cursor: text; }
@@ -28,7 +38,7 @@
   .joy-script-popups { position: absolute; width: 0; height: 0; }
   .joy-script-completion, .joy-script-documentation { position: fixed; z-index: 45; border: 1px solid var(--joy-color-border); background: var(--joy-color-panel); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
   .joy-script-completion { width: 360px; pointer-events: auto; }
-  .joy-script-options { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+  .joy-script-options { overflow-y: auto; }
   .joy-script-option { display: flex; align-items: center; gap: 8px; padding: 0 8px; white-space: nowrap; cursor: pointer; }
   .joy-script-option:hover { background: color-mix(in srgb, var(--joy-color-selection) 50%, transparent); }
   .joy-script-option.selected { background: var(--joy-color-selection); }

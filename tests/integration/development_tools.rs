@@ -14,6 +14,7 @@ use joy_engine::development::{
     DockTool,
     TuningPanel,
 };
+use joy_engine::game_ui::PageModifiers;
 use joy_engine::math::Vec2;
 use joy_engine::rendering::{
     FrameInputs,
@@ -23,6 +24,7 @@ use joy_engine::rendering::{
 use joy_engine::runtime::{
     InputBinding,
     InputMap,
+    key,
 };
 use joy_engine::{
     App,
@@ -31,28 +33,27 @@ use joy_engine::{
     HeadlessOptions,
     HeadlessShell,
     RenderTarget,
-    egui,
 };
 
-/// Window sizes the tools are checked in: a desktop and a phone.
-const WINDOWS: [(u32, u32, &str); 2] = [(1280, 800, "wide"), (390, 844, "phone")];
+use super::WINDOWS;
 
 const FIRE: &str = "fire";
+const OTHER: &str = "other";
 const SPEED: &str = "speed";
 
 const LEVEL: &str = r#"{"version": 1, "name": "Test", "entities": [
     {"id": "look", "components": {"postProcess": {"unbounded": true, "exposure": 1.5, "bloomStrength": 0.35}}}
 ]}"#;
 
-/// A game that only counts shots, with both development editors.
+/// A game that counts shots and the presses of one other key, with both development editors.
 struct Range {
     scene: RenderScene,
     camera: OrbitCamera,
     editors: DevEditors,
     shots: u32,
     speed: f64,
-    /// Keys that reached what lies under the tools.
-    heard: Vec<egui::Key>,
+    /// Presses of Z, which means nothing to the tools.
+    presses: u32,
 }
 
 impl Range {
@@ -63,7 +64,7 @@ impl Range {
             editors: DevEditors::new(),
             shots: 0,
             speed: 0.0,
-            heard: Vec::new(),
+            presses: 0,
         }
     }
 }
@@ -87,6 +88,7 @@ impl App for Range {
             self.speed = values[SPEED];
         }
         self.shots += u32::from(frame.input.pressed(FIRE));
+        self.presses += u32::from(frame.input.pressed(OTHER));
         frame.dev_tools.set("shots", self.shots.to_string());
         Ok(())
     }
@@ -94,23 +96,6 @@ impl App for Range {
     fn render(&mut self, _frame: &mut Frame<'_>, target: &mut RenderTarget<'_>) -> AppResult {
         target.draw(&self.scene, &self.camera, &FrameInputs::default())?;
         Ok(())
-    }
-
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        self.heard.extend(context.input(|input| {
-            input
-                .events
-                .iter()
-                .filter_map(|event| match event {
-                    egui::Event::Key {
-                        key,
-                        pressed: true,
-                        ..
-                    } => Some(*key),
-                    _ => None,
-                })
-                .collect::<Vec<_>>()
-        }));
     }
 }
 
@@ -152,7 +137,8 @@ struct Session {
 impl Session {
     fn start(width: u32, height: u32) -> Option<Self> {
         let input = InputMap::new()
-            .action(FIRE, [InputBinding::mouse_button(0), InputBinding::key("Space"), InputBinding::key("KeyP")]);
+            .action(FIRE, [InputBinding::mouse_button(0), InputBinding::key("Space"), InputBinding::key("KeyP")])
+            .action(OTHER, [InputBinding::key("KeyZ")]);
         let options = HeadlessOptions {
             width,
             height,
@@ -171,18 +157,14 @@ impl Session {
         Some(session)
     }
 
-    fn frame(&mut self, events: Vec<egui::Event>) {
-        let input = egui::RawInput {
-            events,
-            ..egui::RawInput::default()
-        };
-        self.shell.step_with_ui(&mut self.app, input).unwrap();
+    fn frame(&mut self) {
+        self.shell.step_with_ui(&mut self.app).unwrap();
     }
 
     /// Draw the frames a change needs to reach the page, its layout, and the end of its animations.
     fn settle(&mut self) {
         for _ in 0..12 {
-            self.frame(Vec::new());
+            self.frame();
         }
     }
 
@@ -197,22 +179,15 @@ impl Session {
         self.settle();
     }
 
-    /// Press a key; returns whether anything under the tools would have heard it.
-    fn key_reaches_game(&mut self, key: egui::Key) -> bool {
-        self.app.heard.clear();
-        self.key(key);
-        self.app.heard.contains(&key)
+    /// Press Z; returns whether the game heard it.
+    fn key_reaches_game(&mut self) -> bool {
+        let before = self.app.presses;
+        self.key(key::KEY_Z);
+        self.app.presses > before
     }
 
-    fn key(&mut self, key: egui::Key) {
-        let event = |pressed| egui::Event::Key {
-            key,
-            physical_key: None,
-            pressed,
-            repeat: false,
-            modifiers: egui::Modifiers::NONE,
-        };
-        self.frame(vec![event(true), event(false)]);
+    fn key(&mut self, code: &str) {
+        self.shell.press_key(&mut self.app, code, PageModifiers::NONE);
         self.settle();
     }
 
@@ -220,7 +195,7 @@ impl Session {
     fn assert_fits(&mut self, panel: &str) {
         let (width, height) = (self.shell.renderer().logical_size().x, self.shell.renderer().logical_size().y);
         let rect = self.shell.dev_tools().page().and_then(|page| page.element_rect(panel)).expect("the panel shows");
-        let end = rect.min + rect.size;
+        let end = rect.max;
         assert!(rect.min.x >= 0.0 && rect.min.y >= 0.0 && end.x <= width && end.y <= height, "{panel}: {rect:?}");
         assert!(end.y <= height - self.shell.dev_tools().dock_height() + 0.5, "{panel} covers the launchers");
     }
@@ -236,7 +211,7 @@ fn every_panel_opens_over_the_game_and_fits_its_window() {
             session.assert_fits(&format!("dev-{tool}"));
             session.shell.save_capture(&format!("development-{tool}-{name}.png"));
         }
-        session.key(egui::Key::Escape);
+        session.key(key::ESCAPE);
         assert_eq!(session.shell.dev_tools().open_panel(), None);
 
         session.shell.dev_tools().console().toggle();
@@ -267,28 +242,28 @@ fn the_tools_take_the_input_meant_for_them_and_leave_the_rest_to_the_game() {
     assert!(!session.shell.dev_tools().covers(beside));
 
     // Keys pass an open panel, but not a field being typed in or an open menu, whether or not it has a use for them.
-    assert!(session.key_reaches_game(egui::Key::Z));
+    assert!(session.key_reaches_game());
     session.click("config-search");
-    assert!(!session.key_reaches_game(egui::Key::F5));
-    session.key(egui::Key::Escape);
-    assert!(session.key_reaches_game(egui::Key::Z));
+    assert!(!session.key_reaches_game());
+    session.key(key::ESCAPE);
+    assert!(session.key_reaches_game());
     session.click("dev-open-post-processing");
     session.click("post:toneMapper");
-    assert!(!session.key_reaches_game(egui::Key::Z));
-    session.key(egui::Key::Escape);
+    assert!(!session.key_reaches_game());
+    session.key(key::ESCAPE);
     assert_eq!(session.shell.dev_tools().open_panel(), Some(DockTool::PostProcessing), "Escape closed only the menu");
     session.click("dev-open-config");
 
     // P belongs to the post-processing editor, which pauses the preview.
-    session.key(egui::Key::P);
+    session.key(key::KEY_P);
     assert!(session.app.editors.paused());
 
     // A slider's edit reaches the game in the frame that hears it.
     let slider = session.center("config:speed:slider").expect("the field is shown");
     session.shell.press_pointer(&mut session.app, slider + Vec2::new(20.0, 0.0));
-    session.frame(Vec::new());
+    session.frame();
     session.shell.release_pointer(&mut session.app, slider + Vec2::new(20.0, 0.0));
-    session.frame(Vec::new());
+    session.frame();
     assert!(session.app.speed > 6.0, "{}", session.app.speed);
     assert_eq!(session.app.shots, 1);
 }

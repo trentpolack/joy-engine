@@ -6,7 +6,6 @@
 
 use super::EditorHost;
 use super::canvas::GraphCanvas;
-use super::controls::css_color;
 use super::session::EditorSession;
 use super::style;
 use crate::page::{
@@ -16,10 +15,7 @@ use crate::page::{
     PageUi,
     TextField,
 };
-use egui::{
-    Pos2,
-    pos2,
-};
+use joy_core::math::Vec2;
 use joy_game_ui::PageEventKind;
 use joy_node_graph::{
     GraphPosition,
@@ -43,8 +39,8 @@ pub struct LibraryPanel {
 struct NodeDrag {
     node_type: String,
     /// Where the press went down, and where the pointer is, in logical points.
-    origin: Pos2,
-    at: Pos2,
+    origin: Vec2,
+    at: Vec2,
 }
 
 impl LibraryPanel {
@@ -77,7 +73,7 @@ impl LibraryPanel {
                     if in_category.is_empty() {
                         continue;
                     }
-                    let color = css_color(style::text_color(host.category_color(category)));
+                    let color = style::text_color(host.category_color(category)).to_hex();
                     let style = format!("--graph-category: {color}");
                     ui.style(&style).id(("category", category)).element("section", |ui| {
                         ui.class("graph-category").text(category);
@@ -149,8 +145,8 @@ impl LibraryPanel {
                 } => {
                     self.dragged = Some(NodeDrag {
                         node_type: definition.id.clone(),
-                        origin: pos2(x, y),
-                        at: pos2(x, y),
+                        origin: Vec2::new(x, y),
+                        at: Vec2::new(x, y),
                     });
                 }
                 PageEventKind::Drag {
@@ -158,7 +154,7 @@ impl LibraryPanel {
                     y,
                 } => {
                     if let Some(drag) = &mut self.dragged {
-                        drag.at = pos2(x, y);
+                        drag.at = Vec2::new(x, y);
                     }
                 }
                 PageEventKind::Release => {
@@ -186,7 +182,7 @@ enum RowAction {
     None,
     Clicked,
     /// Dragged and let go here, in logical points.
-    Dropped(Pos2),
+    Dropped(Vec2),
 }
 
 impl NodeDrag {

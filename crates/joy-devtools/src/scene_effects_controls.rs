@@ -19,6 +19,7 @@ use joy_page_controls::{
     checkbox,
     choice,
     collapsible,
+    field_row,
     label,
 };
 use joy_renderer::Renderer;
@@ -179,12 +180,6 @@ impl SceneEffectsControls {
         self
     }
 
-    /// Show the controls expanded the first time they are drawn, for tools whose main purpose is comparing effects.
-    pub fn with_default_open(mut self, open: bool) -> Self {
-        self.default_open = open;
-        self
-    }
-
     /// The selected quality.
     pub fn quality(&self) -> EffectQuality {
         self.quality
@@ -257,7 +252,7 @@ impl SceneEffectsControls {
 
             let preset = self.preset().label();
             let presets = EffectPreset::ALL.map(|(_, label)| (label, label));
-            let chosen = labeled(ui, "Preset", |ui| choice(ui, "effects-preset", preset, presets));
+            let chosen = field_row(ui, "Preset", |ui| choice(ui, "effects-preset", preset, presets));
             if let Some((preset, _)) =
                 chosen.and_then(|chosen| EffectPreset::ALL.into_iter().find(|(_, label)| *label == chosen))
             {
@@ -266,7 +261,7 @@ impl SceneEffectsControls {
 
             let quality = self.quality().label();
             let qualities = EffectQuality::ALL.map(|quality| (quality.label(), quality.label()));
-            let chosen = labeled(ui, "Quality", |ui| choice(ui, "effects-quality", quality, qualities));
+            let chosen = field_row(ui, "Quality", |ui| choice(ui, "effects-quality", quality, qualities));
             if let Some(quality) =
                 chosen.and_then(|chosen| EffectQuality::ALL.into_iter().find(|quality| quality.label() == chosen))
             {
@@ -393,15 +388,6 @@ impl SceneEffectsControls {
             self.status.push_str(&format!(" {label}: {reason}"));
         }
     }
-}
-
-/// A row with `text` before its control.
-fn labeled<Output>(ui: &mut PageUi<'_>, text: &str, control: impl FnOnce(&mut PageUi<'_>) -> Output) -> Output {
-    let (_, output) = ui.class("field-row").id(text).element("div", |ui| {
-        ui.class("field-label").text(text);
-        control(ui)
-    });
-    output
 }
 
 #[cfg(test)]

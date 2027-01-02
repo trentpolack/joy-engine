@@ -75,17 +75,16 @@ fn arrow_steps_scale_clamp_and_drop_binary_noise() {
 #[test]
 fn picker_choices_convert_rgb_to_linear_and_preserve_alpha() {
     let previous = [4.0, 0.5, 0.25, 0.37];
-    let picked = picked_color_hex("#ff8000", &previous, &[0.0; 4], &[1.0; 4]).unwrap();
+    let picked = picked_color([1.0, 128.0 / 255.0, 0.0], &previous, &[0.0; 4], &[1.0; 4]);
     assert_eq!(picked[0], 1.0);
     assert!((picked[1] - 0.215_860_500_5).abs() < 1e-9, "{}", picked[1]);
     assert_eq!(picked[2], 0.0);
     assert_eq!(picked[3], 0.37, "alpha is untouched");
     let bounded = picked_color([1.0, 1.0, 1.0], &previous, &[0.0; 4], &[0.5, 2.0, 2.0, 1.0]);
     assert_eq!(bounded[0], 0.5, "choices clamp to the owner's bounds");
-    assert!(picked_color_hex("orange", &previous, &[], &[]).is_err());
     // Display conversion clamps HDR channels without changing them.
-    assert_eq!(color_hex(&previous), "#ffbc89");
-    assert_eq!(display_color(&[1.0, 0.0, 0.0, 0.5]), egui::Color32::from_rgba_unmultiplied(255, 0, 0, 128));
+    assert_eq!(display_color(&previous).with_alpha(1.0).to_hex(), "#ffbc89");
+    assert_eq!(display_color(&[1.0, 0.0, 0.0, 0.5]).to_rgba8(), [255, 0, 0, 128]);
     for value in [0.0, 0.002, 0.2, 0.5, 1.0] {
         assert!((display_to_linear(linear_to_display(value)) - value).abs() < 1e-12);
     }

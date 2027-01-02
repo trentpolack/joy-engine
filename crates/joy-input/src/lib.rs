@@ -485,6 +485,42 @@ pub struct GamepadState {
     pub buttons: Vec<f32>,
 }
 
+/// The modifier keys held with a key press or a turn of the wheel.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct KeyModifiers {
+    /// Shift.
+    pub shift: bool,
+    /// Ctrl. Browsers report a trackpad's pinch as scrolling with it held.
+    pub ctrl: bool,
+    /// Alt, or ⌥ on Apple keyboards.
+    pub alt: bool,
+    /// The Windows key, or ⌘ on Apple keyboards.
+    pub meta: bool,
+}
+
+impl KeyModifiers {
+    /// Whether none is held.
+    pub fn is_empty(self) -> bool {
+        self == Self::default()
+    }
+
+    /// Whether Ctrl or ⌘ is held, which makes a key a command.
+    pub fn command(self) -> bool {
+        self.ctrl || self.meta
+    }
+}
+
+/// A key going down, as interface layers hear it before gameplay does.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct KeyPress<'a> {
+    /// DOM `KeyboardEvent.code` name.
+    pub code: &'a str,
+    /// It repeats because it is held.
+    pub repeat: bool,
+    /// The modifier keys held with it.
+    pub modifiers: KeyModifiers,
+}
+
 /// An input operation named something the map does not define.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum InputError {
@@ -502,6 +538,7 @@ pub struct InputManager {
 
     // Raw device state between frames.
     keys: HashSet<String>,
+    modifiers: KeyModifiers,
     mouse_buttons: HashSet<u16>,
     virtual_buttons: HashMap<String, f32>,
     pointer: PointerState,
@@ -554,6 +591,7 @@ impl InputManager {
             axes: map.axes,
             contexts: HashSet::from([GAMEPLAY_CONTEXT.to_owned()]),
             keys: HashSet::new(),
+            modifiers: KeyModifiers::default(),
             mouse_buttons: HashSet::new(),
             virtual_buttons: HashMap::new(),
             pointer: PointerState::default(),
@@ -593,6 +631,17 @@ impl InputManager {
             self.keys.remove(code);
         }
         self.refresh();
+    }
+
+    /// Record the modifier keys now held. Unlike a binding, they count whichever side's key is down, and while a browser
+    /// reports them for a gesture without any key.
+    pub fn handle_modifiers(&mut self, modifiers: KeyModifiers) {
+        self.modifiers = modifiers;
+    }
+
+    /// The modifier keys held, for what they change about a click or [`scroll`](Self::scroll).
+    pub fn modifiers(&self) -> KeyModifiers {
+        self.modifiers
     }
 
     /// Record a mouse button transition. Presses are ignored while suspended; releases always apply.
@@ -752,6 +801,8 @@ impl InputManager {
     pub fn set_focused(&mut self, focused: bool) {
         self.blurred = !focused;
         if !focused {
+            // Keys let go while another window has the keyboard never report it.
+            self.modifiers = KeyModifiers::default();
             self.clear();
         }
     }

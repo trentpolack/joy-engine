@@ -56,6 +56,7 @@ pub(crate) struct ShellRequests {
     pub exit: bool,
     pub reset_clock: bool,
     pub pointer_lock: Option<bool>,
+    pub cursor_hidden: bool,
 }
 
 /// Borrowed per-frame context passed to every phase.
@@ -81,6 +82,12 @@ impl Frame<'_> {
     /// Reset elapsed time before resuming after a pause, so the next frame does not catch up.
     pub fn reset_clock(&mut self) {
         self.requests.reset_clock = true;
+    }
+
+    /// Hide the mouse cursor over the game, for example while it turns the view, or show it again. Lasts until the next
+    /// call. The development tools show it while it is over them.
+    pub fn set_cursor_hidden(&mut self, hidden: bool) {
+        self.requests.cursor_hidden = hidden;
     }
 
     /// Ask the shell to lock (hide and capture) or release the pointer after this frame, for mouse look. Locked
@@ -206,16 +213,17 @@ pub trait App: 'static {
     }
 
     /// The HTML and CSS page to draw over the scene, when the app has one. The app keeps ownership and publishes the
-    /// page's values in any phase before the UI phase; the shell offers the page input before gameplay and draws it under
-    /// egui. Return the same page every frame: a different one is laid out and uploaded from scratch.
+    /// page's values in any phase; the shell offers the page input before gameplay and draws it under the development
+    /// tools. Return the same page every frame: a different one is laid out and uploaded from scratch.
     #[cfg(feature = "game-ui")]
     fn game_page(&mut self) -> Option<&mut joy_game_ui::GamePage> {
         None
     }
 
-    /// Read egui's input, such as an editor's shortcuts, or draw with it. Runs after rendering; what it draws goes over the
-    /// scene and the game page. Interfaces belong on the game page.
-    fn ui(&mut self, _context: &egui::Context, _frame: &mut Frame<'_>) {}
+    /// Build the app's page from code, as editors do, and act on its shortcuts. Runs after rendering, so the page reports
+    /// this frame's results, and right before the page is drawn. Games that only publish values do so in
+    /// [`presentation`](Self::presentation).
+    fn ui(&mut self, _frame: &mut Frame<'_>) {}
 
     /// Work after the frame is submitted (diagnostics, captures).
     fn after_frame(&mut self, _frame: &mut Frame<'_>) -> AppResult {

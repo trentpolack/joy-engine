@@ -29,11 +29,7 @@ use crate::page::{
     PageUi,
     TextField,
 };
-use egui::{
-    Color32,
-    Pos2,
-    pos2,
-};
+use joy_core::math::Vec2;
 use joy_core::math::deterministic;
 use joy_game_ui::{
     PageEventKind,
@@ -667,9 +663,9 @@ fn asset_picker(ui: &mut PageUi<'_>, name: &str, file: Option<&str>) -> bool {
 }
 
 /// Where a page point is in `node`'s box, 0…1 on both axes, held to its edges.
-fn place(ui: &mut PageUi<'_>, node: PageNode, x: f32, y: f32) -> Option<Pos2> {
+fn place(ui: &mut PageUi<'_>, node: PageNode, x: f32, y: f32) -> Option<Vec2> {
     let (across, down) = ui.document().fraction_in(node, x, y)?;
-    Some(pos2(across, down))
+    Some(Vec2::new(across, down))
 }
 
 fn curve_place(ui: &mut PageUi<'_>, node: PageNode, x: f32, y: f32) -> Option<CurvePoint> {
@@ -728,11 +724,5 @@ fn curve_markup(points: &[CurvePoint]) -> String {
 
 /// A graph color as CSS.
 fn srgb(color: [f64; 3]) -> String {
-    css_color(style::color32(color))
-}
-
-/// An opaque egui color as CSS.
-pub(super) fn css_color(color: Color32) -> String {
-    let [red, green, blue, _] = color.to_array();
-    format!("#{red:02x}{green:02x}{blue:02x}")
+    style::parameter_color(color).to_hex()
 }

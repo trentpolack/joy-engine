@@ -6,7 +6,7 @@
 //! when available, streamed surfaces with synthesized detail and craters, and refusal of invalid instance settings.
 //!
 //! Needs a GPU adapter (llvmpipe or lavapipe is enough); without one each test prints a note and returns. Set
-//! `JOY_RENDER_CAPTURE_DIR` to keep PNG captures. Native only.
+//! `JOY_CAPTURE_DIR` to keep PNG captures. Native only.
 #![cfg(not(target_arch = "wasm32"))]
 
 use joy_core::math::Vec3;
@@ -93,7 +93,7 @@ fn overview(asset: &TerrainAsset) -> OrbitCamera {
 }
 
 fn save(name: &str, pixels: &[u8]) {
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
+    if let Ok(directory) = std::env::var("JOY_CAPTURE_DIR") {
         std::fs::create_dir_all(&directory).expect("capture directory");
         let path = std::path::Path::new(&directory).join(format!("{name}.png"));
         image::save_buffer(&path, pixels, WIDTH, HEIGHT, image::ColorType::Rgba8).expect("png written");

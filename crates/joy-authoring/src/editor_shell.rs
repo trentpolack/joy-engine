@@ -38,10 +38,10 @@ pub fn document_tool_name(path: &str) -> &'static str {
 /// Storage key of the editors' chosen palette (its name), shared by Joy Editor and the standalone tool editors.
 pub const THEME_STORAGE_KEY: &str = "joy.editor.theme";
 
-/// Apply the saved palette from `storage` (Joy when none is saved or storage is unavailable) and the editor look.
-/// Call once, during an editor's first UI pass.
-pub fn restore_theme(context: &egui::Context, storage: Option<&Storage>) {
+/// Draw with the saved palette from `storage`, or Joy when none is saved or storage is unavailable. Call once, before an
+/// editor's first page.
+pub fn restore_theme(storage: Option<&Storage>) {
     let saved = storage.and_then(|storage| storage.load(THEME_STORAGE_KEY).ok().flatten());
     let palette = saved.as_deref().and_then(joy_ui::theme::palette_named).unwrap_or(joy_ui::theme::palettes::JOY);
-    joy_ui::theme::set_palette(context, palette);
+    joy_ui::theme::set_palette(palette);
 }

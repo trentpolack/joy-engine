@@ -15,7 +15,7 @@ use joy_engine::development::{
     ToolFileReader,
     ToolHosting,
 };
-use joy_engine::egui;
+use joy_engine::math::Rect;
 use joy_engine::runtime::StartContext;
 
 /// Creates a fresh tool instance.
@@ -92,7 +92,7 @@ pub struct ToolTab {
     name: String,
     started: bool,
     activation_pending: bool,
-    area: Option<egui::Rect>,
+    area: Option<Rect>,
 
     // The document to open after start; afterwards documents go straight to the tool.
     pending: Option<ToolDocument>,
@@ -133,7 +133,7 @@ impl ToolTab {
         if !self.started {
             self.started = true;
             self.tool.set_hosting(ToolHosting::Hosted {
-                area: self.area.unwrap_or(egui::Rect::ZERO),
+                area: self.area.unwrap_or(Rect::ZERO),
             });
             self.tool.start(context).map_err(|error| error.to_string())?;
             self.activation_pending = true;
@@ -158,7 +158,7 @@ impl ToolTab {
     }
 
     /// Place the tool in the tab area (logical points); unchanged areas are not re-sent.
-    pub fn set_area(&mut self, area: egui::Rect) {
+    pub fn set_area(&mut self, area: Rect) {
         if self.area != Some(area) {
             self.area = Some(area);
             self.tool.set_hosting(ToolHosting::Hosted {
@@ -168,7 +168,7 @@ impl ToolTab {
     }
 
     /// The tab area last given to the tool.
-    pub fn area(&self) -> Option<egui::Rect> {
+    pub fn area(&self) -> Option<Rect> {
         self.area
     }
 

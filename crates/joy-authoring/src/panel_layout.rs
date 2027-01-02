@@ -10,10 +10,7 @@
 //! default width on a double click. Panels can be collapsed (never all at once), and layouts that allow it can maximize
 //! their center pane. Maximizing never hides a tool's header or the host's chrome.
 
-use egui::{
-    Key,
-    Rect,
-};
+use joy_core::math::Rect;
 use serde::{
     Deserialize,
     Serialize,
@@ -21,8 +18,12 @@ use serde::{
 
 use crate::page::{
     self,
+    Action,
+    EditorPage,
     PageFields,
     PageUi,
+    Shortcut,
+    Tone,
 };
 use joy_storage::Storage;
 
@@ -267,10 +268,9 @@ impl PanelLayout {
         self.page_area = page::drawn_rect(ui, node);
     }
 
-    /// Escape restores a maximized layout unless the author is typing or dragging; call it during the egui pass, which
-    /// sees the keys the page did not use.
-    pub fn restore_on_escape(&mut self, context: &egui::Context) {
-        if self.maximized && !context.text_edit_focused() && context.input(|input| input.key_pressed(Key::Escape)) {
+    /// Escape restores a maximized layout, unless something on the page had a use for it, as a field being typed in does.
+    pub fn restore_on_escape(&mut self, page: &mut EditorPage) {
+        if self.maximized && !page.is_typing() && page.take_shortcut(Shortcut::new("Escape")) {
             self.maximized = false;
         }
     }
@@ -300,7 +300,7 @@ impl PanelLayout {
     /// The divider beside `side`'s panel, called `divider-left` or `divider-right`.
     fn page_divider(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, side: PaneSide) {
         let name = if side == PaneSide::Left { "divider-left" } else { "divider-right" };
-        let moved = page::Divider::show(ui, fields, name);
+        let moved = page::Divider::between_columns(ui, fields, name);
         let Some(area) = self.page_area else {
             return;
         };
@@ -313,7 +313,7 @@ impl PanelLayout {
         if moved.reset {
             next = limits.default_width;
         } else if let Some(x) = moved.position {
-            next = if side == PaneSide::Left { x - area.left() } else { area.right() - x };
+            next = if side == PaneSide::Left { x - area.min.x } else { area.max.x - x };
         }
         let next = next.clamp(limits.minimum, limits.maximum);
         if next != *width {
@@ -322,24 +322,32 @@ impl PanelLayout {
         }
     }
 
-    /// Build the page's visibility toggles (`panel:<label>`) and, unless the layout's mode is [`MaximizeMode::None`], its
-    /// maximize button (`panel:maximize`).
+    /// Build a toggle for each panel that can be hidden (`panel:<label>`), and follow the author's choice.
     pub fn build_visibility(&mut self, ui: &mut PageUi<'_>) {
+        if let Some(side) = self.build_toggles(ui) {
+            self.toggle(side);
+        }
+    }
+
+    /// The same toggles for building inside one of the panels, while the layout is busy with them: returns the panel to
+    /// [`toggle`](Self::toggle) afterward. The last panel showing cannot be hidden.
+    pub fn build_toggles(&self, ui: &mut PageUi<'_>) -> Option<PaneSide> {
+        let mut chosen = None;
         for side in [PaneSide::Left, PaneSide::Center, PaneSide::Right] {
-            if side == PaneSide::Center && !self.options.center_collapsible {
+            if (side == PaneSide::Center) && !self.options.center_collapsible {
                 continue;
             }
             let label = self.options.labels[side.index()];
             let shown = !self.is_collapsed(side);
-            if page::toggle(ui, &format!("panel:{label}"), label, shown) {
-                self.toggle(side);
+            let is_last = shown && (self.collapsed.iter().filter(|collapsed| !**collapsed).count() == 1);
+            let tip = format!("{} {} panel", if shown { "Hide" } else { "Show" }, label.to_lowercase());
+            let name = format!("panel:{label}");
+            let toggle = Action::new(&name, label).tone(Tone::Quiet).pressed(shown).enabled(!is_last).tip(&tip);
+            if toggle.clicked(ui) {
+                chosen = Some(side);
             }
         }
-        if self.options.maximize_mode != MaximizeMode::None
-            && page::toggle(ui, "panel:maximize", if self.maximized { "Restore" } else { "Maximize" }, self.maximized)
-        {
-            self.maximized = !self.maximized;
-        }
+        chosen
     }
 
     /// Save preferences; failures are ignored because layout preferences must never interrupt authoring.

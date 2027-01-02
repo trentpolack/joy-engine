@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Which layer a mouse gesture belongs to when an app's page is drawn over its egui areas.
+//! Which layer a mouse gesture belongs to: a page, or what it is drawn over.
 //!
 //! The layer that takes the first button down keeps the pointer until the last button comes up, so orbiting a viewport
 //! carries on across a panel, and dragging a panel's slider carries on across the viewport.
@@ -9,9 +9,9 @@
 /// A layer that can hold the pointer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum PointerLayer {
-    /// The app's page.
+    /// The page.
     Page,
-    /// Everything under the page: egui areas and gameplay.
+    /// Everything under the page: another page, and gameplay.
     Beneath,
 }
 

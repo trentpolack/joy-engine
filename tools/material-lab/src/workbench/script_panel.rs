@@ -38,6 +38,7 @@ use joy_engine::development::page::{
     Action,
     PageFields,
     PageUi,
+    Shortcut,
 };
 use joy_engine::development::{
     ScriptDiagnostic,
@@ -266,7 +267,7 @@ impl ScriptPanel {
         }
         let count = self.parameters.len();
         let plural = if count == 1 { "" } else { "s" };
-        let text = format!("Compiles · {count} parameter{plural} · Ctrl/Cmd+Enter applies now");
+        let text = format!("Compiles · {count} parameter{plural} · {} applies now", Shortcut::RUN);
         page::label(ui, "material-check", CHECK_LINE, &text);
     }
 

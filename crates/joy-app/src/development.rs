@@ -65,11 +65,7 @@ mod production {
             false
         }
 
-        pub(crate) fn begin_frame(&mut self, _time_seconds: f64) {}
-
-        pub(crate) fn is_typing(&self) -> bool {
-            false
-        }
+        pub(crate) fn frame(&mut self, _elapsed_seconds: f32) {}
 
         pub(crate) fn apply_to_renderer(&mut self, _renderer: &mut Renderer) {}
 
@@ -80,7 +76,33 @@ mod production {
             _viewport: Viewport,
         ) {
         }
+    }
 
-        pub(crate) fn frame(&mut self, _elapsed_seconds: f32) {}
+    /// What the interface layers ask of the tools' page: there is none, and it wants nothing.
+    #[cfg(feature = "game-ui")]
+    impl DevTools {
+        pub(crate) fn page(&mut self) -> Option<&mut joy_game_ui::GamePage> {
+            None
+        }
+
+        pub(crate) fn begin_frame(&mut self, _time_seconds: f64) {}
+
+        pub(crate) fn key(&mut self, _press: joy_input::KeyPress<'_>, _beneath_typing: bool) -> bool {
+            false
+        }
+
+        pub(crate) fn wants_keys(&self) -> bool {
+            false
+        }
+
+        pub(crate) fn keeps_keys(&self) -> bool {
+            false
+        }
+
+        pub(crate) fn is_typing(&self) -> bool {
+            false
+        }
+
+        pub(crate) fn pointer_pressed(&mut self) {}
     }
 }

@@ -1,26 +1,11 @@
 /* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
 /* Licensed under the MIT License. */
 
-/* The look every page built with these controls shares. `--joy-color-*` come from a palette (theme-default.json), set on
-   each region by ControlPage; everything else about the design system is here. */
+/* The look every page built with these controls shares. The design tokens come from assets/ui: `--joy-color-*` from a
+   palette (theme-*.json), set on each region by ControlPage, and the `--joy-type-*`, `--joy-space-*`, and `--joy-control`
+   measures from layout.json and the theme's fonts. */
 
-:root {
-  --joy-type-xs: 10px;
-  --joy-type-sm: 11px;
-  --joy-type-md: 13px;
-  --joy-type-lg: 16px;
-  --joy-type-ui: Archivo, sans-serif;
-  --joy-type-display: "Archivo Black", Archivo, sans-serif;
-  --joy-type-code: "JetBrains Mono", monospace;
-  --joy-space-xs: 4px;
-  --joy-space-sm: 6px;
-  --joy-space-md: 10px;
-  --joy-space-lg: 16px;
-  --joy-space-xl: 24px;
-  --joy-control: 30px;
-}
-
-* { box-sizing: border-box; }
+* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
 html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
 /* With `body`, so that it outranks the widget library's rule for what fills a region. */
 body > .page-region { position: absolute; inset: 0; }
@@ -187,7 +172,7 @@ body > .page-region { position: absolute; inset: 0; }
   .panel-title { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; color: var(--joy-color-text); font-size: var(--joy-type-sm); font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
   .panel-number { color: var(--joy-color-accent); font-family: var(--joy-type-code); font-weight: 400; }
   .panel-actions { display: flex; align-items: center; gap: var(--joy-space-sm); flex: none; }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; }
   .row { display: flex; align-items: center; gap: var(--joy-space-sm); min-width: 0; }
   .spread { flex: 1; min-width: 0; }
   .stack { display: flex; flex-direction: column; gap: var(--joy-space-sm); min-width: 0; }
@@ -195,11 +180,12 @@ body > .page-region { position: absolute; inset: 0; }
   .field-label { color: var(--joy-color-muted); font-size: var(--joy-type-sm); }
 
   .divider { flex: 0 0 8px; background: color-mix(in srgb, var(--joy-color-line) 80%, var(--joy-color-canvas)); cursor: col-resize; touch-action: none; }
+  .divider.between-rows { cursor: row-resize; }
   .divider:hover, .divider:active { background: var(--joy-color-accent); }
 
   /* Sections that open and close. */
   .joy-section { display: block; }
-  .joy-section .ru-section > .ru-head, .joy-section .ru-collapsing > .ru-head, .joy-section > * > .ru-head {
+  .joy-section > * > .ru-head {
     min-height: 32px;
     padding: 0;
     border: 0;
@@ -224,6 +210,9 @@ body > .page-region { position: absolute; inset: 0; }
   .lab-number { display: grid; grid-template-columns: minmax(24px, 1fr) 76px 22px; gap: 6px; align-items: center; min-width: 0; }
   .lab-number > .lab-label { grid-column: 1 / -1; color: var(--joy-color-muted); font-size: var(--joy-type-sm); }
   .lab-number.no-slider { grid-template-columns: minmax(0, 1fr) 22px; }
+  /* A value without a default has no reset button to leave room for. */
+  .lab-number:not(:has(> .lab-reset)) { grid-template-columns: minmax(24px, 1fr) 76px; }
+  .lab-number.no-slider:not(:has(> .lab-reset)), .lab-number--component:not(:has(> .lab-reset)) { grid-template-columns: minmax(0, 1fr); }
   .lab-number > .lab-number-value { min-width: 0; }
   .lab-number-value .ru-input { padding: 0 6px; font: 12px var(--joy-type-code); text-align: right; cursor: ew-resize; }
   .lab-number-value .ru-input:focus { cursor: text; }

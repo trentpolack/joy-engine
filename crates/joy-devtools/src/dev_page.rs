@@ -11,10 +11,14 @@
 //! or moves through it with Tab. Pressing a button or dragging a slider leaves the keyboard with the game.
 
 use joy_core::math::Vec2;
-use joy_input::key;
+use joy_input::{
+    KeyPress,
+    key,
+};
 use joy_page_controls::{
     Action,
     ControlPage,
+    HistoryStep,
     PageFields,
     PageStyles,
     PageUi,
@@ -46,35 +50,6 @@ const PALETTE: Palette = Palette {
     ..JOY
 };
 
-/// A key going down, as the shell offers it to the development tools.
-#[doc(hidden)]
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DevKey<'a> {
-    /// DOM `KeyboardEvent.code` name.
-    pub code: &'a str,
-    /// It repeats because it is held.
-    pub repeat: bool,
-    /// Shift is held.
-    pub shift: bool,
-    /// Alt is held.
-    pub alt: bool,
-    /// Ctrl or Command is held.
-    pub command: bool,
-}
-
-impl DevKey<'_> {
-    fn is_plain(&self) -> bool {
-        !self.shift && !self.alt && !self.command
-    }
-}
-
-/// An editing shortcut for the open panel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum EditShortcut {
-    Undo,
-    Redo,
-}
-
 /// The page and the dock on it.
 pub(crate) struct DevPage {
     page: ControlPage,
@@ -82,7 +57,7 @@ pub(crate) struct DevPage {
     /// Regions that hold something, so empty ones cost nothing.
     filled: Vec<&'static str>,
     /// Shortcuts for the open panel since the last frame.
-    shortcuts: Vec<EditShortcut>,
+    shortcuts: Vec<HistoryStep>,
     /// Tab moved the focus, so the keyboard stays with the page until the next press.
     navigating: bool,
     /// End text entry once this frame's fields have read their input.
@@ -143,7 +118,7 @@ impl DevPage {
         tool: DockTool,
         launcher: Launcher,
         title: &str,
-        build: impl FnOnce(&mut PageUi<'_>, &mut PageFields, &[EditShortcut]) -> Output,
+        build: impl FnOnce(&mut PageUi<'_>, &mut PageFields, &[HistoryStep]) -> Output,
     ) -> Option<Output> {
         self.dock.launch(tool, launcher);
         let region = tool.region();
@@ -237,7 +212,7 @@ impl DevPage {
 
     /// Hear a key before the page and the game do, while nothing under the page is being typed in. Returns whether the
     /// tools kept it.
-    pub fn key(&mut self, press: DevKey<'_>) -> bool {
+    pub fn key(&mut self, press: KeyPress<'_>) -> bool {
         if self.wants_keys() {
             self.navigating |= press.code == key::TAB;
             // The field or menu hears Escape first, to put its value back or to close.
@@ -254,11 +229,23 @@ impl DevPage {
             self.dock.close(open);
             return true;
         }
-        if press.command && press.code == key::KEY_Z && self.dock.open().is_some() {
-            self.shortcuts.push(if press.shift { EditShortcut::Redo } else { EditShortcut::Undo });
+        if press.modifiers.command()
+            && self.dock.open().is_some()
+            && let Some(step) = history_step(press)
+        {
+            self.shortcuts.push(step);
             return true;
         }
-        press.is_plain() && self.dock.press_claimed(press.code, !press.repeat)
+        press.modifiers.is_empty() && self.dock.press_claimed(press.code, !press.repeat)
+    }
+}
+
+/// The step through the open panel's history that `press` asks for, if any.
+fn history_step(press: KeyPress<'_>) -> Option<HistoryStep> {
+    match (press.code, press.modifiers.shift) {
+        (key::KEY_Z, false) => Some(HistoryStep::Undo),
+        (key::KEY_Z, true) | (key::KEY_Y, false) => Some(HistoryStep::Redo),
+        _ => None,
     }
 }
 

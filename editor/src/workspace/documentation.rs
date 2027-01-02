@@ -25,7 +25,7 @@ pub const SECTIONS: [(&str, &[&str]); 5] = [
         "Content Browser",
         &[
             "Single-click or Enter opens an asset. Rename through the row actions menu, secondary click, or F2. Rename and delete leave closed files closed; the trash action confirms deletion. Save or discard edits before renaming or deleting an open document.",
-            "The Filter button combines checked asset types; All types clears restrictions. Refresh rescans the list immediately; Cmd/Ctrl+P reveals and focuses search, including from a tool.",
+            "The Filter button combines checked asset types; All types clears restrictions. Refresh rescans the list immediately; Ctrl/Command+P reveals and focuses search, including from a tool.",
         ],
     ),
     (

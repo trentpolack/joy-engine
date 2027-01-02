@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-// UI composite for extended linear (scRGB) presentation targets. egui paints premultiplied, sRGB-encoded colors into
+// UI composite for extended linear (scRGB) presentation targets. Pages paint premultiplied, sRGB-encoded colors into
 // an 8-bit intermediate; this pass decodes them to linear light, scales that light so UI white lands on the display's
 // SDR white, then blends it over the scene with premultiplied alpha.
 

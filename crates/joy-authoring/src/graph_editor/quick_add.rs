@@ -10,9 +10,9 @@ use crate::page::{
     PageUi,
     TextField,
 };
-use egui::{
-    Pos2,
+use joy_core::math::{
     Rect,
+    Vec2,
 };
 use joy_game_ui::{
     PageEventKind,
@@ -39,7 +39,7 @@ const MARGIN: f32 = 8.0;
 /// dropped wire.
 pub(crate) struct QuickAdd {
     /// The pointer when it opened, on the page.
-    anchor: Pos2,
+    anchor: Vec2,
     /// Where the chosen node goes, in graph units.
     pub(crate) position: GraphPosition,
     /// The output the new node gets wired to, and that output's port type.
@@ -60,7 +60,7 @@ pub(crate) enum QuickAddResult {
 }
 
 impl QuickAdd {
-    pub(crate) fn new(anchor: Pos2, position: GraphPosition, connect_from: Option<(PortRef, String)>) -> Self {
+    pub(crate) fn new(anchor: Vec2, position: GraphPosition, connect_from: Option<(PortRef, String)>) -> Self {
         QuickAdd {
             anchor,
             position,

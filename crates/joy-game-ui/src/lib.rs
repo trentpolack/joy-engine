@@ -27,8 +27,7 @@ pub use page::{
     GamePage,
     GamePageError,
     PageAction,
-    PageLayer,
-    PageRect,
+    UnusedKey,
 };
 pub use surface::{
     PageSurface,
@@ -38,7 +37,7 @@ pub use surface::{
 pub use value::PageValue;
 
 /// What [`GamePage::build`] hands its closure: each call adds a widget or an element after the last one, in the manner of
-/// egui's `Ui`.
+/// an immediate-mode interface.
 pub use ruin::im::Ui as PageUi;
 
 /// What a code-built region reads of the page it is in ([`PageUi::document`]): its elements and the input they took.
@@ -71,13 +70,9 @@ pub use ruin::text::TextFields as PageTextFields;
 pub use ruin::im::{
     Column,
     DragSpec,
-    Level as LogLevel,
     Prop,
-    PropsView,
     Response as PageResponse,
     Selected,
-    SpinSpec,
-    Toasts,
 };
 
 // Driven by the application shell and headless runner each frame; an engine contract rather than game-facing API.

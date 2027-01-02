@@ -64,21 +64,21 @@ impl Harness {
     }
 
     /// Press `code` with the modifiers of `press`; returns whether the tools kept it from the game.
-    pub fn key(&mut self, press: DevKey<'_>) -> bool {
+    pub fn key(&mut self, press: KeyPress<'_>) -> bool {
         if self.tools.key(press, false) {
             return true;
         }
         if !self.tools.wants_keys() {
             return false;
         }
-        let held = PageModifiers::NONE.with_shift(press.shift).with_ctrl(press.command);
+        let held = PageModifiers::NONE.with_shift(press.modifiers.shift).with_ctrl(press.modifiers.ctrl);
         self.page().press_key(press.code, held)
     }
 
     pub fn plain_key(&mut self, code: &str) -> bool {
-        self.key(DevKey {
+        self.key(KeyPress {
             code,
-            ..DevKey::default()
+            ..KeyPress::default()
         })
     }
 
@@ -157,9 +157,9 @@ fn the_keyboard_stays_with_the_game_after_pressing_a_button() {
     assert!(!harness.tools.wants_keys());
 
     // While the game's own page is typed in, the tools hear nothing.
-    let backquote = DevKey {
+    let backquote = KeyPress {
         code: key::BACKQUOTE,
-        ..DevKey::default()
+        ..KeyPress::default()
     };
     assert!(!harness.tools.key(backquote, true));
     assert!(!harness.tools.console().is_open());
@@ -172,9 +172,9 @@ fn disabled_tools_take_no_input_and_no_room() {
     tools.show(&RendererDiagnostics::default(), None, Viewport::default());
     assert!(tools.page().is_none() && !tools.enabled());
     assert!(!tools.key(
-        DevKey {
+        KeyPress {
             code: key::BACKQUOTE,
-            ..DevKey::default()
+            ..KeyPress::default()
         },
         false
     ));

@@ -11,8 +11,12 @@
 use indexmap::IndexMap;
 use joy_core::math::Vec2;
 use joy_game_ui::GamePage;
-use joy_input::key;
+use joy_input::{
+    KeyPress,
+    key,
+};
 use joy_page_controls::{
+    HistoryStep,
     PageFields,
     PageUi,
 };
@@ -31,9 +35,7 @@ use crate::console::{
 use crate::console_variables::ConsoleVariables;
 use crate::dev_page::{
     CONSOLE,
-    DevKey,
     DevPage,
-    EditShortcut,
     READOUTS,
 };
 use crate::dock::{
@@ -183,7 +185,7 @@ impl DevTools {
         tool: DockTool,
         launcher: Launcher,
         title: &str,
-        build: impl FnOnce(&mut PageUi<'_>, &mut PageFields, &[EditShortcut]) -> Output,
+        build: impl FnOnce(&mut PageUi<'_>, &mut PageFields, &[HistoryStep]) -> Output,
     ) -> Option<Output> {
         self.page.as_mut()?.tool(tool, launcher, title, build)
     }
@@ -221,7 +223,7 @@ impl DevTools {
 
     /// Hear a key going down before anything else does; returns whether the tools kept it. `beneath_typing` says that
     /// something under the page, such as the game's own page, is being typed in.
-    pub fn key(&mut self, press: DevKey<'_>, beneath_typing: bool) -> bool {
+    pub fn key(&mut self, press: KeyPress<'_>, beneath_typing: bool) -> bool {
         let Some(page) = &mut self.page else {
             return false;
         };

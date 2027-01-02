@@ -38,8 +38,6 @@ pub struct CameraControlsConfig {
     pub max_distance: f32,
     /// Absolute flight pitch limit in radians, short of vertical.
     pub max_pitch: f32,
-    /// CSS pixels per line for line-based wheel events.
-    pub wheel_line_pixels: f32,
     /// Vertical field of view; must match the camera projection.
     pub vertical_fov_radians: f32,
 }
@@ -177,7 +175,6 @@ pub const TERRAIN_CONFIG: TerrainConfig = TerrainConfig {
         min_distance: 5.0,
         max_distance: 10000.0,
         max_pitch: 1.5,
-        wheel_line_pixels: 16.0,
         vertical_fov_radians: std::f32::consts::FRAC_PI_4,
     },
     streaming: StreamingConfig {

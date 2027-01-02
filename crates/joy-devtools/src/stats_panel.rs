@@ -11,9 +11,10 @@ use joy_core::math::Vec2;
 use joy_page_controls::{
     PageUi,
     checkbox,
-    choice,
+    choose,
     collapsible,
     element,
+    field_row,
 };
 use joy_renderer::{
     BUFFER_OVERVIEW_GAP,
@@ -123,12 +124,10 @@ impl StatsReadout {
 /// panel agree.
 fn rendering_controls(ui: &mut PageUi<'_>, variables: &mut ConsoleVariables) {
     let view = variables.text(render_variables::DEBUG_VIEW).and_then(DebugView::from_name).unwrap_or_default();
-    let (_, chosen) = ui.class("field-row").id("debug-view-row").element("div", |ui| {
-        ui.class("field-label").text("Debug view");
-        choice(ui, "stats-debug-view", view.name(), DebugView::ALL.map(|view| (view.name(), view.label())))
-    });
-    if let Some(name) = chosen {
-        let _ = variables.set(render_variables::DEBUG_VIEW, name);
+    let mut chosen = view;
+    if field_row(ui, "Debug view", |ui| choose(ui, "stats-debug-view", &mut chosen, &DebugView::ALL, DebugView::label))
+    {
+        let _ = variables.set(render_variables::DEBUG_VIEW, chosen.name());
     }
 
     let switches = [

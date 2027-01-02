@@ -1,7 +1,7 @@
 # Rust Authoring Kit
 The authoring kit is what FORM EDITOR, JOYFX EDITOR, MATERIAL LAB, and Joy Editor build their interfaces from. It is the `joy-authoring` crate (platform layer), reached through the engine's `development` module with the facade's `authoring` feature (which the editor and tools enable; games never do, so their builds carry no file dialogs or authoring widgets), and includes the [`AuthoringTool`](../crates/joy-authoring/src/authoring_tool.rs) hosting contract, so tools depend only on `joy-engine`.
 
-Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md). Nothing in an editor draws with egui; it still hears the keys the page did not use, for an editor's own shortcuts.
+Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md).
 
 Keep tool UI in modules separate from document and model logic; the kit follows the same split (`lab_values.rs` holds the UI-free rules behind the page's number fields), so a UI technology change touches only UI modules.
 
@@ -12,15 +12,19 @@ An application owns one [`EditorPage`](../crates/joy-authoring/src/page/mod.rs) 
 // Once: the shared editor styles, then the application's own.
 let mut page = EditorPage::new(&[include_str!("../assets/form-editor.css")]);
 
-// Each frame, in `App::presentation` or at the start of `App::ui`:
+// Each frame, in `App::ui`:
 self.page.build(|ui, fields| {
     page::panel_heading(ui, Some("01"), "Script", |ui| {
-        if Action::new("run", "Run").tip("Build now (Ctrl/Command+Enter)").clicked(ui) {
+        if Action::new("run", "Run").tip(&format!("Build now ({})", Shortcut::RUN)).clicked(ui) {
             self.session.compile();
         }
     });
     self.editor.show(ui, fields, "form-script", &mut self.session.source);
     let actions = self.viewport.build(ui, fields, "viewport");   // the renderer's picture shows through this
+    CAMERA_CONTROLS.apply(&mut self.camera, &actions);
+    if fields.take_shortcut(Shortcut::SAVE) {
+        self.save();
+    }
 });
 
 // `App::game_page`, so the shell draws it and gives it input:
@@ -28,20 +32,21 @@ Some(self.page.page())
 ```
 
 - **Names.** Every control takes a name, unique within the page, which becomes its element's `id`. Style sheets, `EditorPage::rect`, and tests find it by that name.
-- **Viewports.** The page is drawn over the scene, so menus and dialogs cover a preview. A `ViewportInput` builds the element it shows through and reads the camera gestures over it.
+- **Viewports.** The page is drawn over the scene, so menus and dialogs cover a preview. A `ViewportInput` builds the element it shows through and reads the camera gestures over it, and `OrbitControls` applies them to an `OrbitCamera` within the viewport's own limits.
+- **Shortcuts.** `PageFields::take_shortcut` and `take_history_step` (undo and redo) tell whether the author pressed a `Shortcut` that nothing on the page had a use for, such as a field being typed in. Only the first caller is told, so a host's shortcuts come before its tool's. Ctrl and ⌘ both count as the command key, and a `Shortcut`'s text is how this platform's menus write it. `EditorPage` has the same calls for code that runs around the build, such as Escape after a dialog had its chance.
 - **Styles.** [`controls.css`](../crates/joy-page-controls/assets/controls.css) holds the look of the controls, which live in `joy-page-controls` so that the development tools share them, and [`editor.css`](../crates/joy-authoring/assets/editor.css) adds viewports, panes, the script editor, and node graphs. Their colors are `--joy-color-<name>` properties set from the active palette, so use those in a tool's own sheet and every theme works. A host loads the sheets of all its tools together, so start a tool's class names with the tool's name.
-- **Standalone and hosted.** A tool builds its panels in `AuthoringTool::build_page` and its document actions in `build_toolbar`. Joy Editor calls both for the active tab; standalone, the tool owns the `EditorPage` and calls them itself, with its header around them.
+- **Standalone and hosted.** A tool builds its panels in `AuthoringTool::build_page` and its document actions in `build_toolbar`. Joy Editor calls both for the active tab; standalone, the tool owns the `EditorPage` and calls them itself, under its own `page::tool_header` and `page::project_bar`.
 - **Pictures.** `PageFields::image` gives the page a picture that a document carries, such as a texture map, and `PageFields::picture` one made of pixels (`PagePicture`). The page drops either once it stops showing it.
 - **Raw input.** `PageFields::add_surface` gives an element every button, the wheel, keys, and pastes as they arrive ([`PageSurface`](game-ui.md#input)), as the node graph's canvas needs. `PageFields::copy` puts text on the clipboard.
 
 ## Look
-`runtime::theme::apply_editor(ctx)` applies the editor/lab preset to an egui context, and editor pages take their colors from the same active palette. Its values come from two editable assets: [`assets/ui/theme-default.json`](../assets/ui/theme-default.json) owns game/editor palettes, syntax colors, and font choices; [`assets/ui/layout.json`](../assets/ui/layout.json) owns shared type sizes, spacing, corners, borders, and control heights. Cargo generates the Rust constants when either file changes, for native and WebAssembly builds. Edit the JSON and rebuild; no separate generation command or duplicated Rust values are needed. Invalid values stop the build with the asset and field name.
+Editor pages take their colors, typefaces, and measures from two editable assets: [`assets/ui/theme-default.json`](../assets/ui/theme-default.json) owns the palettes, syntax colors, and font choices; [`assets/ui/layout.json`](../assets/ui/layout.json) owns shared type sizes, spacing, and the height of controls. Cargo generates Rust constants and the style sheets' custom properties when either file changes, for native and WebAssembly builds. Edit the JSON and rebuild; no separate generation command or duplicated values are needed. Invalid values stop the build with the asset and field name.
 
-Use `runtime::theme::colors` for editor, lab, and development-overlay colors, `runtime::theme::layout` for shared dimensions, and `runtime::theme::text_styles` for semantic styles (`display`, `title`, `caption`, `status`). Games keep `runtime::theme::apply` and the top-level game colors, also generated from the theme asset. Screen composition, tool-specific dimensions, and saved pane arrangements remain in the tools; these shared assets do not describe whole screens. Editor palettes are build-time presets: the Joy default and neutral dark and light palettes. Each editor's Theme menu switches between them at run time through `runtime::theme::set_palette` and saves the choice with `page::theme_menu`; colors read through `colors::<name>()` follow the active palette. There is no hot reload. See the [UI asset guide](../assets/ui/README.md).
+Use the `--joy-color-*`, `--joy-type-*`, `--joy-space-*`, and `--joy-control` properties in style sheets, and `runtime::theme::active_palette` where the renderer draws in a theme color. Screen composition, tool-specific dimensions, and saved pane arrangements remain in the tools; these shared assets do not describe whole screens. Editor palettes are build-time presets: the Joy default and neutral dark and light palettes. Each editor's Theme menu (`page::theme_menu`) switches between them at run time and saves the choice. There is no hot reload. See the [UI asset guide](../assets/ui/README.md).
 
-The default editor faces are Archivo Medium for body text, Archivo Bold for emphasized text, Archivo Black for titles (SIL Open Font License), and JetBrains Mono for code (SIL Open Font License), on pages and in egui alike; the code face is also the `text_styles::code_family()` every preset registers, so the development console's log and input line match. The licensed font catalogue stays bundled in `crates/joy-ui/fonts/`, and web builds include its notices.
+The default faces are Archivo for interface text, Archivo Black for titles, and JetBrains Mono for code, all under the SIL Open Font License. They are bundled in `crates/joy-ui/fonts/`, and web builds include their notices.
 
-The page's controls cover the rest of the chrome: `Action` buttons with a `Tone`, an icon, a shortcut keycap, and a tooltip; `toggle`, `checkbox`, `choice`, `menu`, `more_menu`, `popover`, `collapsible`, `dialog`, and `theme_menu`; and `panel_heading`, `caption`, `label`, `status`, `error`, and `empty` for text. Build tool chrome from these rather than styling it per screen.
+The page's controls cover the rest of the chrome: `Action` buttons with a `Tone`, an icon, a shortcut keycap, and a tooltip; `toggle`, `checkbox`, `choice` and `choose` (a drop-down over your own values), `menu`, `more_menu`, `popover`, `collapsible`, `dialog`, and `theme_menu`; `field_row` for a label beside a control; and `panel_heading`, `caption`, `label`, `status`, `error`, and `empty` for text. Build tool chrome from these rather than styling it per screen.
 
 ## Value Controls
 These edit authored values in place and return a `PageEdit`.
@@ -87,7 +92,7 @@ if let Some(snapshot) = self.history.undo(&self.property_snapshot()) {
 `editor_shell` holds what hosts share besides controls: `document_glyph` and `document_tool_name` say which tool a path opens in, `StatusTone` colors a status, and `restore_theme` applies the saved palette at startup.
 
 ## Panel Layout
-`PanelLayout` places a left panel, a center, and a right panel side by side in the page, so the same tool code works standalone and inside a Joy Editor tab. Widths clamp to the available space for display without changing the saved preference (the limits are left 160 to 600 points and at most 36% of the width, right 220 to 480, keeping 280 for the center), persist through `runtime::Storage` under the tool's key in its stable JSON shape, and resize by dragging a divider, by arrow keys on a focused divider (20 points), and back to the default on double-click. Panels collapse from `build_visibility` (never all at once; the center only when `center_collapsible`), and `set_maximized` shows only the center (`MaximizeMode::Viewport`); layouts with `MaximizeMode::None` (FORM EDITOR and JOYFX EDITOR) never maximize and offer no Maximize toggle. Maximizing never hides a tool's header or the host's chrome. Escape restores a maximized layout (`restore_on_escape`) unless a text field has the keyboard.
+`PanelLayout` places a left panel, a center, and a right panel side by side in the page, so the same tool code works standalone and inside a Joy Editor tab. Widths clamp to the available space for display without changing the saved preference (the limits are left 160 to 600 points and at most 36% of the width, right 220 to 480), persist through `runtime::Storage` under the tool's key in its stable JSON shape, and resize by dragging a divider, by arrow keys on a focused divider (20 points), and back to the default on double-click. Panels collapse from `build_visibility`, or `build_toggles` inside one of the panes (never all at once; the center only when `center_collapsible`), and `set_maximized` shows only the center (`MaximizeMode::Viewport`); layouts with `MaximizeMode::None` (FORM EDITOR and JOYFX EDITOR) never maximize and offer no Maximize toggle. Maximizing never hides a tool's header or the host's chrome. Escape restores a maximized layout (`restore_on_escape`) unless a text field has the keyboard.
 
 `build` takes a closure per pane and runs only those that show:
 
@@ -155,6 +160,14 @@ match self.dialogs.poll() {
 - One request runs at a time (`FileDialogError::Busy`), and `deliver` queues an event directly, for hosts that supply files themselves and for tests.
 
 ## Headless UI Tests
-`HeadlessShell::step_with_ui(game, raw_input)` runs a frame with synthetic input and paints the page and egui over the capture, so tool tests drive the real interface and save full screenshots without a display. `press_pointer` and `release_pointer` click where `EditorPage::rect` says a named control is, and `GamePage::press_key` and `type_text` type into the one with the focus. `step` still skips the UI. JOYFX EDITOR's `tests/integration/support.rs` is a reference.
+`PageDriver` runs an application in a window that no display shows, with the same frames and input routing as a real one, and works its page the way an author does: `click`, `choose`, `fill`, `type_text`, `drag`, `scroll`, and `press` or `command` for keys. It finds controls by their names, scrolls them into view first, and requires the page to take the press. `capture` saves a screenshot when `JOY_CAPTURE_DIR` is set. Without a GPU adapter `start` returns `None`, and the test skips with a note.
 
-For tool-wide shortcuts that should not fire while typing (Space, R), check `EditorPage::is_typing`. egui hears only the keys the page did not use.
+```rust
+let Some(mut driver) = PageDriver::start(HeadlessOptions::default(), tool) else { return };
+driver.fill("parameter:height", "4.2");
+driver.command("KeyZ");
+assert_eq!(driver.app.session().height(), 3.0);
+```
+
+`HeadlessShell` has the input calls underneath for what the driver does not cover, and its `step` still skips the interface.
+

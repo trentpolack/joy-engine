@@ -16,6 +16,7 @@ use joy_app::{
     App,
     StartContext,
 };
+use joy_core::math::Rect;
 
 use crate::page::{
     PageFields,
@@ -49,7 +50,7 @@ pub enum ToolHosting {
     /// its chrome over the rest of the window.
     Hosted {
         /// The tab's content area in logical points.
-        area: egui::Rect,
+        area: Rect,
     },
 }
 
@@ -124,11 +125,12 @@ pub trait AuthoringTool: App {
 
     /// Build the document actions a host shows in its toolbar beside the tool's name, such as Apply or Run and Live. A
     /// hosted tool leaves them out of [`build_page`](Self::build_page). Builds nothing by default.
-    fn build_toolbar(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields, _context: &egui::Context) {}
+    fn build_toolbar(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields) {}
 
     /// Build the tool's panels into its tab of the host's page, before [`App::ui`] in the same frame, with a
-    /// [`ViewportInput`](crate::ViewportInput) where its preview shows. Builds nothing by default.
-    fn build_page(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields, _context: &egui::Context) {}
+    /// [`ViewportInput`](crate::ViewportInput) where its preview shows, and act on the tool's own shortcuts
+    /// ([`PageFields::take_shortcut`]). Builds nothing by default.
+    fn build_page(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields) {}
 
     /// Where the tool's preview stands, for the host toolbar; `None` (the default) shows no preview state.
     fn preview_state(&self) -> Option<ToolPreviewState> {

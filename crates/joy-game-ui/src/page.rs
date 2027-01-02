@@ -9,7 +9,10 @@ use std::collections::{
     HashMap,
 };
 use std::fmt::Display;
-use std::path::Path;
+use std::path::{
+    Path,
+    PathBuf,
+};
 use std::rc::Rc;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::{
@@ -19,7 +22,10 @@ use std::sync::{
     PoisonError,
 };
 
-use joy_core::math::Vec2;
+use joy_core::math::{
+    Rect,
+    Vec2,
+};
 use joy_ui::fonts;
 use ruin::bind::{
     Bindings,
@@ -148,12 +154,17 @@ pub struct GamePage {
     edits: Vec<(String, PageValue)>,
     /// What keeps each region built from code ([`GamePage::build`]), by its element's id.
     regions: HashMap<String, im::Context>,
-    layer: PageLayer,
     /// What extends fields the app builds ([`GamePage::set_field_editors`]).
     field_editors: FieldEditors,
     /// Elements that read input themselves ([`GamePage::set_surfaces`]).
     surfaces: Surfaces,
     clipboard: PageClipboard,
+    /// Keys nothing used since the frame began, and those that came before it, which the frame reads.
+    arriving_keys: Vec<UnusedKey>,
+    unused_keys: Vec<UnusedKey>,
+    /// Files dropped on the window, by the same halves.
+    arriving_files: Vec<PathBuf>,
+    dropped_files: Vec<PathBuf>,
     /// The modifier keys held, for field editors and surfaces.
     modifiers: PageModifiers,
     /// An input method is composing text, so keys are its own.
@@ -163,34 +174,15 @@ pub struct GamePage {
     pasted: joy_ui::PasteListener,
 }
 
-/// Which of an app's two interface layers is on top: its page or its egui areas.
-///
-/// The layer on top is drawn last and hears the pointer first.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum PageLayer {
-    /// The page is a game's HUD and menus, and egui's development tools cover it.
-    #[default]
-    UnderInterface,
-    /// The page is an application's own frame, and egui fills spaces it leaves ([`GamePage::element_rect`]). The
-    /// page's menus and dialogs then cover those areas. Leave such a space without a background and with
-    /// `pointer-events: none`, so the pointer reaches what it shows.
-    OverInterface,
-}
-
-/// An element's place in the window, in logical pixels from the top left.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
-pub struct PageRect {
-    /// The top left corner.
-    pub min: Vec2,
-    /// Width and height.
-    pub size: Vec2,
-}
-
-impl PageRect {
-    /// The middle of the rectangle.
-    pub fn center(&self) -> Vec2 {
-        self.min + (self.size * 0.5)
-    }
+/// A key that went down and that nothing on the page used, for an application's own shortcuts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct UnusedKey {
+    /// What browsers call the key: `"Enter"`, `"s"`, or `" "`.
+    pub key: String,
+    /// The key's place on a US keyboard, such as `"KeyS"`; empty when it is not known.
+    pub code: String,
+    /// The modifier keys held with it.
+    pub modifiers: PageModifiers,
 }
 
 /// What ties one loaded document's markup to the page's named values and actions. Rebuilt whenever the page reloads.
@@ -235,10 +227,13 @@ impl GamePage {
             links: Vec::new(),
             edits: Vec::new(),
             regions: HashMap::new(),
-            layer: PageLayer::default(),
             field_editors: FieldEditors::default(),
             surfaces: Surfaces::default(),
             clipboard,
+            arriving_keys: Vec::new(),
+            unused_keys: Vec::new(),
+            arriving_files: Vec::new(),
+            dropped_files: Vec::new(),
             modifiers: PageModifiers::NONE,
             composing: false,
             #[cfg(target_arch = "wasm32")]
@@ -269,16 +264,6 @@ impl GamePage {
         self.surfaces.set(Vec::new());
         self.log_problems();
         Ok(())
-    }
-
-    /// Whether the page is drawn over or under the app's egui areas.
-    pub fn layer(&self) -> PageLayer {
-        self.layer
-    }
-
-    /// Draw the page over or under the app's egui areas from the next frame on.
-    pub fn set_layer(&mut self, layer: PageLayer) {
-        self.layer = layer;
     }
 
     /// Publish `value` as `name` for the page's markup to read: `{{name}}` in text, or `data-if`, `data-class-…`, and
@@ -384,13 +369,21 @@ impl GamePage {
     }
 
     /// Where the element with `id` was last drawn, transforms included, so a game can draw into a space its page leaves:
-    /// a viewport, a map, or an egui panel. `None` when the page has no such element or nothing is laid out for it.
-    pub fn element_rect(&self, id: &str) -> Option<PageRect> {
+    /// a viewport or a map. `None` when the page has no such element or nothing is laid out for it.
+    pub fn element_rect(&self, id: &str) -> Option<Rect> {
         let bounds = self.document.drawn_rect(self.document.element_by_id(id)?)?;
-        Some(PageRect {
-            min: Vec2::new(bounds.x, bounds.y),
-            size: Vec2::new(bounds.w, bounds.h),
-        })
+        Some(Rect::from_min_size(Vec2::new(bounds.x, bounds.y), Vec2::new(bounds.w, bounds.h)))
+    }
+
+    /// The keys since the last frame that nothing on the page used, oldest first. Remove the ones acted on, so nothing else
+    /// acts on them too; the rest are forgotten when the next frame begins.
+    pub fn unused_keys(&mut self) -> &mut Vec<UnusedKey> {
+        &mut self.unused_keys
+    }
+
+    /// The files dropped on the window since the last frame. Surfaces under the pointer hear of them too.
+    pub fn take_dropped_files(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.dropped_files)
     }
 
     /// Whether the page takes the pointer at `point` (logical pixels), so what is under it should not.
@@ -442,6 +435,22 @@ impl GamePage {
 impl GamePage {
     /// Offer a window event to the page; returns whether the page took it, so gameplay should not.
     pub fn on_window_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
+        let taken = self.take_window_event(window, event);
+        match event {
+            WindowEvent::KeyboardInput {
+                event,
+                ..
+            } if (event.state == ElementState::Pressed) && !taken => {
+                let (key, code) = (key_name(&event.logical_key), code_name(event.physical_key));
+                self.note_unused_key(&key, &code, self.modifiers);
+            }
+            WindowEvent::DroppedFile(path) => self.arriving_files.push(path.clone()),
+            _ => {}
+        }
+        taken
+    }
+
+    fn take_window_event(&mut self, window: &Window, event: &WindowEvent) -> bool {
         // Pointer positions are encoded with winit's own ratio, which can differ from the drawing scale in browsers.
         let scale = window.scale_factor();
         self.window_input.scale = scale as f32;
@@ -601,6 +610,14 @@ impl GamePage {
         self.surfaces.offer(&mut self.document, surface, &SurfaceEvent::Key(key))
     }
 
+    fn note_unused_key(&mut self, key: &str, code: &str, modifiers: PageModifiers) {
+        self.arriving_keys.push(UnusedKey {
+            key: key.to_owned(),
+            code: code.to_owned(),
+            modifiers,
+        });
+    }
+
     /// Hold `modifiers` for the input that follows. Key presses bring their own.
     pub fn set_modifiers(&mut self, modifiers: PageModifiers) {
         self.modifiers = modifiers;
@@ -692,22 +709,33 @@ impl GamePage {
         true
     }
 
-    /// Drop the file at `path` on the window, which only surfaces hear of.
+    /// Drop the file at `path` on the window.
     pub fn drop_file(&mut self, path: &Path) {
+        self.arriving_files.push(path.to_path_buf());
         self.surfaces.file_drop(&mut self.document, path);
     }
 
     /// Press and release the key a browser calls `key` (`"Enter"`, `"Tab"`, `"a"`) with `modifiers` held; returns
     /// whether the page took it.
     pub fn press_key(&mut self, key: &str, modifiers: PageModifiers) -> bool {
-        let taken = self.key(key, true, modifiers);
-        self.key(key, false, modifiers);
+        let taken = self.key(key, "", true, modifiers);
+        self.key(key, "", false, modifiers);
         taken
     }
 
-    /// Move `key` down or up with `modifiers` held; returns whether the page took it.
-    pub fn key(&mut self, key: &str, down: bool, modifiers: PageModifiers) -> bool {
-        let mut event = if down { KeyEvent::down(key, "") } else { KeyEvent::up(key, "") };
+    /// Move `key`, at the place `code` of a US keyboard (empty when unknown), down or up with `modifiers` held; returns
+    /// whether the page took it.
+    pub fn key(&mut self, key: &str, code: &str, down: bool, modifiers: PageModifiers) -> bool {
+        self.modifiers = modifiers;
+        let taken = self.take_key(key, code, down, modifiers);
+        if down && !taken {
+            self.note_unused_key(key, code, modifiers);
+        }
+        taken
+    }
+
+    fn take_key(&mut self, key: &str, code: &str, down: bool, modifiers: PageModifiers) -> bool {
+        let mut event = if down { KeyEvent::down(key, code) } else { KeyEvent::up(key, code) };
         event.mods = modifiers;
         if self.field_editors.key(&mut self.document, &event) {
             return true;
@@ -741,6 +769,8 @@ impl GamePage {
     /// frame. Safe to call again for a frame that was never drawn.
     pub fn begin_frame(&mut self, time_seconds: f64) {
         self.document.set_time(time_seconds);
+        self.unused_keys = std::mem::take(&mut self.arriving_keys);
+        self.dropped_files = std::mem::take(&mut self.arriving_files);
         #[cfg(target_arch = "wasm32")]
         {
             for text in self.pasted.take() {

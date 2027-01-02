@@ -5,11 +5,14 @@
 
 use joy_core::math::Vec2;
 use joy_game_ui::PageModifiers;
-use joy_input::key;
+use joy_input::{
+    KeyModifiers,
+    KeyPress,
+    key,
+};
 
 use super::*;
 use crate::config_session::tests::fields;
-use crate::dev_page::DevKey;
 use crate::dev_page::tests::Harness;
 
 #[test]
@@ -41,10 +44,13 @@ fn the_panel_searches_steps_undoes_and_restarts() {
     assert_eq!(editor.take_change().map(|values| values["speed"]), Some(6.0));
     harness.click("dev-config");
     harness.frame(|tools| editor.show(tools));
-    let undo = DevKey {
+    let undo = KeyPress {
         code: key::KEY_Z,
-        command: true,
-        ..DevKey::default()
+        modifiers: KeyModifiers {
+            ctrl: true,
+            ..KeyModifiers::default()
+        },
+        ..KeyPress::default()
     };
     assert!(harness.key(undo));
     harness.frame(|tools| editor.show(tools));

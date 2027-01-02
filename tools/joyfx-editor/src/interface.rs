@@ -5,14 +5,15 @@
 //! bar; the [compose](crate::compose_panel), [preview](crate::preview_panel), and effect parameter panels side by side;
 //! the dialogs; and the keyboard shortcuts.
 //!
-//! The page leaves two spaces: egui edits scripts in one and reads the preview camera's input in the other, where the
-//! engine's render of the scene shows through. Their places are those of the page's last layout, one frame old.
+//! The engine's render of the effect shows through the preview's element, whose place is that of the page's last layout,
+//! one frame old.
 
 use joy_engine::development::page::{
     self,
     Action,
     PageFields,
     PageUi,
+    Shortcut,
     TextField,
     Tone,
 };
@@ -29,14 +30,13 @@ use joy_engine::development::{
     SaveRequest,
     lab_values,
 };
-use joy_engine::egui;
 use joy_engine::game_ui::{
     PageEventKind,
     PageKey,
     PageNode,
     PageUser,
 };
-use joy_engine::math::Vec2;
+use joy_engine::math::Rect;
 use joy_engine::runtime::Storage;
 
 use crate::compose_panel::ComposePanel;
@@ -53,7 +53,6 @@ use crate::preview_panel::{
 };
 use crate::script_reference::script_reference;
 use crate::session::JoyfxEditor;
-use crate::viewport::PreviewRegion;
 
 /// Product name in the standalone header.
 const PRODUCT_NAME: &str = "JOYFX EDITOR";
@@ -180,13 +179,8 @@ impl Interface {
     }
 
     /// The space the page left for the preview, when it has been laid out.
-    pub fn region(&self) -> Option<PreviewRegion> {
-        let viewport = self.preview.viewport()?;
-        Some(PreviewRegion {
-            viewport_size: Vec2::ZERO,
-            min: Vec2::new(viewport.left(), viewport.top()),
-            size: Vec2::new(viewport.width(), viewport.height()),
-        })
+    pub fn region(&self) -> Option<Rect> {
+        self.preview.viewport()
     }
 
     /// The file dialogs, for hosts and tests that deliver files.
@@ -199,7 +193,6 @@ impl Interface {
         &mut self,
         ui: &mut PageUi<'_>,
         fields: &mut PageFields,
-        context: &egui::Context,
         lab: &mut JoyfxEditor,
         render_error: Option<&str>,
     ) {
@@ -213,7 +206,7 @@ impl Interface {
         ui.class(if self.hosted { "joyfx hosted" } else { "joyfx" });
         let (root, ()) = page::element(ui, "div", "", "joyfx-editor", |ui| {
             if !self.hosted {
-                self.header(ui, context, &mut requests);
+                self.header(ui, &mut requests);
             }
             self.project_bar(ui, lab);
             self.panels(ui, fields, lab, render_error, &mut requests);
@@ -230,6 +223,7 @@ impl Interface {
         for request in requests {
             self.carry_out(request, lab);
         }
+        self.shortcuts(fields, lab);
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -348,25 +342,25 @@ impl Interface {
 
     /// Document shortcuts: Ctrl/Cmd+Enter applies; Ctrl/Cmd+S saves and Ctrl/Cmd+O opens a `.joyfx` when standalone (a
     /// hosting editor owns saving and opening); Space toggles playback and R restarts outside text fields.
-    pub fn shortcuts(&mut self, context: &egui::Context, lab: &mut JoyfxEditor) {
-        let editing = self.typing || context.text_edit_focused();
-        let standalone = !self.hosted;
-        let (apply, space, restart, save, open) = context.input_mut(|input| {
-            let apply = input.consume_key(egui::Modifiers::COMMAND, egui::Key::Enter);
-            let space = !editing && input.consume_key(egui::Modifiers::NONE, egui::Key::Space);
-            let restart = !editing && input.consume_key(egui::Modifiers::NONE, egui::Key::R);
-            let save = standalone && input.consume_key(egui::Modifiers::COMMAND, egui::Key::S);
-            let open = standalone && input.consume_key(egui::Modifiers::COMMAND, egui::Key::O);
-            (apply, space, restart, save, open)
-        });
-        let pressed = [(save, Request::SaveEffect), (open, Request::OpenEffect), (apply, Request::Apply)];
-        for (_, request) in pressed.into_iter().filter(|(pressed, _)| *pressed) {
-            self.carry_out(request, lab);
+    fn shortcuts(&mut self, fields: &mut PageFields, lab: &mut JoyfxEditor) {
+        if !self.hosted {
+            if fields.take_shortcut(Shortcut::SAVE) {
+                self.carry_out(Request::SaveEffect, lab);
+            }
+            if fields.take_shortcut(Shortcut::OPEN) {
+                self.carry_out(Request::OpenEffect, lab);
+            }
         }
-        if space {
+        if fields.take_shortcut(Shortcut::RUN) {
+            self.carry_out(Request::Apply, lab);
+        }
+        if self.typing {
+            return;
+        }
+        if fields.take_shortcut(Shortcut::new(" ")) {
             lab.toggle_play();
         }
-        if restart {
+        if fields.take_shortcut(Shortcut::new("r")) {
             lab.restart();
         }
     }
@@ -375,12 +369,10 @@ impl Interface {
     // Page
     // -----------------------------------------------------------------------------------------------------------------
 
-    fn header(&mut self, ui: &mut PageUi<'_>, context: &egui::Context, requests: &mut Vec<Request>) {
-        ui.class("joyfx-header bar").id("header").element("header", |ui| {
-            ui.class("joyfx-title").element("h1", |ui| ui.text(PRODUCT_NAME));
-            ui.class("joyfx-version").text(env!("CARGO_PKG_VERSION"));
+    fn header(&mut self, ui: &mut PageUi<'_>, requests: &mut Vec<Request>) {
+        page::tool_header(ui, PRODUCT_NAME, env!("CARGO_PKG_VERSION"), |ui| {
             ui.class("spread").id("gap").element("div", |_| {});
-            if Action::new("open", "Open").tip("Open a .joyfx asset (Ctrl/Cmd+O)").clicked(ui) {
+            if Action::new("open", "Open").tip(&format!("Open a .joyfx asset ({})", Shortcut::OPEN)).clicked(ui) {
                 requests.push(Request::OpenEffect);
             }
             ui.class("joyfx-export");
@@ -391,13 +383,13 @@ impl Interface {
             if Action::new("reference", "?").tip("Script Reference").clicked(ui) {
                 requests.push(Request::OpenReference);
             }
-            page::theme_menu(ui, "theme", context, self.theme_storage.as_ref());
+            page::theme_menu(ui, "theme", self.theme_storage.as_ref());
         });
     }
 
     fn project_bar(&mut self, ui: &mut PageUi<'_>, lab: &mut JoyfxEditor) {
-        ui.class("joyfx-project bar").id("project").element("div", |ui| {
-            ui.class("joyfx-project-dot").id("dot").element("i", |_| {});
+        page::project_bar(ui, |ui| {
+            page::project_marker(ui);
             let mut name = lab.asset().name.clone();
             ui.class("joyfx-asset-name").id("name").element("div", |ui| {
                 TextField::live("asset-name", &mut name, "Effect name", ui);
@@ -433,13 +425,14 @@ impl Interface {
         render_error: Option<&str>,
         requests: &mut Vec<Request>,
     ) {
-        let hidden = [PaneSide::Left, PaneSide::Right].map(|side| self.layout.is_collapsed(side));
+        // The layout is busy with its panels while they build.
+        let layout = self.layout.clone();
         let mut panels = Panels {
             compose: &mut self.compose,
             preview: &mut self.preview,
             lab,
             context: PreviewContext {
-                hidden,
+                layout: &layout,
                 render_error,
             },
             hosted: self.hosted,

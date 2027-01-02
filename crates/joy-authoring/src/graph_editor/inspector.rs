@@ -5,10 +5,7 @@
 //! selected, tools show their document's settings instead, which are theirs to build (with [`param_row`](super::param_row)
 //! for the same look).
 
-use super::controls::{
-    PageParams,
-    css_color,
-};
+use super::controls::PageParams;
 use super::session::EditorSession;
 use super::{
     EditorHost,
@@ -137,7 +134,7 @@ fn header<S: Clone + PartialEq, T>(
     let description = kind.map_or("This node type is not available in this build.", |kind| kind.description.as_str());
 
     ui.class("graph-block graph-header").id("header").element("header", |ui| {
-        let style = format!("color: {}", css_color(style::text_color(color)));
+        let style = format!("color: {}", style::text_color(color).to_hex());
         ui.class("graph-eyebrow").style(&style).text(eyebrow);
         ui.class("row").element("div", |ui| {
             let label = node.label.as_deref().unwrap_or_default();

@@ -12,11 +12,9 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use egui::{
-    Pos2,
+use joy_core::math::{
     Rect,
     Vec2,
-    pos2,
 };
 use joy_game_ui::{
     PageButton,
@@ -93,7 +91,7 @@ pub struct ViewportActions {
     /// Shortcuts pressed, in order.
     pub shortcuts: Vec<ViewportShortcut>,
     /// A primary click without modifiers or movement.
-    pub click: Option<Pos2>,
+    pub click: Option<Vec2>,
     /// The click was the second of a double click.
     pub double_clicked: bool,
 }
@@ -104,7 +102,7 @@ pub struct ViewportInput {
     heard: Rc<RefCell<ViewportEvents>>,
     press: Option<Press>,
     /// Where and when the last click was, in the page's seconds.
-    last_click: Option<(Pos2, f64)>,
+    last_click: Option<(Vec2, f64)>,
 }
 
 /// A button held down in the viewport.
@@ -112,9 +110,9 @@ pub struct ViewportInput {
 struct Press {
     button: PageButton,
     gesture: ViewportGesture,
-    origin: Pos2,
+    origin: Vec2,
     /// Where the pointer was last.
-    at: Pos2,
+    at: Vec2,
     /// No modifier keys were held.
     plain: bool,
     /// It moved far enough to be a drag.
@@ -127,9 +125,9 @@ struct ViewportEvents(Vec<ViewportEvent>);
 
 #[derive(Clone, Copy, Debug)]
 enum ViewportEvent {
-    Move(Pos2),
-    Press { at: Pos2, button: PageButton, modifiers: PageModifiers },
-    Release { at: Pos2, button: PageButton },
+    Move(Vec2),
+    Press { at: Vec2, button: PageButton, modifiers: PageModifiers },
+    Release { at: Vec2, button: PageButton },
     Wheel(f32),
     Shortcut(ViewportShortcut),
     Cancel,
@@ -140,13 +138,13 @@ impl PageSurface for ViewportEvents {
         self.0.push(match *event {
             SurfaceEvent::Move {
                 at,
-            } => ViewportEvent::Move(pos2(at.x, at.y)),
+            } => ViewportEvent::Move(at),
             SurfaceEvent::Press {
                 at,
                 button,
                 modifiers,
             } => ViewportEvent::Press {
-                at: pos2(at.x, at.y),
+                at,
                 button,
                 modifiers,
             },
@@ -155,7 +153,7 @@ impl PageSurface for ViewportEvents {
                 button,
                 ..
             } => ViewportEvent::Release {
-                at: pos2(at.x, at.y),
+                at,
                 button,
             },
             // With Ctrl or ⌘ held it is the browser's or the system's zoom.
@@ -227,7 +225,7 @@ impl ViewportInput {
                 let Some(press) = released.filter(clicked) else {
                     return;
                 };
-                let doubles = |(last, time): (Pos2, f64)| {
+                let doubles = |(last, time): (Vec2, f64)| {
                     ((now - time) < DOUBLE_CLICK_SECONDS) && (last.distance(press.origin) < DOUBLE_CLICK_DISTANCE)
                 };
                 actions.click = Some(press.origin);
@@ -242,7 +240,7 @@ impl ViewportInput {
         }
     }
 
-    fn pointer_moved(&mut self, at: Pos2, actions: &mut ViewportActions) {
+    fn pointer_moved(&mut self, at: Vec2, actions: &mut ViewportActions) {
         let Some(press) = &mut self.press else {
             return;
         };

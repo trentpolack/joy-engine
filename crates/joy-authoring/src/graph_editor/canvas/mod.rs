@@ -7,15 +7,13 @@
 mod input;
 mod view;
 
+use joy_core::math::{
+    Rect,
+    Vec2,
+};
 use std::cell::RefCell;
 use std::rc::Rc;
 
-use egui::{
-    Pos2,
-    Rect,
-    Vec2,
-    vec2,
-};
 use indexmap::IndexMap;
 use joy_game_ui::{
     PageButton,
@@ -112,7 +110,7 @@ enum FrameRequest {
 /// A button held down.
 #[derive(Clone, Copy, Debug)]
 struct Press {
-    at: Pos2,
+    at: Vec2,
     button: PageButton,
     shift: bool,
     /// Shift, Ctrl, or ⌘ was held, so it adds to the selection.
@@ -128,12 +126,12 @@ struct Press {
 enum Gesture {
     Pan,
     Marquee {
-        start: Pos2,
+        start: Vec2,
         additive: bool,
     },
     /// Nodes move with the pointer, from where they and it were.
     Move {
-        start: Pos2,
+        start: Vec2,
         origins: IndexMap<String, GraphPosition>,
     },
     Connect {
@@ -171,12 +169,12 @@ pub struct GraphCanvas {
     press: Option<Press>,
     gesture: Option<Gesture>,
     /// Where and when the last click was, in the page's seconds.
-    last_click: Option<(Pos2, f64)>,
+    last_click: Option<(Vec2, f64)>,
     quick_add: Option<QuickAdd>,
     frame: Option<FrameRequest>,
     seen_generation: Option<u64>,
     /// The pointer's last position over the canvas.
-    pointer: Option<Pos2>,
+    pointer: Option<Vec2>,
     /// Each node's frame on the page, last frame.
     node_rects: IndexMap<String, Rect>,
     /// How tall nodes with an error came out, in graph units.
@@ -263,8 +261,8 @@ impl GraphCanvas {
             for event in fields.events_on(ui, element) {
                 if let PageEventKind::Gesture(pinch) = event.kind {
                     self.stop(session);
-                    self.zoom_at(Pos2::new(pinch.x, pinch.y), pinch.scale);
-                    self.view.pan += vec2(pinch.pan.0, pinch.pan.1);
+                    self.zoom_at(Vec2::new(pinch.x, pinch.y), pinch.scale);
+                    self.view.pan += Vec2::new(pinch.pan.0, pinch.pan.1);
                 }
             }
         }
@@ -295,7 +293,7 @@ impl GraphCanvas {
         &self,
         session: &mut EditorSession<S, T>,
         node_type: &str,
-        at: Pos2,
+        at: Vec2,
     ) -> bool {
         if !self.view.canvas.contains(at) {
             return false;
@@ -304,12 +302,6 @@ impl GraphCanvas {
         let position = GraphPosition::new(point.x - 70.0, point.y - 20.0);
         session.add_node(node_type, position, &ParamValues::new(), None);
         true
-    }
-
-    /// Fits every node in view (never zooming in past 100%) when the canvas is next built. Happens by itself when the
-    /// session loads a document.
-    pub fn frame_all(&mut self) {
-        self.frame = Some(FrameRequest::All);
     }
 
     /// Fits the selected nodes (or every node, with none selected) in view.
@@ -328,7 +320,7 @@ impl GraphCanvas {
     }
 
     /// Opens quick-add at a point of the page (inside the canvas).
-    pub fn open_quick_add(&mut self, at: Pos2) {
+    pub fn open_quick_add(&mut self, at: Vec2) {
         self.quick_add = Some(QuickAdd::new(at, self.view.to_graph(at), None));
     }
 
@@ -348,7 +340,7 @@ impl GraphCanvas {
         session: &EditorSession<S, T>,
         port: &PortRef,
         side: PortSide,
-    ) -> Option<Pos2> {
+    ) -> Option<Vec2> {
         let node = session.graph().node(&port.node)?;
         let definition = session.registry().get(&node.node_type)?;
         let ports = match side {
@@ -364,7 +356,7 @@ impl GraphCanvas {
     // The View
     // -----------------------------------------------------------------------------------------------------------------
 
-    fn zoom_at(&mut self, at: Pos2, factor: f32) {
+    fn zoom_at(&mut self, at: Vec2, factor: f32) {
         let before = self.view.to_graph(at);
         self.view.zoom = (self.view.zoom * factor).clamp(ZOOM_MIN, ZOOM_MAX);
         // What was under the pointer stays there.
@@ -388,7 +380,7 @@ impl GraphCanvas {
         let room = size - Vec2::splat(FRAME_MARGIN * 2.0);
         let zoom = (room.x / bounds.width()).min(room.y / bounds.height()).min(1.0);
         self.view.zoom = zoom.clamp(ZOOM_MIN, ZOOM_MAX);
-        self.view.pan = (size * 0.5) - (bounds.center().to_vec2() * self.view.zoom);
+        self.view.pan = (size * 0.5) - (bounds.center() * self.view.zoom);
         self.pan_left = Vec2::ZERO;
         self.zoom_left = 0.0;
     }
@@ -510,7 +502,7 @@ impl GraphCanvas {
         &mut self,
         session: &mut EditorSession<S, T>,
         nodes: &[NodeView],
-        at: Pos2,
+        at: Vec2,
     ) {
         let last = self.pointer.replace(at).unwrap_or(at);
         let Some(press) = &mut self.press else {
@@ -599,7 +591,7 @@ impl GraphCanvas {
         session: &mut EditorSession<S, T>,
         nodes: &[NodeView],
         gesture: Gesture,
-        at: Pos2,
+        at: Vec2,
     ) {
         match gesture {
             Gesture::Pan => {}
@@ -609,7 +601,7 @@ impl GraphCanvas {
             Gesture::Marquee {
                 start,
                 additive,
-            } => self.finish_marquee(session, nodes, Rect::from_two_pos(start, at), additive),
+            } => self.finish_marquee(session, nodes, Rect::from_corners(start, at), additive),
             Gesture::Connect {
                 fixed,
                 fixed_side,
@@ -643,7 +635,7 @@ impl GraphCanvas {
         fixed: PortRef,
         fixed_side: PortSide,
         detached: bool,
-        at: Pos2,
+        at: Vec2,
     ) {
         match self.hit(nodes, at) {
             Hit::Port(port, side) if side == fixed_side.other() => {
@@ -674,7 +666,7 @@ impl GraphCanvas {
             PageButton::Secondary => return self.open_quick_add(press.at),
             _ => return,
         }
-        let doubles = |(at, time): (Pos2, f64)| {
+        let doubles = |(at, time): (Vec2, f64)| {
             ((now - time) < DOUBLE_CLICK_SECONDS) && (at.distance(press.at) < DOUBLE_CLICK_DISTANCE)
         };
         let double = self.last_click.take().is_some_and(doubles);
@@ -751,7 +743,7 @@ impl GraphCanvas {
     }
 
     /// The port, pin, node, or background under `at`. Later nodes are on top, so they are tested first.
-    fn hit(&self, nodes: &[NodeView], at: Pos2) -> Hit {
+    fn hit(&self, nodes: &[NodeView], at: Vec2) -> Hit {
         let reach = (view::PORT_RADIUS + 3.0) * self.view.zoom.max(0.7);
         for node in nodes.iter().rev() {
             for side in [PortSide::Input, PortSide::Output] {
@@ -793,7 +785,7 @@ impl GraphCanvas {
                     ..
                 }),
                 Some(end),
-            ) => Some(Rect::from_two_pos(*start, end)),
+            ) => Some(Rect::from_corners(*start, end)),
             _ => None,
         };
         let idle = self.press.is_none() && self.quick_add.is_none();
@@ -886,7 +878,7 @@ impl GraphCanvas {
         (Some(wire), target)
     }
 
-    fn port_on_page(&self, nodes: &[NodeView], port: &PortRef, side: PortSide) -> Option<Pos2> {
+    fn port_on_page(&self, nodes: &[NodeView], port: &PortRef, side: PortSide) -> Option<Vec2> {
         let (index, _) = find_port(nodes, port, side)?;
         let node = nodes.iter().find(|node| node.id == port.node)?;
         Some(self.view.port(node.position, index, side))

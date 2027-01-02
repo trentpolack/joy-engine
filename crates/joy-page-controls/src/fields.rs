@@ -18,6 +18,7 @@ use joy_game_ui::{
     PageUser,
     SharedFieldEditor,
     SharedSurface,
+    UnusedKey,
 };
 
 use crate::DOUBLE_CLICK_SECONDS;
@@ -33,6 +34,12 @@ use crate::lab_values::{
     REPAIR_DRAFTS_MESSAGE,
     RejectedDraft,
     StepScale,
+};
+use crate::shortcut::{
+    HistoryStep,
+    Shortcut,
+    take_history_step,
+    take_shortcut,
 };
 
 /// Ends a scope in a draft's key; no document path contains it.
@@ -61,11 +68,15 @@ pub struct PageFields {
     pub(crate) gesture: Option<Gesture>,
     /// The control pressed last and when, in seconds, to tell a double click by.
     last_press: Option<(String, f64)>,
+    /// The latest press was the second of a double click.
+    pressed_twice: bool,
     images: PageImages,
     /// What extends fields on the page this frame, such as script editors, by their text areas.
     field_editors: Vec<(PageNode, SharedFieldEditor)>,
     /// The elements on the page this frame that read input themselves.
     surfaces: Vec<(PageNode, SharedSurface)>,
+    /// The keys that nothing on the page used since the last frame, for shortcuts.
+    pub(crate) keys: Vec<UnusedKey>,
     /// What to put on the clipboard once the frame is built.
     copied: Option<String>,
     /// The text to color, and what the page shows colored.
@@ -284,6 +295,18 @@ impl PageFields {
         self.images.show_picture(ui, picture)
     }
 
+    /// Whether `shortcut` was pressed since the last frame, with nothing on the page having a use for it. Only the first
+    /// caller to ask is told, so a host's own shortcuts come before those of the tool it hosts.
+    pub fn take_shortcut(&mut self, shortcut: Shortcut) -> bool {
+        take_shortcut(&mut self.keys, shortcut)
+    }
+
+    /// Whether undo or redo was pressed since the last frame, with no text field having a use for it. Like
+    /// [`take_shortcut`](Self::take_shortcut), it tells only the first caller.
+    pub fn take_history_step(&mut self) -> Option<HistoryStep> {
+        take_history_step(&mut self.keys)
+    }
+
     /// Put `text` on the clipboard. Browsers allow it only soon after the key press or click that asked for it.
     pub fn copy(&mut self, text: String) {
         self.copied = Some(text);
@@ -401,7 +424,14 @@ impl PageFields {
         if !double {
             self.last_press = Some((name.to_owned(), now));
         }
+        self.pressed_twice = double;
         double
+    }
+
+    /// Whether the press that [`is_double_press`](Self::is_double_press) heard last was the second of a double click, so a
+    /// hand that is not quite still does not drag what the double click just put back.
+    pub(crate) fn pressed_twice(&self) -> bool {
+        self.pressed_twice
     }
 
     /// The input that landed on `node` or anything in it since the last frame, oldest first.

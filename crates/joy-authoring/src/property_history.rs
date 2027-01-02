@@ -140,11 +140,6 @@ impl<Snapshot: Clone + PartialEq> PropertyHistory<Snapshot> {
     pub fn can_redo(&self) -> bool {
         !self.future.is_empty()
     }
-
-    /// Number of entries that can be undone.
-    pub fn undo_count(&self) -> usize {
-        self.past.len()
-    }
 }
 
 #[cfg(test)]

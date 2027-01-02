@@ -4,27 +4,17 @@
 /* FORM EDITOR's panels, over the authoring kit's shared editor look (crates/joy-authoring/assets/editor.css). Colors come
    from the active palette, and every class starts with "form-", because Joy Editor loads each hosted tool's sheet. */
 
-/* The standalone header: product, View, file actions, documentation, and the theme. */
-.form-header { display: flex; align-items: center; gap: 6px; flex: none; height: 58px; padding: 0 16px; background: var(--joy-color-panel); border-bottom: 3px solid var(--joy-color-accent); }
-.form-product { flex: none; color: var(--joy-color-accent); font: 400 27px/1 var(--joy-type-display); letter-spacing: -1px; white-space: nowrap; }
-.form-version { flex: none; align-self: flex-start; margin: 11px 12px 0 4px; padding: 3px 5px; border: 1px solid var(--joy-color-accent); color: var(--joy-color-accent); font-size: 10px; line-height: 1.2; }
-.form-header .joy-button, .form-header .joy-menu .ru-menu-head { min-height: 32px; padding: 0 12px; background: var(--joy-color-surface); font-size: 12px; font-weight: 700; text-transform: uppercase; }
-.form-header .joy-button:hover, .form-header .joy-menu .ru-menu-head:hover { background: var(--joy-color-button); }
-.form-rule { flex: none; width: 1px; height: 22px; margin: 0 6px; background: var(--joy-color-border); }
-
 /* The View menu: a mark beside each panel that shows. */
-.form-view-toggle.joy-button { justify-content: flex-start; border-color: transparent; background: transparent; gap: 10px; font-size: 12px; font-weight: 600; text-transform: none; }
-.form-view-toggle.joy-button.selected { border-color: transparent; background: transparent; color: var(--joy-color-text); }
-.form-view-toggle.joy-button:hover { background: var(--joy-color-surface); }
-.form-view-toggle::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--joy-color-border); background: var(--joy-color-field); }
-.form-view-toggle.selected::before { border-color: var(--joy-color-accent); background: var(--joy-color-accent); }
+.form-view-menu { display: flex; flex-direction: column; }
+.form-view-menu .joy-button { justify-content: flex-start; border-color: transparent; background: transparent; gap: 10px; font-size: 12px; font-weight: 600; text-transform: none; }
+.form-view-menu .joy-button.selected { border-color: transparent; background: transparent; color: var(--joy-color-text); }
+.form-view-menu .joy-button:hover { background: var(--joy-color-surface); }
+.form-view-menu .joy-button::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--joy-color-border); background: var(--joy-color-field); }
+.form-view-menu .joy-button.selected::before { border-color: var(--joy-color-accent); background: var(--joy-color-accent); }
 
 /* The open file and the Examples. */
 .form-editor { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.form-project-bar { display: flex; align-items: center; gap: 10px; flex: none; min-height: 46px; padding: 7px 16px; background: var(--joy-color-surface); border-bottom: 1px solid var(--joy-color-line); }
-.form-marker { flex: none; width: 7px; height: 7px; background: var(--joy-color-accent); }
 .form-file-name { flex: 0 1 auto; min-width: 48px; overflow: hidden; color: var(--joy-color-text); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
-.form-unsaved { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--joy-color-accent-hover); }
 .form-document-kind { flex: none; color: var(--joy-color-muted); font: 10px/1 var(--joy-type-code); letter-spacing: 0.5px; white-space: nowrap; }
 .form-save-state { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--joy-color-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
 .form-examples-label { flex: none; font-size: 12px; font-weight: 500; }
@@ -99,8 +89,8 @@
 .form-attribute-controls .joy-button { min-height: 26px; width: 28px; }
 .form-attribute-pages { display: flex; gap: 4px; }
 .form-selection { flex: 1 1 60px; min-width: 0; overflow: hidden; color: var(--joy-color-text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-.form-table-scroll { overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; border-top: 1px solid var(--joy-color-line); }
-.form-table-rows { max-height: min(146px, 20vh); overflow-x: hidden; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.form-table-scroll { overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--joy-color-line); }
+.form-table-rows { max-height: min(146px, 20vh); overflow-x: hidden; overflow-y: auto; }
 .form-table { width: 100%; border-collapse: collapse; table-layout: fixed; font: 10px/1.4 var(--joy-type-code); white-space: nowrap; }
 .form-table th, .form-table td { overflow: hidden; text-align: left; text-overflow: ellipsis; }
 .form-table th { padding: 6px 10px; background: var(--joy-color-surface); color: var(--joy-color-muted); font-weight: 500; }
@@ -147,10 +137,6 @@
 .form-reset.joy-button { width: 24px; min-height: 24px; color: var(--joy-color-accent); }
 .form-reset.joy-button:hover { background: var(--joy-color-button); color: var(--joy-color-accent-hover); }
 .form-reset.joy-button:disabled { background: transparent; color: var(--joy-color-accent); opacity: 0.35; }
-.form-inspector .ru-input, .form-inspector .joy-select .ru-pick { background: var(--joy-color-field); }
-/* A parameter resets from its heading, so its numbers leave no room for a reset of their own. */
-.form-inspector .lab-number { grid-template-columns: minmax(24px, 1fr) 76px; }
-.form-inspector .lab-number.no-slider, .form-inspector .lab-number--component { grid-template-columns: minmax(0, 1fr); }
 
 .form-texture { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .form-texture .joy-button { min-height: 26px; padding: 2px 8px; font-size: 10px; }

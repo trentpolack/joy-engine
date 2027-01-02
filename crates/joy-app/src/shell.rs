@@ -6,10 +6,9 @@
 //!
 //! Startup proceeds as: create the window or canvas, create the GPU device for its surface, create the renderer and UI
 //! layer, call [`App::start`], then run frames. Each frame: tick the clock, update input, run the input, simulation,
-//! and presentation phases, acquire the surface, run the render phase, paint the app's game page, egui, and then the
-//! development tools, present,
-//! and run the after-frame phase. Input goes the other way, from the top layer down: the development tools, egui, the game
-//! page, then gameplay.
+//! and presentation phases, acquire the surface, run the render phase, paint the app's page and then the development
+//! tools, present, and run the after-frame phase. Input goes the other way, from the top layer down: the development
+//! tools, the app's page, then gameplay.
 //! A phase error stops the loop and is shown to the player. Hiding the window resets the clock; losing focus releases
 //! held input. On HDR surfaces the shell re-reads the display's headroom about once a second (it follows the brightness
 //! slider on Apple displays), and ten times a second for the first few seconds after startup, resizes, and moves, while
@@ -22,6 +21,7 @@ use joy_input::GamepadPoller;
 use joy_input::{
     InputManager,
     InputMap,
+    KeyModifiers,
     WHEEL_NOTCH_PIXELS,
     key_code_name,
 };
@@ -35,7 +35,6 @@ use joy_renderer::{
     Renderer,
     RendererOptions,
 };
-use joy_ui::EguiLayer;
 use joy_ui::Viewport;
 use joy_ui::display_scale;
 use web_time::Instant;
@@ -54,7 +53,10 @@ use winit::event_loop::{
     ControlFlow,
     EventLoop,
 };
-use winit::keyboard::PhysicalKey;
+use winit::keyboard::{
+    ModifiersState,
+    PhysicalKey,
+};
 use winit::window::{
     CursorGrabMode,
     Window,
@@ -73,10 +75,9 @@ use crate::clock::{
     DEFAULT_MAXIMUM_FRAME_SECONDS,
     FrameClock,
 };
-use crate::dev_layer::DevLayer;
 use crate::development::DevTools;
 use crate::fixed_tick::FixedTicker;
-use crate::game_ui::GameUi;
+use crate::interface::Interface;
 use crate::surface::ConfiguredSurface;
 
 /// Seconds between reads of an HDR display's headroom and SDR white level.
@@ -197,9 +198,7 @@ enum Phase {
 
 /// Everything the frame loop owns once startup succeeds. Field order is drop order: UI and renderer before the surface.
 struct Running {
-    egui: EguiLayer,
-    game_ui: GameUi,
-    dev_layer: DevLayer,
+    interface: Interface,
     renderer: Renderer,
     surface: ConfiguredSurface,
     gpu: GpuContext,
@@ -312,23 +311,16 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
             }
             return;
         };
-        // The development tools are over everything, and nothing else hears what they keep.
-        let tools_took = running.dev_layer.offer_event(
-            &mut running.dev_tools,
+        if let WindowEvent::ModifiersChanged(held) = &event {
+            running.input.handle_modifiers(key_modifiers(held.state()));
+        }
+        let consumed = running.interface.offer_window_event(
             &mut self.app,
+            &mut running.dev_tools,
+            running.input.modifiers(),
             &running.window,
-            &mut running.egui,
             &event,
         );
-        // The page checks for egui areas and text entry above it, so it can hear events first. A key it acts on (Tab to a
-        // button, Enter to press it) stays with it; egui would otherwise move its own focus with the same key. A page
-        // over egui keeps everything it takes.
-        let page_over = GameUi::is_over_interface(&mut self.app);
-        let page_took =
-            !tools_took && running.game_ui.offer_event(&mut self.app, &running.window, &mut running.egui, &event);
-        let page_kept = tools_took || (page_took && (page_over || matches!(event, WindowEvent::KeyboardInput { .. })));
-        let egui_took = !page_kept && running.egui.on_window_event(&running.window, &event);
-        let consumed = tools_took || page_took || egui_took;
 
         match event {
             WindowEvent::CloseRequested if self.app.close_requested() => {
@@ -357,8 +349,8 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
                 };
                 let name = key_code_name(code);
                 let pressed = event.state == ElementState::Pressed;
-                // Releases always reach gameplay so no key sticks; presses only when nothing took them or is typing.
-                if !pressed || (!consumed && !running.egui.wants_keyboard()) {
+                // Releases always reach gameplay so no key sticks; presses only when no page took them.
+                if !pressed || !consumed {
                     running.input.handle_key(&name, pressed);
                 }
             }
@@ -480,10 +472,8 @@ impl<A: App> WindowedShell<A> {
         let mut renderer = Renderer::new(&gpu, surface.view_format, self.options.renderer.clone());
         renderer.resize(size.width, size.height, scale_factor);
         renderer.set_display_output(display);
-        let egui = EguiLayer::new(&gpu, &window, surface.view_format, display);
-        let mut game_ui = GameUi::new(surface.view_format, display);
-        let mut dev_layer = DevLayer::new(surface.view_format, display);
-        let dev_tools = DevTools::new(&self.options.title, self.options.development);
+        let mut interface = Interface::new(surface.view_format, display);
+        let mut dev_tools = DevTools::new(&self.options.title, self.options.development);
         // Before the first present, macOS reports only the headroom it grants windows without extended-range content;
         // say where it is headed so the startup line is not mistaken for the display's limit.
         match surface.potential_headroom(&gpu).filter(|potential| *potential > display.effective_headroom() + 0.05) {
@@ -510,13 +500,10 @@ impl<A: App> WindowedShell<A> {
         }
         // Compile the shading models' pipelines now, behind the loading screen, rather than in the first frames.
         renderer.warm_up_pipelines();
-        game_ui.warm_up(&mut self.app, &gpu);
-        dev_layer.warm_up(&dev_tools, &gpu);
+        interface.warm_up(&mut self.app, &mut dev_tools, &gpu);
 
         self.phase = Phase::Running(Box::new(Running {
-            egui,
-            game_ui,
-            dev_layer,
+            interface,
             renderer,
             surface,
             gpu,
@@ -560,9 +547,7 @@ impl<A: App> WindowedShell<A> {
             return Ok(());
         };
         let Running {
-            egui,
-            game_ui,
-            dev_layer,
+            interface,
             renderer,
             surface,
             gpu,
@@ -602,14 +587,11 @@ impl<A: App> WindowedShell<A> {
             settling_until: *display_settling_until,
         };
         if let Some(display) = follow_display(surface, gpu, renderer, display_poll, next_display_poll) {
-            egui.set_display_output(gpu, display);
-            game_ui.set_display_output(gpu, display);
-            dev_layer.set_display_output(gpu, display);
+            interface.set_display_output(gpu, display);
         }
-        game_ui.begin_frame(app, time.time_seconds);
-        dev_tools.begin_frame(time.time_seconds);
+        Interface::begin_frame(app, dev_tools, time.time_seconds);
         // UI text entry suspends gameplay input, so typing into a field never drives the game.
-        input.set_typing(egui.wants_keyboard() || GameUi::is_typing(app) || dev_tools.is_typing());
+        input.set_typing(Interface::is_typing(app, dev_tools));
         input.set_gamepads(gamepads.poll());
         let lock_held = *pointer_lock && pointer_lock_held(window);
         input.set_pointer_locked(lock_held);
@@ -669,22 +651,11 @@ impl<A: App> WindowedShell<A> {
         let diagnostics = renderer.diagnostics().clone();
         let profile = renderer.frame_profile().cloned();
 
-        // The app's page over the scene, then immediate-mode UI over both, unless the page asks to be on top. The
-        // development tools go over all of it.
-        let size = [surface.config.width, surface.config.height];
-        let page_over = GameUi::is_over_interface(app);
-        if !page_over {
-            game_ui.paint(app, gpu, viewport, &mut encoder, &view, size);
-        }
-        egui.paint(gpu, window, &mut encoder, &view, size, |context| {
-            app.ui(context, &mut frame);
-        });
-        if page_over {
-            game_ui.paint(app, gpu, viewport, &mut encoder, &view, size);
-        }
+        // The app's page over the scene, and the development tools over both.
+        app.ui(&mut frame);
         frame.dev_tools.show(&diagnostics, profile.as_ref(), viewport);
-        dev_layer.paint(frame.dev_tools, gpu, viewport, &mut encoder, &view, size);
-        dev_layer.apply_to_window(frame.dev_tools, app, game_ui, window, *pointer_lock);
+        interface.paint(app, frame.dev_tools, gpu, viewport, &mut encoder, &view);
+        interface.apply_to_window(app, frame.dev_tools, window, *pointer_lock, frame.requests.cursor_hidden);
 
         gpu.queue().submit([encoder.finish()]);
         window.pre_present_notify();
@@ -722,6 +693,16 @@ impl<A: App> WindowedShell<A> {
         if cfg!(not(target_arch = "wasm32")) {
             event_loop.exit();
         }
+    }
+}
+
+/// The engine's record of winit's modifier keys.
+fn key_modifiers(held: ModifiersState) -> KeyModifiers {
+    KeyModifiers {
+        shift: held.shift_key(),
+        ctrl: held.control_key(),
+        alt: held.alt_key(),
+        meta: held.super_key(),
     }
 }
 

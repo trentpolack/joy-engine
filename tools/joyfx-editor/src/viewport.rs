@@ -11,7 +11,12 @@
 //! only and never change the exported effect.
 
 use joy_engine::core::LinearColor;
+use joy_engine::development::{
+    OrbitControls,
+    ViewportActions,
+};
 use joy_engine::math::{
+    Rect,
     Vec2,
     Vec3,
 };
@@ -83,29 +88,6 @@ pub fn post_process_settings() -> PostProcessSettings {
     }
 }
 
-/// Where the preview draws: the whole target's logical size and the preview region inside it (logical pixels, top-left
-/// origin).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PreviewRegion {
-    /// The whole render target's logical size.
-    pub viewport_size: Vec2,
-    /// The region's top-left corner.
-    pub min: Vec2,
-    /// The region's size.
-    pub size: Vec2,
-}
-
-impl PreviewRegion {
-    /// A region covering the whole target.
-    pub fn full(size: Vec2) -> Self {
-        Self {
-            viewport_size: size,
-            min: Vec2::ZERO,
-            size,
-        }
-    }
-}
-
 /// One emitter's preview statistics in detailed profiling.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct EmitterPreview {
@@ -157,14 +139,12 @@ impl Default for PreviewStatistics {
     }
 }
 
-/// What a camera drag does.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CameraGesture {
-    /// Rotate around the target.
-    Orbit,
-    /// Move the target in the view plane.
-    Pan,
-}
+/// How gestures move the preview's camera; effects can be very small or very large.
+const CAMERA_CONTROLS: OrbitControls = OrbitControls {
+    radians_per_pixel: 0.007,
+    pitch: -1.5..=1.5,
+    distance: 5.0..=100_000.0,
+};
 
 /// Framing values a camera reset restores.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -295,31 +275,9 @@ impl ParticleViewport {
         self.stats.by_emitter.clear();
     }
 
-    /// Apply a drag of `delta` logical pixels in a preview `region_height` pixels tall.
-    pub fn drag(&mut self, gesture: CameraGesture, delta: Vec2, region_height: f32) {
-        match gesture {
-            CameraGesture::Pan => {
-                let basis = self.camera.basis();
-                let scale = self.camera.distance / region_height.max(100.0);
-                self.camera.target += (-(delta.x * scale) * basis.right) + ((delta.y * scale) * basis.up);
-            }
-            CameraGesture::Orbit => {
-                self.camera.yaw -= delta.x * 0.007;
-                self.camera.pitch = (self.camera.pitch + (delta.y * 0.007)).clamp(-1.5, 1.5);
-            }
-        }
-    }
-
-    /// Zoom by wheel page pixels (positive zooms out).
-    pub fn zoom(&mut self, delta: f32) {
-        let factor = (delta.clamp(-200.0, 200.0) * 0.001).exp();
-        self.camera.distance = (self.camera.distance * factor).clamp(5.0, 100_000.0);
-    }
-
-    /// Orbit by keyboard: `yaw` and `pitch` in steps of 0.1 radians.
-    pub fn nudge(&mut self, yaw_steps: f32, pitch_steps: f32) {
-        self.camera.yaw += yaw_steps * 0.1;
-        self.camera.pitch = (self.camera.pitch + (pitch_steps * 0.1)).clamp(-1.5, 1.5);
+    /// Move the camera as the author's gestures ask, except to frame and reset.
+    pub fn steer(&mut self, actions: &ViewportActions) {
+        CAMERA_CONTROLS.apply(&mut self.camera, actions);
     }
 
     /// Restore the remembered framing with the default orbit angles.
@@ -382,12 +340,14 @@ impl ParticleViewport {
         ]
     }
 
-    /// Draw `effect` at its current simulation state into `region` of `target` without advancing it.
+    /// Draw `effect` at its current simulation state into `region` of `target`, a window `window` in size (both in
+    /// logical pixels), without advancing it.
     pub fn render(
         &mut self,
         target: &mut RenderTarget<'_>,
         effect: Option<&ParticleEffect>,
-        region: PreviewRegion,
+        window: Vec2,
+        region: Rect,
     ) -> Result<(), String> {
         let monitoring = self.performance_mode != PerformanceMode::Disabled;
         let instance_watch = Stopwatch::start();
@@ -395,12 +355,12 @@ impl ParticleViewport {
         let illumination = effect.map(|effect| collect_particle_lights(effect, PREVIEW_LIGHT_LIMIT));
         let lights = illumination.as_ref().map(|selection| selection.point_lights()).unwrap_or_default();
         let opaque = if self.receiver_visible { Self::receiver_geometry() } else { Vec::new() };
-        let grid: &[ColorVertex] = if self.grid_visible && region.size.y > 0.0 {
+        let grid: &[ColorVertex] = if self.grid_visible && region.height() > 0.0 {
             let view = EditorGridView {
                 target: self.camera.target.to_array().map(f64::from),
                 backward: basis.backward.to_array().map(f64::from),
                 distance: f64::from(self.camera.distance),
-                viewport_height_pixels: f64::from(region.size.y),
+                viewport_height_pixels: f64::from(region.height()),
                 height: PREVIEW_RECEIVER_HEIGHT + 2.0,
             };
             let frame = self.grid.frame(&view).map_err(|error| error.to_string())?;
@@ -419,7 +379,7 @@ impl ParticleViewport {
         }
         let instance_ms = if monitoring { instance_watch.elapsed_milliseconds() } else { 0.0 };
 
-        let camera = RegionCamera::new(&self.camera, region.viewport_size, region.min, region.size);
+        let camera = RegionCamera::new(&self.camera, window, region.min, region.size());
         let inputs = FrameInputs {
             lights: &lights,
             ambient: Some(PREVIEW_AMBIENT),

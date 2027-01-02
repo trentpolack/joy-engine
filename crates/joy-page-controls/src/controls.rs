@@ -4,10 +4,13 @@
 //! Stateless controls: actions, checks, choices, menus, dialogs, headings, and status text. Each
 //! builds plain elements with the shared style sheet's classes.
 
+use joy_core::math::{
+    Rect,
+    Vec2,
+};
 use joy_game_ui::{
     PageEventKind,
     PageKey,
-    PageKeyEvent,
     PageNode,
     PageResponse,
     PageUi,
@@ -28,24 +31,12 @@ pub mod icons {
     pub const FILTER: &str = r#"<svg viewBox="0 0 16 16"><path d="M2 3h12L9.5 8.5v4l-3 1.5V8.5z"/></svg>"#;
     /// A bin.
     pub const TRASH: &str = r#"<svg viewBox="0 0 16 16"><path d="M2.5 4h11M6 4V2.5h4V4M4 4l.7 9.5h6.6L12 4M6.7 6.5v4.5M9.3 6.5v4.5"/></svg>"#;
-    /// Three dots: more actions.
-    pub const MORE: &str = r#"<svg viewBox="0 0 16 16"><path d="M3 8h.01M8 8h.01M13 8h.01" stroke-width="2.6" stroke-linecap="round"/></svg>"#;
     /// A cross.
     pub const CLOSE: &str = r#"<svg viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>"#;
     /// Play.
     pub const PLAY: &str = r#"<svg viewBox="0 0 16 16" class="solid"><path d="M4 2.5v11l9-5.5z"/></svg>"#;
     /// Stop.
     pub const STOP: &str = r#"<svg viewBox="0 0 16 16" class="solid"><path d="M3.5 3.5h9v9h-9z"/></svg>"#;
-    /// An open eye: shown.
-    pub const SHOWN: &str = r#"<svg viewBox="0 0 16 16"><path d="M1.5 8S4 3.8 8 3.8 14.5 8 14.5 8 12 12.2 8 12.2 1.5 8 1.5 8z"/><circle cx="8" cy="8" r="1.9"/></svg>"#;
-    /// A closed eye: hidden.
-    pub const HIDDEN: &str = r#"<svg viewBox="0 0 16 16"><path d="M1.5 7.5S4 11 8 11s6.5-3.5 6.5-3.5M4 10l-1.2 1.8M8 11v2.2M12 10l1.2 1.8"/></svg>"#;
-    /// A closed padlock.
-    pub const LOCKED: &str =
-        r#"<svg viewBox="0 0 16 16"><path d="M3.5 7.5h9v6h-9zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5"/></svg>"#;
-    /// An open padlock.
-    pub const UNLOCKED: &str =
-        r#"<svg viewBox="0 0 16 16"><path d="M3.5 7.5h9v6h-9zM5.5 7.5V4.5a2.5 2.5 0 0 1 4.8-1"/></svg>"#;
     /// Up.
     pub const UP: &str = r#"<svg viewBox="0 0 16 16"><path d="M3.5 10L8 5.5l4.5 4.5"/></svg>"#;
     /// Down.
@@ -329,6 +320,55 @@ pub fn choice_with_tips<'o>(
     chosen
 }
 
+/// A drop-down that sets `current` to one of `options`, which are shown and called by what `title` makes of them, such as
+/// `name:High`; returns whether the author chose another.
+pub fn choose<T: Copy + PartialEq, Title: AsRef<str>>(
+    ui: &mut PageUi<'_>,
+    name: &str,
+    current: &mut T,
+    options: &[T],
+    title: impl Fn(T) -> Title,
+) -> bool {
+    choose_with_tips(ui, name, current, options, title, |_| "")
+}
+
+/// A [`choose`] whose options explain themselves with `tip` while the pointer rests on them.
+pub fn choose_with_tips<T: Copy + PartialEq, Title: AsRef<str>>(
+    ui: &mut PageUi<'_>,
+    name: &str,
+    current: &mut T,
+    options: &[T],
+    title: impl Fn(T) -> Title,
+    tip: impl Fn(T) -> &'static str,
+) -> bool {
+    let titles: Vec<Title> = options.iter().map(|option| title(*option)).collect();
+    let choices = options.iter().zip(&titles).map(|(option, title)| (title.as_ref(), title.as_ref(), tip(*option)));
+    let chosen = choice_with_tips(ui, name, title(*current).as_ref(), choices);
+    let option = chosen.and_then(|chosen| titles.iter().position(|title| title.as_ref() == chosen));
+    if let Some(index) = option {
+        *current = options[index];
+    }
+    option.is_some()
+}
+
+/// A drop-down of `labels` showing the one at `current`, or the nearest there is; returns the newly chosen index. Options
+/// are called `name:index`, because an author's labels may repeat.
+pub fn choice_index(ui: &mut PageUi<'_>, name: &str, current: f64, labels: &[String]) -> Option<usize> {
+    let current = (current.round().max(0.0) as usize).min(labels.len().saturating_sub(1)).to_string();
+    let indices: Vec<String> = (0..labels.len()).map(|index| index.to_string()).collect();
+    let options = indices.iter().map(String::as_str).zip(labels.iter().map(String::as_str));
+    choice(ui, name, &current, options)?.parse().ok()
+}
+
+/// A muted label in a column of its own, before the control that `build` adds.
+pub fn field_row<Output>(ui: &mut PageUi<'_>, label: &str, build: impl FnOnce(&mut PageUi<'_>) -> Output) -> Output {
+    let (_, output) = ui.class("field-row").id(("field-row", label)).element("div", |ui| {
+        ui.class("field-label").text(label);
+        build(ui)
+    });
+    output
+}
+
 /// A button that opens a menu built by `build` from [`menu_item`]s and other controls; `None` while it is closed.
 pub fn menu<Output>(
     ui: &mut PageUi<'_>,
@@ -459,34 +499,56 @@ pub fn dialog<Output>(
 }
 
 /// The page's size, in logical points, once it has been laid out.
-pub fn page_size(ui: &mut PageUi<'_>) -> Option<egui::Vec2> {
+pub fn page_size(ui: &mut PageUi<'_>) -> Option<Vec2> {
     let body = ui.document().body()?;
     drawn_rect(ui, body).map(|page| page.size())
 }
 
 /// Where `node` was last drawn, in logical points.
-pub fn drawn_rect(ui: &mut PageUi<'_>, node: PageNode) -> Option<egui::Rect> {
+pub fn drawn_rect(ui: &mut PageUi<'_>, node: PageNode) -> Option<Rect> {
     let bounds = ui.document().drawn_rect(node)?;
-    Some(egui::Rect::from_min_size(egui::pos2(bounds.x, bounds.y), egui::vec2(bounds.w, bounds.h)))
+    Some(Rect::from_min_size(Vec2::new(bounds.x, bounds.y), Vec2::new(bounds.w, bounds.h)))
 }
 
 /// What dragging a divider asked for.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Divider {
-    /// Where the pointer moved it, in logical points along the page's width; `None` when it did not move.
+    /// Where the pointer moved it along its axis, in logical pixels on the page; `None` when it did not move.
     pub position: Option<f32>,
-    /// How far the arrow keys moved it, in steps.
+    /// How far the arrow keys moved it, in steps to the right or down.
     pub steps: f32,
     /// It was double-clicked, which puts it back where it started.
     pub reset: bool,
+    /// The pointer let go of it.
+    pub released: bool,
 }
 
 impl Divider {
-    /// A vertical bar between two columns, dragged, moved with the arrow keys, or double-clicked.
-    pub fn show(ui: &mut PageUi<'_>, fields: &mut PageFields, name: &str) -> Self {
-        let (response, ()) = element(ui, "div", "divider", name, |_| {});
+    /// A bar between two columns, dragged, moved with Left and Right, or double-clicked.
+    pub fn between_columns(ui: &mut PageUi<'_>, fields: &mut PageFields, name: &str) -> Self {
+        Self::show(ui, fields, name, "divider", [PageKey::Left, PageKey::Right])
+    }
+
+    /// A bar between two rows, dragged, moved with Up and Down, or double-clicked.
+    pub fn between_rows(ui: &mut PageUi<'_>, fields: &mut PageFields, name: &str) -> Self {
+        Self::show(ui, fields, name, "divider between-rows", [PageKey::Up, PageKey::Down])
+    }
+
+    fn show(
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        name: &str,
+        classes: &str,
+        [back, forth]: [PageKey; 2],
+    ) -> Self {
+        let (response, ()) = element(ui, "div", classes, name, |_| {});
         let node = response.node();
-        for (attribute, value) in [("role", "separator"), ("tabindex", "0"), ("navkeys", "app")] {
+        let across = back == PageKey::Left;
+        // A separator's orientation is its own line's, not the way it moves.
+        let orientation = if across { "vertical" } else { "horizontal" };
+        for (attribute, value) in
+            [("role", "separator"), ("aria-orientation", orientation), ("tabindex", "0"), ("navkeys", "app")]
+        {
             set_attribute(ui, node, attribute, Some(value));
         }
         let mut moved = Self::default();
@@ -497,16 +559,17 @@ impl Divider {
                 } => moved.reset |= fields.is_double_press(name, ui.document().time()),
                 PageEventKind::Drag {
                     x,
-                    ..
-                } => moved.position = Some(x),
+                    y,
+                } if !fields.pressed_twice() => moved.position = Some(if across { x } else { y }),
+                PageEventKind::Release => moved.released = true,
                 PageEventKind::Key {
-                    key: PageKey::Left,
+                    key,
                     ..
-                } => moved.steps -= 1.0,
+                } if key == back => moved.steps -= 1.0,
                 PageEventKind::Key {
-                    key: PageKey::Right,
+                    key,
                     ..
-                } => moved.steps += 1.0,
+                } if key == forth => moved.steps += 1.0,
                 _ => {}
             }
         }
@@ -522,14 +585,4 @@ pub(crate) fn name_part(ui: &mut PageUi<'_>, node: PageNode, path: &[usize], nam
     }
     set_attribute(ui, at, ELEMENT_ID, Some(name));
     Some(at)
-}
-
-/// The Latin letter of a shortcut, from the key's place on layouts that type another script.
-pub fn shortcut_letter(key: &PageKeyEvent<'_>) -> Option<char> {
-    let single = |text: &str| {
-        let mut characters = text.chars();
-        characters.next().filter(|letter| letter.is_ascii_alphabetic() && characters.next().is_none())
-    };
-    let letter = single(key.key).or_else(|| key.code.strip_prefix("Key").and_then(single))?;
-    Some(letter.to_ascii_lowercase())
 }

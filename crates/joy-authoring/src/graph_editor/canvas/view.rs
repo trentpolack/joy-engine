@@ -4,16 +4,13 @@
 //! How the canvas looks: a grid, the wires as one SVG, and an element per node in a layer that pans and zooms as a whole.
 //! Nodes are laid out once, in graph units; moving the view or a node only moves what is already there.
 
-use std::fmt::Write;
-
-use egui::{
-    Color32,
-    Pos2,
+use joy_core::color::Color;
+use joy_core::math::{
     Rect,
     Vec2,
-    pos2,
-    vec2,
 };
+use std::fmt::Write;
+
 use indexmap::IndexMap;
 use joy_game_ui::{
     PageResponse,
@@ -31,7 +28,6 @@ use joy_ui::theme::{
 };
 
 use super::PortSide;
-use crate::graph_editor::controls::css_color;
 use crate::graph_editor::session::EditorSession;
 use crate::graph_editor::style::port_color;
 use crate::graph_editor::{
@@ -84,12 +80,12 @@ pub(super) struct View {
 
 impl View {
     /// Where a graph position is on the page.
-    pub fn to_page(self, at: GraphPosition) -> Pos2 {
-        self.canvas.min + self.pan + (vec2(at.x as f32, at.y as f32) * self.zoom)
+    pub fn to_page(self, at: GraphPosition) -> Vec2 {
+        self.canvas.min + self.pan + (Vec2::new(at.x as f32, at.y as f32) * self.zoom)
     }
 
     /// The graph position at a point of the page.
-    pub fn to_graph(self, at: Pos2) -> GraphPosition {
+    pub fn to_graph(self, at: Vec2) -> GraphPosition {
         let local = (at - self.canvas.min - self.pan) / self.zoom;
         GraphPosition::new(f64::from(local.x), f64::from(local.y))
     }
@@ -100,12 +96,12 @@ impl View {
     }
 
     /// A port's center on the page.
-    pub fn port(self, node: GraphPosition, index: usize, side: PortSide) -> Pos2 {
+    pub fn port(self, node: GraphPosition, index: usize, side: PortSide) -> Vec2 {
         self.to_page(node) + (port_offset(index, side) * self.zoom)
     }
 
     /// The center of a node's pin button on the page.
-    pub fn pin(self, node: GraphPosition) -> Pos2 {
+    pub fn pin(self, node: GraphPosition) -> Vec2 {
         self.to_page(node) + (pin_offset() * self.zoom)
     }
 }
@@ -116,7 +112,7 @@ pub(super) struct PortView {
     pub title: String,
     pub port_type: String,
     pub optional: bool,
-    pub color: Color32,
+    pub color: Color,
     connected: bool,
 }
 
@@ -128,7 +124,7 @@ pub(super) struct NodeView {
     pub inputs: Vec<PortView>,
     pub outputs: Vec<PortView>,
     title: String,
-    category_color: Color32,
+    category_color: Color,
     error: Option<String>,
     thumbnail: Option<PagePicture>,
     milliseconds: Option<f64>,
@@ -165,9 +161,9 @@ pub(super) struct Scene<'a> {
 
 /// A wire with an end on the pointer, in points on the page.
 pub(super) struct LooseWire {
-    pub from: Pos2,
-    pub to: Pos2,
-    pub color: Color32,
+    pub from: Vec2,
+    pub to: Vec2,
+    pub color: Color,
 }
 
 /// Every node as it shows this frame. `heights` has the measured ones, in graph units, of nodes whose text wraps.
@@ -215,7 +211,7 @@ pub(super) fn node_views<S: Clone + PartialEq, T>(
         NodeView {
             id: node.id.clone(),
             position: node.position,
-            size: vec2(NODE_WIDTH, measured.unwrap_or(plain)),
+            size: Vec2::new(NODE_WIDTH, measured.unwrap_or(plain)),
             inputs,
             outputs,
             title: node.label.clone().unwrap_or_else(|| type_title.to_owned()),
@@ -301,7 +297,7 @@ impl Scene<'_> {
         };
         let mut tip = None;
 
-        ui.style(&format!("--graph-category: {}", css_color(node.category_color)));
+        ui.style(&format!("--graph-category: {}", node.category_color.to_hex()));
         let (element, ()) = page::element(ui, "div", classes, &format!("graph:{}", node.id), |ui| {
             ui.class("graph-item-heading").id("heading").element("div", |ui| {
                 ui.class("graph-item-title").text(&node.title);
@@ -377,7 +373,7 @@ impl Scene<'_> {
             classes.push_str(if on { class } else { "" });
         }
         let top = index as f32 * PORT_ROW;
-        ui.class(&classes).style(&format!("top: {top}px; --graph-port: {}", css_color(port.color)));
+        ui.class(&classes).style(&format!("top: {top}px; --graph-port: {}", port.color.to_hex()));
         let (_, dot) = ui.id((side, &port.id)).element("div", |ui| {
             let (dot, ()) = ui.id("dot").element("i", |_| {});
             ui.text(&port.title);
@@ -401,12 +397,12 @@ impl Scene<'_> {
             };
             let start = self.view.port(from.position, output, PortSide::Output);
             let end = self.view.port(to.position, input, PortSide::Input);
-            let color = css_color(from.outputs[output].color);
+            let color = from.outputs[output].color.to_hex();
             let path = self.wire_path(start, end);
             let _ = write!(markup, "<path d=\"{path}\" stroke=\"{color}\" stroke-opacity=\"0.85\"/>");
         }
         if let Some(wire) = &self.loose_wire {
-            let (path, color) = (self.wire_path(wire.from, wire.to), css_color(wire.color));
+            let (path, color) = (self.wire_path(wire.from, wire.to), wire.color.to_hex());
             let (dash, gap) = (6.0 * self.view.zoom, 4.0 * self.view.zoom);
             let _ = write!(markup, "<path d=\"{path}\" stroke=\"{color}\" stroke-dasharray=\"{dash} {gap}\"/>");
         }
@@ -416,7 +412,7 @@ impl Scene<'_> {
 
     /// A horizontal S-curve from an output to an input; the bend grows with the horizontal distance (40 graph units at
     /// least).
-    fn wire_path(&self, from: Pos2, to: Pos2) -> String {
+    fn wire_path(&self, from: Vec2, to: Vec2) -> String {
         let (from, to) = (from - self.view.canvas.min, to - self.view.canvas.min);
         let bend = ((to.x - from.x).abs() * 0.5).max(40.0 * self.view.zoom);
         format!("M{} {}C{} {} {} {} {} {}", from.x, from.y, from.x + bend, from.y, to.x - bend, to.y, to.x, to.y)
@@ -465,12 +461,12 @@ fn port_offset(index: usize, side: PortSide) -> Vec2 {
         PortSide::Input => 0.0,
         PortSide::Output => NODE_WIDTH,
     };
-    vec2(x, PORTS_TOP + (PORT_ROW * (index as f32 + 0.5)))
+    Vec2::new(x, PORTS_TOP + (PORT_ROW * (index as f32 + 0.5)))
 }
 
 /// The pin button's center from its node's top-left corner.
 fn pin_offset() -> Vec2 {
-    vec2(NODE_WIDTH - 14.0, (HEADER + STRIPE) / 2.0)
+    Vec2::new(NODE_WIDTH - 14.0, (HEADER + STRIPE) / 2.0)
 }
 
 fn format_time(milliseconds: f64) -> String {
@@ -481,6 +477,6 @@ fn format_time(milliseconds: f64) -> String {
 pub(super) fn bounds<'a>(nodes: impl IntoIterator<Item = &'a NodeView>) -> Option<Rect> {
     nodes
         .into_iter()
-        .map(|node| Rect::from_min_size(pos2(node.position.x as f32, node.position.y as f32), node.size))
+        .map(|node| Rect::from_min_size(Vec2::new(node.position.x as f32, node.position.y as f32), node.size))
         .reduce(Rect::union)
 }

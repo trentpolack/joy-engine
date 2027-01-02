@@ -5,7 +5,7 @@
 //! filtering, call insertion, symbol lookup for hover documentation, diagnostic positions, and the line edits behind
 //! the editor's VS Code-style shortcuts (indent and outdent, toggle comment, and indentation-preserving Enter).
 //!
-//! Positions are character indices (Unicode scalar values) into the script, as egui's text cursors count them.
+//! Positions are character indices (Unicode scalar values) into the script.
 //! Diagnostics from FORM and particle scripts carry one-based lines and character columns, which
 //! [`ScriptDiagnostic::character_range`] converts.
 
@@ -381,22 +381,9 @@ pub fn word_at(text: &str, index: usize) -> Option<(Range<usize>, String)> {
     (!word.is_empty() && word.starts_with(is_identifier_start)).then_some((start..end, word))
 }
 
-/// The catalog symbol named exactly `word`, for hover documentation.
-pub fn find_symbol<'a>(catalog: &'a ScriptLanguageCatalog, word: &str) -> Option<&'a ScriptLanguageSymbol> {
-    catalog.symbol(word)
-}
-
 /// The hover heading for a symbol: its signatures joined with ` | `, or its name.
 pub fn symbol_heading(symbol: &ScriptLanguageSymbol) -> String {
     if symbol.signatures.is_empty() { symbol.name.clone() } else { symbol.signatures.join(" | ") }
-}
-
-/// Replace the characters `start..end` of `text` with `item`'s insertion, returning the cursor's new character index.
-pub fn apply_completion(text: &mut String, start: usize, end: usize, item: &CompletionItem) -> usize {
-    let byte = |index: usize| text.char_indices().nth(index).map_or(text.len(), |(offset, _)| offset);
-    let (from, to) = (byte(start), byte(end.max(start)));
-    text.replace_range(from..to, &item.insert);
-    start + item.cursor
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

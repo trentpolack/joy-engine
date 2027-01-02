@@ -2,14 +2,16 @@
 // Licensed under the MIT License.
 
 //! The workbench's page: the header, project bar, and the Script, Preview, and Inspector panes with their dialogs, built
-//! from page controls every frame. The script editor and the preview draw in spaces the page leaves for them.
+//! from page controls every frame. The renderer's picture shows through the preview's element.
 
+use joy_engine::core::group_thousands;
 use joy_engine::development::page::{
     self,
     Action,
     DialogChoice,
     PageFields,
     PageUi,
+    Shortcut,
     Tone,
     icons,
 };
@@ -19,7 +21,6 @@ use joy_engine::development::{
     SaveRequest,
     ToolHosting,
 };
-use joy_engine::egui;
 use joy_engine::game_ui::Selected;
 
 use super::{
@@ -49,7 +50,6 @@ use crate::script_guide::{
 use crate::session::{
     PreviewState,
     StatusState,
-    group_thousands,
 };
 use crate::variant_controls::VariantAction;
 use crate::workspace_layout::{
@@ -81,23 +81,21 @@ const NO_VALUE: &str = "—";
 
 impl FormEditor {
     /// Build the standalone header: the product, the View menu, file actions, documentation, and the theme.
-    pub(super) fn build_header(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, context: &egui::Context) {
-        page::element(ui, "header", "form-header bar", "form-header", |ui| {
-            ui.class("form-product").element("h1", |ui| ui.text(PRODUCT_NAME));
-            ui.class("form-version").text(VERSION);
+    pub(super) fn build_header(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        page::tool_header(ui, PRODUCT_NAME, VERSION, |ui| {
             view_menu(ui, fields, &mut self.layout);
             ui.class("spread").element("div", |_| {});
 
-            let open = Action::new("open", "OPEN").tip("Open a .form script or .forminst instance (Ctrl/Command+O)");
-            if open.clicked(ui) {
+            let tip = format!("Open a .form script or .forminst instance ({})", Shortcut::OPEN);
+            if Action::new("open", "OPEN").tip(&tip).clicked(ui) {
                 self.choose_document();
             }
-            let save = Action::new("save", "SAVE").tip("Save a FORM script or FORM instance (Ctrl/Command+S)");
-            if save.clicked(ui) {
+            let tip = format!("Save a FORM script or FORM instance ({})", Shortcut::SAVE);
+            if Action::new("save", "SAVE").tip(&tip).clicked(ui) {
                 self.artifact.open(ArtifactKind::Save, &self.document_stem());
             }
             self.build_shared_actions(ui);
-            page::theme_menu(ui, "theme-menu", context, self.theme_storage.as_ref());
+            page::theme_menu(ui, "theme-menu", self.theme_storage.as_ref());
         });
     }
 
@@ -106,7 +104,7 @@ impl FormEditor {
         if Action::new("export", "EXPORT").enabled(self.session.data().is_some()).clicked(ui) {
             self.artifact.open(ArtifactKind::Export, &self.document_stem());
         }
-        ui.class("form-rule").id("actions-rule").element("div", |_| {});
+        page::rule(ui, "actions-rule");
         if Action::new("recipes", "RECIPES").tip("Append a recipe to the script").clicked(ui) {
             self.reference.open_recipes();
         }
@@ -143,13 +141,13 @@ impl FormEditor {
     /// The open file, what kind of document it is, and the Examples. Hosted, it also holds what the header would.
     fn build_project_bar(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let standalone = self.hosting == ToolHosting::Standalone;
-        page::element(ui, "div", "form-project-bar bar", "form-project-bar", |ui| {
+        page::project_bar(ui, |ui| {
             if !standalone {
                 view_menu(ui, fields, &mut self.layout);
-                ui.class("form-rule").id("view-rule").element("div", |_| {});
+                page::rule(ui, "view-rule");
             }
             // The display name lives in the script's `project` line; the file name is what the author opened.
-            ui.class("form-marker").id("marker").element("i", |_| {});
+            page::project_marker(ui);
             let file_name = self.document_file_name();
             let name = page::label(ui, "form-file-name", "form-file-name", &file_name);
             let path = self.session.document_path();
@@ -157,8 +155,7 @@ impl FormEditor {
             let has_edits = self.session.has_edits();
             ui.tooltip(&name, &if has_edits { format!("{location} · unsaved edits") } else { location.to_owned() });
             if has_edits {
-                // An unsaved-edits dot, as editor tabs show it.
-                ui.class("form-unsaved").id("unsaved").element("i", |_| {});
+                page::unsaved_dot(ui);
             }
             ui.class("form-document-kind").id("kind").text(super::document_kind(&file_name));
             if standalone && let Some((text, title)) = self.session.save_state() {
@@ -170,7 +167,7 @@ impl FormEditor {
             ui.class("spread").id("space").element("div", |_| {});
             self.build_examples(ui);
             if !standalone {
-                ui.class("form-rule").id("examples-rule").element("div", |_| {});
+                page::rule(ui, "examples-rule");
                 self.build_shared_actions(ui);
             }
         });
@@ -253,7 +250,7 @@ impl FormEditor {
         if changed {
             self.session.set_live(live);
         }
-        if Action::new("run", "Run").icon(icons::PLAY).tip("Build now (Ctrl/Command+Enter)").clicked(ui) {
+        if Action::new("run", "Run").icon(icons::PLAY).tip(&format!("Build now ({})", Shortcut::RUN)).clicked(ui) {
             self.session.compile();
         }
     }
@@ -398,9 +395,9 @@ impl FormEditor {
         let values = [
             ("Generation Time", format!("{:.1} ms", statistics.milliseconds), None),
             ("Data Size", format!("{:.1} KiB", statistics.data_bytes as f64 / 1024.0), Some(payload_tip)),
-            ("Vertices", group_thousands(statistics.vertices), None),
-            ("Polygons", group_thousands(statistics.triangles), None),
-            ("Points", group_thousands(statistics.points), Some(points_tip)),
+            ("Vertices", group_thousands(statistics.vertices as u64), None),
+            ("Polygons", group_thousands(statistics.triangles as u64), None),
+            ("Points", group_thousands(statistics.points as u64), Some(points_tip)),
         ];
         page::element(ui, "footer", "form-statistics bar", "form-statistics", |ui| {
             for (label, value, tip) in values {
@@ -505,7 +502,7 @@ impl FormEditor {
     fn override_guidance(&self) -> &'static str {
         match (self.hosting, self.raw_form) {
             (ToolHosting::Standalone, _) => {
-                "Save a .form script, or choose .forminst to keep overrides, materials, and variants. Browser recovery \
+                "Save a .form script, or choose .forminst to keep overrides, materials, and variants. Recovery \
                  stays in this browser."
             }
             (_, true) => {

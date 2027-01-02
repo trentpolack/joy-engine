@@ -18,3 +18,10 @@ fn numbers_print_in_shortest_round_trip_form() {
     assert_eq!(json_number(0.25).to_string(), "0.25");
     assert_eq!(json_number(f64::INFINITY), Value::Null);
 }
+
+#[test]
+fn counts_group_their_thousands() {
+    for (value, text) in [(0, "0"), (999, "999"), (1033, "1,033"), (6_000_000, "6,000,000")] {
+        assert_eq!(group_thousands(value), text);
+    }
+}

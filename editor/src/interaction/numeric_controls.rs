@@ -7,8 +7,9 @@
 //! (`joy_engine::development::lab_values`). What the level editor adds is [`FieldDrafts`]: uncommitted text for every
 //! inspector field (names, tags, transforms, component values) owned by the document model, so the workspace's saves
 //! and the editor's selection changes can commit valid drafts and refuse while any draft is invalid, wherever the save
-//! comes from. Scrolling over a field never steps it; egui fields ignore the wheel.
+//! comes from. Scrolling over a field never steps it.
 
+use joy_engine::core::format_number;
 use std::collections::BTreeMap;
 
 use joy_engine::development::lab_values::{
@@ -16,13 +17,6 @@ use joy_engine::development::lab_values::{
     NumericRules,
     StepScale,
 };
-use joy_engine::serde_json::{
-    Number,
-    Value,
-};
-
-/// Largest magnitude written as a JSON integer (JavaScript's safe integer range).
-const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
 
 /// Limits and arrow-key increment for one numeric field.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -59,26 +53,9 @@ pub fn step_number(value: f64, bounds: &NumberBounds, direction: f64, scale: Ste
     lab_values::stepped_value(value, step, scale, direction, &bounds.rules())
 }
 
-/// Text for a number: JavaScript's `String(number)`.
-pub fn format_number(value: f64) -> String {
-    lab_values::format_number(value)
-}
-
 /// Text for a displayed value rounded to four decimals, so untouched authored precision is never shown as an edit.
 pub fn display_number(value: f64) -> String {
     format_number((value * 10_000.0).round() / 10_000.0)
-}
-
-/// The JSON number `JSON.stringify` writes: integral values become integers (`3`, never `3.0`); non-finite values are
-/// `null`.
-pub fn json_number(value: f64) -> Value {
-    if !value.is_finite() {
-        return Value::Null;
-    }
-    if value.fract() == 0.0 && value.abs() <= MAX_SAFE_INTEGER {
-        return Value::from(value as i64);
-    }
-    Number::from_f64(value).map_or(Value::Null, Value::Number)
 }
 
 /// One uncommitted field: the typed text, how it validates, and, once a commit failed, why.

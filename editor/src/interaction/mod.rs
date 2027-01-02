@@ -4,6 +4,5 @@
 //! Interaction rules shared by the editor's views: the viewport camera response and inspector drafts. Gesture
 //! reading, number rules, and panel layout come from the authoring kit in `joy_engine::development`.
 
-pub mod constants;
 pub mod numeric_controls;
 pub mod viewport_input;

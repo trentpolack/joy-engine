@@ -3,7 +3,7 @@
 
 //! UI over extended linear (scRGB) presentation targets.
 //!
-//! egui and game UI pages paint premultiplied sRGB-encoded colors into an ordinary UNORM intermediate.
+//! Pages paint premultiplied sRGB-encoded colors into an ordinary UNORM intermediate.
 //! [`LinearComposite`] unpremultiplies them, decodes to linear light, and premultiplies again before blending over the
 //! scene, scaled so UI white matches the display's SDR white. Standard and extended sRGB targets do not need it.
 

@@ -51,7 +51,7 @@ fn long_output_stays_at_its_end_until_someone_scrolls_up() {
         let last = harness.tools.console().output().count() - 1;
         let line = harness.page().element_rect(&format!("console-output-{last}")).expect("the line exists");
         let output = harness.page().element_rect("console-output").expect("the console is open");
-        line.center().y < output.min.y + output.size.y
+        line.center().y < output.max.y
     };
     assert!(newest(&mut harness));
 

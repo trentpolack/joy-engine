@@ -27,6 +27,7 @@ pub use joy_authoring::{
     NumericRules,
     OpenRequest,
     OpenedFile,
+    OrbitControls,
     PROPERTY_HISTORY_LIMIT,
     PaneLimits,
     PaneSide,

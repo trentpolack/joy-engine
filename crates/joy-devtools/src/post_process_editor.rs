@@ -19,14 +19,17 @@ use joy_page_controls::lab_values::{
 };
 use joy_page_controls::{
     Action,
+    HistoryStep,
     PageEdit,
     PageFields,
     PageNumber,
     PageUi,
+    StatusTone,
     Tone,
     choice,
     element,
     label,
+    status,
 };
 use joy_renderer::post_process::{
     POST_PROCESS_CONTROLS,
@@ -43,7 +46,6 @@ use joy_scene::{
 };
 use serde_json::Value;
 
-use crate::dev_page::EditShortcut;
 use crate::dev_tools::DevTools;
 use crate::dock::{
     DockTool,
@@ -267,8 +269,8 @@ impl PostProcessEditor {
             let mut requests: Vec<Request> = shortcuts
                 .iter()
                 .map(|shortcut| match shortcut {
-                    EditShortcut::Undo => Request::Undo,
-                    EditShortcut::Redo => Request::Redo,
+                    HistoryStep::Undo => Request::Undo,
+                    HistoryStep::Redo => Request::Redo,
                 })
                 .collect();
             self.build(ui, fields, &mut requests);
@@ -310,13 +312,13 @@ impl PostProcessEditor {
         let session = &self.session;
         label(ui, "hint", "post-volume", &format!("{} · volume {}", self.title, self.entity));
         if self.error.is_empty() {
-            let (class, state) = match (session.saving(), session.dirty()) {
-                (true, _) => ("status pending", "Saving…"),
-                (false, true) => ("status pending", "Unsaved changes"),
-                (false, false) => ("status good", "Saved"),
+            let (tone, state) = match (session.saving(), session.dirty()) {
+                (true, _) => (StatusTone::Pending, "Saving…"),
+                (false, true) => (StatusTone::Pending, "Unsaved changes"),
+                (false, false) => (StatusTone::Good, "Saved"),
             };
             let notice = if self.notice.is_empty() { String::new() } else { format!(" · {}", self.notice) };
-            label(ui, class, "post-state", &format!("{state}{notice}"));
+            status(ui, "post-state", &format!("{state}{notice}"), tone);
         } else {
             label(ui, "error-text", "post-state", &self.error);
         }

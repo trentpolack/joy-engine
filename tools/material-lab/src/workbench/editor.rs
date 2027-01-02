@@ -45,7 +45,6 @@ use crate::workbench::preview_panel::{
     PreviewPanel,
     StoredPreview,
 };
-use crate::workbench::splitter::Splitter;
 use joy_engine::development::graph_editor::{
     ChangeKind,
     EditorSession,
@@ -59,8 +58,10 @@ use joy_engine::development::graph_editor::{
 use joy_engine::development::page::{
     self,
     Action,
+    Divider,
     PageFields,
     PageUi,
+    Shortcut,
 };
 use joy_engine::development::{
     FileDialogError,
@@ -70,11 +71,7 @@ use joy_engine::development::{
     OpenedFile,
     SaveRequest,
 };
-use joy_engine::egui::{
-    self,
-    KeyboardShortcut,
-    Modifiers,
-};
+use joy_engine::math::Rect;
 use joy_engine::node_graph::{
     GraphIssue,
     node_title,
@@ -93,7 +90,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 /// Opens the Export dialog.
-pub const EXPORT_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, egui::Key::E);
+pub const EXPORT_SHORTCUT: Shortcut = Shortcut::command("e");
 
 /// Storage key of how the preview is set up. Stable, so saved layouts keep loading.
 const PREVIEW_STORAGE_KEY: &str = "joy.material-lab.preview.v1";
@@ -101,6 +98,8 @@ const PREVIEW_STORAGE_KEY: &str = "joy.material-lab.preview.v1";
 /// The preview's share of the side column's height, and how far it can be dragged.
 const PREVIEW_SHARE: f32 = 0.5;
 const PREVIEW_SHARE_RANGE: RangeInclusive<f32> = 0.2..=0.8;
+/// How much of that height an arrow key moves the bar between them.
+const SHARE_KEY_STEP: f32 = 0.04;
 
 /// The scrolling part of the inspector.
 const INSPECTOR_BODY: &str = "inspector-body";
@@ -167,7 +166,11 @@ pub struct MaterialEditor {
     pub import_report: Option<ImportReport>,
     /// Where the document being loaded comes from, for that report.
     loading_from: Option<OpenedFrom>,
-    splitter: Splitter,
+    /// The preview's part of the height it shares with the inspector, and whether the author is changing it.
+    preview_share: f32,
+    sharing: bool,
+    /// That height, as last drawn.
+    side_area: Option<Rect>,
     /// The document was replaced: what was being typed belongs to the old one.
     discard_drafts: bool,
     /// Draw every thumbnail on the next build (a new document).
@@ -206,7 +209,9 @@ impl MaterialEditor {
             library: LibraryPanel::new(),
             inspector: NodeInspector::new(),
             storage,
-            splitter: Splitter::new(stored.share, PREVIEW_SHARE, PREVIEW_SHARE_RANGE),
+            preview_share: stored.share.clamp(*PREVIEW_SHARE_RANGE.start(), *PREVIEW_SHARE_RANGE.end()),
+            sharing: false,
+            side_area: None,
             stored,
             evaluator: None,
             gpu: None,
@@ -471,11 +476,11 @@ impl MaterialEditor {
     }
 
     /// The keys that work wherever the editor is drawn: Export, and undo and redo unless a text field has focus.
-    pub fn shortcuts(&mut self, context: &egui::Context) {
-        if context.input_mut(|input| input.consume_shortcut(&EXPORT_SHORTCUT)) {
+    pub fn shortcuts(&mut self, fields: &mut PageFields) {
+        if fields.take_shortcut(EXPORT_SHORTCUT) {
             self.open_export();
         }
-        undo_shortcuts(context, &mut self.session);
+        undo_shortcuts(fields, &mut self.session);
     }
 
     /// Whether one of the editor's dialogs covers the page, so its own keys should wait.
@@ -519,7 +524,7 @@ impl MaterialEditor {
 
     /// The graph, under its heading.
     pub fn build_graph_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
-        ui.class("bar material-heading").id("graph-heading").element("div", |ui| {
+        ui.class("bar").id("graph-heading").element("div", |ui| {
             page::panel_heading(ui, Some("02"), "Graph", |ui| {
                 ui.class("material-gestures").text("Right-click to add · Drag ports to wire");
             });
@@ -530,23 +535,36 @@ impl MaterialEditor {
     /// The preview over the inspector, with a bar to drag between them.
     pub fn build_side_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let (side, ()) = ui.class("material-side").id("material-side").element("div", |ui| {
-            let share = format!("flex: {} 1 0", self.splitter.share());
+            let share = format!("flex: {} 1 0", self.preview_share);
             ui.class("material-preview").id("preview").style(&share).element("section", |ui| {
                 self.build_preview(ui, fields);
             });
-            self.splitter.build(ui, fields, "preview-splitter");
-            let share = format!("flex: {} 1 0", 1.0 - self.splitter.share());
+            self.build_preview_divider(ui, fields);
+            let share = format!("flex: {} 1 0", 1.0 - self.preview_share);
             ui.class("material-inspector").id("inspector").style(&share).element("section", |ui| {
                 self.build_inspector(ui, fields);
             });
         });
-        self.splitter.set_area(page::drawn_rect(ui, side.node()));
+        self.side_area = page::drawn_rect(ui, side.node());
+    }
+
+    fn build_preview_divider(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        let moved = Divider::between_rows(ui, fields, "preview-divider");
+        let mut share = self.preview_share + (moved.steps * SHARE_KEY_STEP);
+        if let (Some(y), Some(area)) = (moved.position, self.side_area.filter(Rect::is_positive)) {
+            share = (y - area.min.y) / area.height();
+        }
+        if moved.reset {
+            share = PREVIEW_SHARE;
+        }
+        self.preview_share = share.clamp(*PREVIEW_SHARE_RANGE.start(), *PREVIEW_SHARE_RANGE.end());
+        self.sharing = (self.sharing || moved.position.is_some()) && !moved.released;
     }
 
     fn build_preview(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let follow = self.session.follow_selection();
         let caption = self.caption();
-        let (_, toggled) = ui.class("bar material-heading").id("preview-heading").element("div", |ui| {
+        let (_, toggled) = ui.class("bar").id("preview-heading").element("div", |ui| {
             page::panel_heading(ui, Some("03"), "Preview", |ui| self.preview.build_tools(ui, follow))
         });
         if toggled {
@@ -558,7 +576,7 @@ impl MaterialEditor {
     }
 
     fn build_inspector(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
-        ui.class("bar material-heading").id("inspector-heading").element("div", |ui| {
+        ui.class("bar").id("inspector-heading").element("div", |ui| {
             page::panel_heading(ui, Some("04"), "Inspector", |_| {});
         });
         page::element(ui, "div", "scroll material-inspector-body", INSPECTOR_BODY, |ui| {
@@ -626,9 +644,9 @@ impl MaterialEditor {
     fn keep_workbench(&mut self) {
         let current = StoredWorkbench {
             preview: self.preview.stored(),
-            share: self.splitter.share(),
+            share: self.preview_share,
         };
-        if (current == self.stored) || self.splitter.is_dragging() {
+        if (current == self.stored) || self.sharing {
             return;
         }
         if let (Some(storage), Ok(text)) = (&self.storage, serde_json::to_string(&current)) {

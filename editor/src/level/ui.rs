@@ -8,6 +8,10 @@
 //! viewport, inspector, with persisted widths and dividers). The move gizmo lies over the viewport, and its handles are
 //! elements, so a press on one drags it instead of orbiting.
 
+use joy_engine::core::{
+    format_number,
+    json_number,
+};
 use std::collections::HashMap;
 
 use joy_engine::development::page::{
@@ -17,8 +21,10 @@ use joy_engine::development::page::{
     DraftEvent,
     DraftField,
     EditorPage,
+    HistoryStep,
     PageFields,
     PageUi,
+    Shortcut,
     TextField,
     Tone,
     icons,
@@ -35,12 +41,6 @@ use joy_engine::development::{
     editor_shell::StatusTone,
     lab_values,
     rerolled_seed,
-};
-use joy_engine::egui::{
-    self,
-    Key,
-    KeyboardShortcut,
-    Modifiers,
 };
 use joy_engine::game_ui::PageEventKind;
 use joy_engine::math::Vec2;
@@ -80,21 +80,14 @@ use super::property_editor::{
 use super::viewport::{
     GizmoHandle,
     GizmoLine,
-    ViewRegion,
 };
 use crate::interaction::numeric_controls::{
     NumberBounds,
     display_number,
-    format_number,
-    json_number,
     parse_number,
     step_number,
 };
-use crate::interaction::viewport_input::{
-    drag_camera,
-    orbit_shortcut,
-    zoom_camera,
-};
+use crate::interaction::viewport_input::CAMERA_CONTROLS;
 
 /// Grid snap choices in meters offered by the toolbar's Snap menu; zero turns snapping off.
 const SNAP_CHOICES: [f32; 6] = [0.0, 0.25, 0.5, 1.0, 2.0, 5.0];
@@ -218,9 +211,9 @@ impl LevelUi {
     }
 
     /// Act on the keys that `page` did not use.
-    pub fn shortcuts(&mut self, context: &egui::Context, page: &EditorPage, level: &mut LevelEditor) {
-        self.panels.restore_on_escape(context);
-        self.panes.shortcuts(context, page.is_typing(), level);
+    pub fn shortcuts(&mut self, page: &mut EditorPage, level: &mut LevelEditor) {
+        self.panes.shortcuts(page, level);
+        self.panels.restore_on_escape(page);
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -247,7 +240,7 @@ impl LevelUi {
                 }
             });
             place_asset_menu(ui, level, access);
-            ui.class("rule").id("tools-rule").element("span", |_| {});
+            page::rule(ui, "tools-rule");
         }
 
         if page::toggle(ui, "select-mode", "Select", level.viewport.tool == LevelTool::Select) {
@@ -284,10 +277,14 @@ impl LevelUi {
     /// History, and what to do with the selection.
     fn more_menu(&mut self, ui: &mut PageUi<'_>, level: &mut LevelEditor) {
         page::more_menu(ui, "more-actions", "More actions", |ui| {
-            if level.document().can_undo() && page::menu_item(ui, "undo", "Undo", "⌘Z", false) {
+            if level.document().can_undo()
+                && page::menu_item(ui, "undo", "Undo", &HistoryStep::Undo.shortcut().to_string(), false)
+            {
                 level.history(false);
             }
-            if level.document().can_redo() && page::menu_item(ui, "redo", "Redo", "⇧⌘Z", false) {
+            if level.document().can_redo()
+                && page::menu_item(ui, "redo", "Redo", &HistoryStep::Redo.shortcut().to_string(), false)
+            {
                 level.history(true);
             }
             if level.object_mode() {
@@ -335,10 +332,7 @@ impl LevelPanes {
     fn viewport(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, level: &mut LevelEditor) {
         let actions = self.viewport.build(ui, fields, VIEWPORT);
         if let Some(rect) = actions.rect {
-            level.viewport.region = ViewRegion {
-                origin: Vec2::new(rect.min.x, rect.min.y),
-                size: Vec2::new(rect.width(), rect.height()),
-            };
+            level.viewport.region = rect;
             apply_viewport_actions(level, &actions);
             self.gizmo(ui, fields, level);
         }
@@ -352,7 +346,7 @@ impl LevelPanes {
             level.viewport.cancel_gizmo();
             return;
         }
-        let origin = level.viewport.region.origin;
+        let origin = level.viewport.region.min;
         ui.class("gizmo").id("gizmo").element("div", |ui| {
             ui.class("gizmo-lines").html(&gizmo_markup(&lines, origin));
             for line in &lines {
@@ -402,12 +396,7 @@ impl LevelPanes {
 
 /// Move the camera, and select or place with a click, as the author's gestures ask.
 fn apply_viewport_actions(level: &mut LevelEditor, actions: &ViewportActions) {
-    if let Some((gesture, delta)) = actions.drag {
-        drag_camera(&mut level.viewport.camera, gesture, delta.x, delta.y);
-    }
-    if actions.zoom != 0.0 {
-        zoom_camera(&mut level.viewport.camera, actions.zoom);
-    }
+    CAMERA_CONTROLS.apply(&mut level.viewport.camera, actions);
     for shortcut in &actions.shortcuts {
         match shortcut {
             ViewportShortcut::Frame => {
@@ -415,10 +404,10 @@ fn apply_viewport_actions(level: &mut LevelEditor, actions: &ViewportActions) {
                 level.viewport.focus(selected.as_deref());
             }
             ViewportShortcut::Reset => level.viewport.reset_camera(),
-            other => orbit_shortcut(&mut level.viewport.camera, *other),
+            _ => {}
         }
     }
-    if let Some(position) = actions.click.map(|point| Vec2::new(point.x, point.y)) {
+    if let Some(position) = actions.click {
         if level.viewport.tool == LevelTool::Move && level.selected().is_some() {
             if let Some(point) = level.viewport.pick_ground(position) {
                 level.move_to_ground(point);
@@ -488,7 +477,9 @@ impl LevelPanes {
                     (FieldKey::EntityType, "Type", resolved.kind.clone(), ""),
                     (FieldKey::EntityTags, "Tags", resolved.tags.join(", "), "comma, separated"),
                 ] {
-                    field_row(ui, label, |ui| text_field(ui, fields, level, &format!("{key:?}"), key, &value, hint));
+                    page::field_row(ui, label, |ui| {
+                        text_field(ui, fields, level, &format!("{key:?}"), key, &value, hint)
+                    });
                 }
                 if let Some(template) = &selected.template {
                     let groups = selected.overrides.as_ref().map_or(0, |overrides| overrides.len());
@@ -764,24 +755,20 @@ impl LevelPanes {
         }
     }
 
-    fn shortcuts(&mut self, context: &egui::Context, typing: bool, level: &mut LevelEditor) {
-        if self.dialog.is_some() || typing || context.text_edit_focused() {
+    fn shortcuts(&mut self, page: &mut EditorPage, level: &mut LevelEditor) {
+        if self.dialog.is_some() || page.is_typing() {
             return;
         }
-        let undo = KeyboardShortcut::new(Modifiers::COMMAND, Key::Z);
-        let redo = KeyboardShortcut::new(Modifiers::COMMAND | Modifiers::SHIFT, Key::Z);
-        if context.input_mut(|input| input.consume_shortcut(&redo)) {
-            level.history(true);
-        } else if context.input_mut(|input| input.consume_shortcut(&undo)) {
-            level.history(false);
+        match page.take_history_step() {
+            Some(HistoryStep::Undo) => level.history(false),
+            Some(HistoryStep::Redo) => level.history(true),
+            None => {}
         }
-        let delete = context.input_mut(|input| {
-            input.consume_key(Modifiers::NONE, Key::Delete) || input.consume_key(Modifiers::NONE, Key::Backspace)
-        });
+        let delete = page.take_shortcut(Shortcut::new("Delete")) || page.take_shortcut(Shortcut::new("Backspace"));
         if delete && !level.object_mode() {
             level.remove_selected();
         }
-        if context.input(|input| input.key_pressed(Key::Escape)) && level.viewport.dragging() {
+        if level.viewport.dragging() && page.take_shortcut(Shortcut::new("Escape")) {
             level.viewport.cancel_gizmo();
         }
     }
@@ -886,7 +873,7 @@ fn viewport_overlay(ui: &mut PageUi<'_>, fields: &mut PageFields, level: &mut Le
 fn level_settings(ui: &mut PageUi<'_>, fields: &mut PageFields, level: &mut LevelEditor) {
     ui.class("inspector-heading").text("Document");
     let name = level.document().level().name.clone();
-    field_row(ui, "Level name", |ui| {
+    page::field_row(ui, "Level name", |ui| {
         text_field(ui, fields, level, "level-name", FieldKey::LevelName, &name, "");
     });
     ui.class("hint").text("Y-up · World units in meters");
@@ -987,12 +974,8 @@ fn property_field(
             }
         }
         FieldControl::Indexed(options) => {
-            let last = options.len().saturating_sub(1);
-            let current = (field.value.as_f64().unwrap_or(0.0).round().max(0.0) as usize).min(last);
-            let indices: Vec<String> = (0..options.len()).map(|index| index.to_string()).collect();
-            let choices = indices.iter().map(String::as_str).zip(options.iter().map(String::as_str));
-            let chosen = page::choice(ui, &name, &current.to_string(), choices);
-            if let Some(chosen) = chosen.and_then(|chosen| chosen.parse::<usize>().ok()) {
+            let current = field.value.as_f64().unwrap_or(0.0);
+            if let Some(chosen) = page::choice_index(ui, &name, current, options) {
                 actions.push(set(Value::from(chosen)));
             }
         }
@@ -1109,14 +1092,6 @@ fn removable_row(ui: &mut PageUi<'_>, key: &str, build: impl FnOnce(&mut PageUi<
         Action::new(&name, "").icon(icons::CLOSE).tone(Tone::Quiet).tip(&tip).clicked(ui)
     });
     removed
-}
-
-/// A muted label beside its control.
-fn field_row(ui: &mut PageUi<'_>, label: &str, build: impl FnOnce(&mut PageUi<'_>)) {
-    ui.class("field-row").id(("field-row", label)).element("div", |ui| {
-        ui.class("field-label").text(label);
-        build(ui);
-    });
 }
 
 /// One component of a vector: its letter and its field.

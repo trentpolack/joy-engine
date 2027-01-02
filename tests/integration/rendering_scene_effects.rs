@@ -6,7 +6,7 @@
 //! configurations are refused.
 //!
 //! Needs a GPU adapter (llvmpipe or SwiftShader is enough); without one each test prints a note and returns. Set
-//! `JOY_RENDER_CAPTURE_DIR` to keep PNG captures. Native only.
+//! `JOY_CAPTURE_DIR` to keep PNG captures. Native only.
 #![cfg(not(target_arch = "wasm32"))]
 
 use joy_engine::core::LinearColor;
@@ -223,7 +223,7 @@ fn render(gpu: &GpuContext, shot: Shot, name: &str) -> Vec<u8> {
 }
 
 fn save(name: &str, pixels: &[u8]) {
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
+    if let Ok(directory) = std::env::var("JOY_CAPTURE_DIR") {
         std::fs::create_dir_all(&directory).expect("capture directory");
         let path = std::path::Path::new(&directory).join(format!("{name}.png"));
         image::save_buffer(&path, pixels, WIDTH, HEIGHT, image::ColorType::Rgba8).expect("png written");
@@ -500,7 +500,7 @@ fn preview_controls_commit_presets_to_the_renderer() {
     }
 }
 
-/// Render each effect alone for visual review (`JOY_RENDER_CAPTURE_DIR`); asserts only that each frame renders.
+/// Render each effect alone for visual review (`JOY_CAPTURE_DIR`); asserts only that each frame renders.
 #[test]
 fn each_effect_renders_alone() {
     let Some(gpu) = gpu(BackendPreference::Auto) else {

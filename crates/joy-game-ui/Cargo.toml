@@ -20,7 +20,7 @@ publish = false
 [dependencies]
 joy-core.workspace = true
 joy-renderer.workspace = true
-# The bundled fonts, viewport metrics, and the scRGB interface composite, shared with the egui layer.
+# The bundled fonts, viewport metrics, and the scRGB interface composite, shared by every page.
 joy-ui.workspace = true
 log.workspace = true
 ruin.workspace = true

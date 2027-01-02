@@ -10,6 +10,7 @@
 //! converted values back.
 
 use joy_core::color::{
+    Color,
     linear_to_srgb,
     srgb_to_linear,
 };
@@ -208,11 +209,6 @@ pub enum StepScale {
 }
 
 impl StepScale {
-    /// The scale for a key press's modifiers; Shift wins over Alt.
-    pub fn from_modifiers(modifiers: egui::Modifiers) -> Self {
-        Self::from_keys(modifiers.shift, modifiers.alt)
-    }
-
     /// The scale while Shift or Alt is held; Shift wins.
     pub fn from_keys(shift: bool, alt: bool) -> Self {
         match (shift, alt) {
@@ -308,16 +304,10 @@ pub fn display_to_linear(value: f64) -> f64 {
 }
 
 /// The display color of linear RGBA `values` (missing alpha is opaque) for swatches; never written back.
-pub fn display_color(values: &[f64]) -> egui::Color32 {
-    let channel = |index: usize| (linear_to_display(values.get(index).copied().unwrap_or(0.0)) * 255.0).round() as u8;
-    let alpha = (values.get(3).copied().unwrap_or(1.0).clamp(0.0, 1.0) * 255.0).round() as u8;
-    egui::Color32::from_rgba_unmultiplied(channel(0), channel(1), channel(2), alpha)
-}
-
-/// The `#rrggbb` sRGB hex of linear `values`, as a hex color field shows it.
-pub fn color_hex(values: &[f64]) -> String {
-    let channel = |index: usize| (linear_to_display(values.get(index).copied().unwrap_or(0.0)) * 255.0).round() as u8;
-    format!("#{:02x}{:02x}{:02x}", channel(0), channel(1), channel(2))
+pub fn display_color(values: &[f64]) -> Color {
+    let channel = |index: usize| linear_to_display(values.get(index).copied().unwrap_or(0.0)) as f32;
+    let alpha = values.get(3).copied().unwrap_or(1.0).clamp(0.0, 1.0) as f32;
+    Color::new(channel(0), channel(1), channel(2), alpha)
 }
 
 /// Replace RGB with an explicit display-space choice: each channel is decoded to linear and clamped to the owner's
@@ -333,19 +323,6 @@ pub fn picked_color(display: [f64; 3], previous: &[f64], minimums: &[f64], maxim
         next[channel] = linear.min(maximum).max(minimum);
     }
     next
-}
-
-/// [`picked_color`] from `#rrggbb` text, quantized to 8 bits per channel like a hex color field. Fails for anything but six hexadecimal digits after `#`.
-pub fn picked_color_hex(hex: &str, previous: &[f64], minimums: &[f64], maximums: &[f64]) -> Result<Vec<f64>, String> {
-    let digits = hex.trim().strip_prefix('#').unwrap_or(hex.trim());
-    if digits.len() != 6 || !digits.chars().all(|character| character.is_ascii_hexdigit()) {
-        return Err(format!("\"{hex}\" is not a #rrggbb color."));
-    }
-    let channel = |index: usize| {
-        let byte = u8::from_str_radix(&digits[(index * 2)..((index * 2) + 2)], 16).expect("validated hex digits");
-        f64::from(byte) / 255.0
-    };
-    Ok(picked_color([channel(0), channel(1), channel(2)], previous, minimums, maximums))
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

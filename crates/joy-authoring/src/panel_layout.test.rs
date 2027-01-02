@@ -31,8 +31,8 @@ fn panes_share_the_page_without_changing_preferences() {
     for width in [1400.0, 600.0] {
         frame(&mut page, &mut layout, width, 0.0);
         let panes = ["pane-left", "pane-center", "pane-right"].map(|name| page.rect(name).expect("every pane shows"));
-        assert_eq!((panes[0].left(), panes[2].right()), (0.0, width), "the panes fill the page");
-        assert!(panes[0].right() <= panes[1].left() && panes[1].right() <= panes[2].left(), "{panes:?}");
+        assert_eq!((panes[0].min.x, panes[2].max.x), (0.0, width), "the panes fill the page");
+        assert!(panes[0].max.x <= panes[1].min.x && panes[1].max.x <= panes[2].min.x, "{panes:?}");
         assert!(panes[0].width() <= (width * layout.options.left_fraction) + 0.01);
     }
     assert_eq!(layout.widths(), (280.0, 260.0), "preferences are untouched");
@@ -41,7 +41,7 @@ fn panes_share_the_page_without_changing_preferences() {
     layout.set_collapsed(PaneSide::Center, true);
     frame(&mut page, &mut layout, 1000.0, 0.0);
     assert!(page.rect("pane-center").is_none());
-    assert_eq!(page.rect("pane-right").unwrap().right(), 1000.0);
+    assert_eq!(page.rect("pane-right").unwrap().max.x, 1000.0);
     layout.set_collapsed(PaneSide::Center, false);
     layout.set_collapsed(PaneSide::Left, true);
     layout.set_collapsed(PaneSide::Right, true);

@@ -117,8 +117,7 @@ fn mesh_controls(
     actions: &mut Vec<ParameterAction>,
 ) {
     let presets = [MeshPreset::Box, MeshPreset::Sphere];
-    let (_, chosen) = ui.class("field-row").id("source").element("div", |ui| {
-        ui.class("field-label").text("Mesh source");
+    let chosen = page::field_row(ui, "Mesh source", |ui| {
         let current = [(CURRENT_MESH, mesh_name(&parameter.value))];
         page::choice(
             ui,

@@ -43,8 +43,8 @@
 //! - Authored data is validated once at the public boundary and reported through typed errors; authored content never
 //!   causes a panic.
 //!
-//! Games and tools depend on this crate only, never on wgpu, winit, rapier, or egui directly (egui is re-exported for
-//! synthetic input in tests and editors' shortcuts). A game, tool, or example implements [`App`] and hands it to [`run`]:
+//! Games and tools depend on this crate only, never on wgpu, winit, or rapier directly. A game, tool, or example
+//! implements [`App`] and hands it to [`run`]:
 //!
 //! ```no_run
 //! use joy_engine::prelude::*;
@@ -198,9 +198,13 @@ pub use runtime::{
     HeadlessShell,
     region_mean_color,
 };
+#[cfg(all(feature = "game-ui", not(target_arch = "wasm32")))]
+pub use runtime::{
+    PageDriver,
+    command_modifiers,
+};
 
 /// Immediate-mode UI for development tools and the node graph canvas.
-pub use egui;
 /// Logging facade; the shell routes it to the terminal natively and to the browser console on the web.
 pub use log;
 /// JSON values for authored records and FORM parameters.
@@ -348,7 +352,6 @@ pub mod prelude {
         key,
         run,
     };
-    pub use egui;
 }
 
 /// Declare `$run` (a `fn()`) as the browser entry point when compiling for WebAssembly; expands to nothing natively.

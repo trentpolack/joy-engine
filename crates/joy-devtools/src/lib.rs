@@ -61,8 +61,6 @@ pub use dev_editors::{
     TuningPanel,
     development_file,
 };
-#[doc(hidden)]
-pub use dev_page::DevKey;
 pub use dev_tools::DevTools;
 pub use dock::DockTool;
 pub use live_tuning::{

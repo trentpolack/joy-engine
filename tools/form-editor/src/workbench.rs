@@ -14,6 +14,7 @@ use joy_engine::development::page::{
     EditorPage,
     PageFields,
     PageUi,
+    Shortcut,
 };
 use joy_engine::development::{
     AuthoringTool,
@@ -30,14 +31,11 @@ use joy_engine::development::{
     ToolHosting,
     ToolPreviewState,
     ViewportActions,
-    ViewportGesture,
     ViewportInput,
-    ViewportShortcut,
     editor_shell,
 };
-use joy_engine::egui;
 use joy_engine::game_ui::GamePage;
-use joy_engine::math::Vec2;
+use joy_engine::math::Rect;
 use joy_engine::rendering::{
     GpuBackend,
     PostProcessSettings,
@@ -87,10 +85,7 @@ use crate::parameter_controls::{
 use crate::parameter_values::import_glb_mesh;
 use crate::preview_lighting_controls::PreviewLightingControls;
 use crate::reference_dialog::ReferenceDialog;
-use crate::rendering::viewport::{
-    PaneRect,
-    Viewport,
-};
+use crate::rendering::viewport::Viewport;
 use crate::session::{
     ExportFormat,
     PreviewState,
@@ -167,7 +162,7 @@ pub struct FormEditor {
     drafts_replaced: bool,
     viewport_input: ViewportInput,
     // Where the page has the preview.
-    viewport_rect: Option<egui::Rect>,
+    viewport_rect: Option<Rect>,
     tab: InspectorTab,
     parameters: ParameterControls,
     materials: MaterialControls,
@@ -193,7 +188,6 @@ pub struct FormEditor {
     host_files: Option<ToolFileReader>,
     // The native folder the current document's reader reads from, when it was opened from disk.
     disk_root: Option<std::path::PathBuf>,
-    themed: bool,
     // Where the standalone theme choice persists (also used when hosted, where the host owns the theme).
     theme_storage: Option<Storage>,
 }
@@ -208,7 +202,7 @@ impl FormEditor {
     pub fn hosted() -> Self {
         Self::with_storage(
             ToolHosting::Hosted {
-                area: egui::Rect::NOTHING,
+                area: Rect::NOTHING,
             },
             Some(Storage::new(STORAGE_APPLICATION)),
         )
@@ -258,7 +252,6 @@ impl FormEditor {
             raw_form: false,
             host_files: None,
             disk_root: None,
-            themed: false,
             theme_storage: storage,
         }
     }
@@ -338,12 +331,12 @@ impl FormEditor {
     }
 
     /// Where a named control was last drawn on the standalone page (`run`, `save`, `export`, `view`, `shaded`, …).
-    pub fn control_rect(&self, name: &str) -> Option<egui::Rect> {
+    pub fn control_rect(&self, name: &str) -> Option<Rect> {
         self.page.as_ref()?.rect(name)
     }
 
     /// Where a parameter's main control (or the Parameters tab's `search`, `undo`, and `redo`) was last drawn.
-    pub fn parameter_rect(&self, name: &str) -> Option<egui::Rect> {
+    pub fn parameter_rect(&self, name: &str) -> Option<Rect> {
         parameter_targets(name).iter().find_map(|target| self.control_rect(target))
     }
 
@@ -702,38 +695,11 @@ impl FormEditor {
     // Interface
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// Draw the preview behind its element of the page.
-    fn place_preview(&mut self, context: &egui::Context) {
-        let window = context.content_rect().size();
-        let pane = self.viewport_rect.map(|rect| PaneRect {
-            min: Vec2::new(rect.min.x, rect.min.y),
-            size: Vec2::new(rect.width(), rect.height()),
-        });
-        self.viewport.set_pane(pane, Vec2::new(window.x, window.y));
-    }
-
     /// Move the camera and select elements as the author's gestures ask.
     fn apply_viewport_actions(&mut self, actions: ViewportActions) {
-        match actions.drag {
-            Some((ViewportGesture::Orbit, delta)) => self.viewport.orbit(Vec2::new(delta.x, delta.y)),
-            Some((ViewportGesture::Pan, delta)) => self.viewport.pan(Vec2::new(delta.x, delta.y)),
-            None => {}
-        }
-        if actions.zoom != 0.0 {
-            self.viewport.zoom(actions.zoom);
-        }
-        for shortcut in actions.shortcuts {
-            self.viewport.shortcut(match shortcut {
-                ViewportShortcut::Frame => "f",
-                ViewportShortcut::Reset => "0",
-                ViewportShortcut::Left => "arrowleft",
-                ViewportShortcut::Right => "arrowright",
-                ViewportShortcut::Up => "arrowup",
-                ViewportShortcut::Down => "arrowdown",
-            });
-        }
+        self.viewport.steer(&actions);
         if let Some(point) = actions.click {
-            let picked = self.viewport.pick(Vec2::new(point.x, point.y));
+            let picked = self.viewport.pick(point);
             // A pick opens the attribute table on the element it selected.
             self.attributes_open |= picked.is_some();
             self.inspection.pick(picked, &mut self.viewport);
@@ -741,15 +707,14 @@ impl FormEditor {
     }
 
     /// Save and Open's keyboard shortcuts, which a host keeps for its own.
-    fn handle_shortcuts(&mut self, context: &egui::Context) {
+    fn handle_shortcuts(&mut self, page: &mut EditorPage) {
         if self.replacement.is_some() {
             return;
         }
-        let pressed = |key| context.input_mut(|input| input.consume_key(egui::Modifiers::COMMAND, key));
-        if pressed(egui::Key::S) {
+        if page.take_shortcut(Shortcut::SAVE) {
             self.artifact.open(ArtifactKind::Save, &self.document_stem());
         }
-        if pressed(egui::Key::O) {
+        if page.take_shortcut(Shortcut::OPEN) {
             self.choose_document();
         }
     }
@@ -810,6 +775,10 @@ fn backend_label(backend: GpuBackend) -> String {
 
 impl App for FormEditor {
     fn start(&mut self, context: &mut StartContext<'_>) -> AppResult {
+        // A hosting editor owns the theme; standalone, the saved choice applies.
+        if self.hosting == ToolHosting::Standalone {
+            editor_shell::restore_theme(self.theme_storage.as_ref());
+        }
         self.backend = backend_label(context.capabilities.backend);
         if let Err(error) = self.viewport.prepare(context.renderer) {
             self.gpu_error = Some(error);
@@ -834,25 +803,17 @@ impl App for FormEditor {
         self.page.as_mut().map(EditorPage::page)
     }
 
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        if !self.themed {
-            // A hosting editor owns the theme; standalone, the saved choice applies.
-            if self.hosting == ToolHosting::Standalone {
-                editor_shell::restore_theme(context, self.theme_storage.as_ref());
-            } else {
-                joy_engine::runtime::theme::apply_editor(context);
-            }
-            self.themed = true;
-        }
+    fn ui(&mut self, frame: &mut Frame<'_>) {
         if let Some(mut page) = self.page.take() {
-            self.handle_shortcuts(context);
+            self.handle_shortcuts(&mut page);
             page.build(|ui, fields| {
-                self.build_header(ui, fields, context);
+                self.build_header(ui, fields);
                 self.build_workbench(ui, fields);
             });
             self.page = Some(page);
         }
-        self.place_preview(context);
+        // Draw the preview behind its element of the page.
+        self.viewport.set_pane(self.viewport_rect, frame.viewport.logical_size);
     }
 }
 
@@ -927,11 +888,11 @@ impl AuthoringTool for FormEditor {
         STYLES
     }
 
-    fn build_toolbar(&mut self, ui: &mut PageUi<'_>, _fields: &mut PageFields, _context: &egui::Context) {
+    fn build_toolbar(&mut self, ui: &mut PageUi<'_>, _fields: &mut PageFields) {
         self.build_run_controls(ui);
     }
 
-    fn build_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, _context: &egui::Context) {
+    fn build_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         self.build_workbench(ui, fields);
     }
 

@@ -4,12 +4,7 @@
 //! What the canvas hears between frames. Keys have to be taken or left as they arrive, so the canvas's shortcuts are
 //! recognized here; everything is then acted on, in order, when the canvas is next built.
 
-use egui::{
-    Pos2,
-    Vec2,
-    pos2,
-    vec2,
-};
+use joy_core::math::Vec2;
 use joy_game_ui::{
     PageButton,
     PageDocument,
@@ -49,21 +44,21 @@ pub(super) struct DroppedImage {
 /// Input for the canvas, with positions on the page in logical points.
 #[derive(Clone, Debug)]
 pub(super) enum CanvasEvent {
-    Move(Pos2),
+    Move(Vec2),
     Press {
-        at: Pos2,
+        at: Vec2,
         button: PageButton,
         modifiers: PageModifiers,
         /// Space was held.
         space: bool,
     },
     Release {
-        at: Pos2,
+        at: Vec2,
         button: PageButton,
     },
     /// Scrolling, positive down and right.
     Wheel {
-        at: Pos2,
+        at: Vec2,
         delta: Vec2,
         modifiers: PageModifiers,
     },
@@ -85,13 +80,13 @@ impl PageSurface for CanvasInput {
         let event = match *event {
             SurfaceEvent::Move {
                 at,
-            } => CanvasEvent::Move(pos2(at.x, at.y)),
+            } => CanvasEvent::Move(at),
             SurfaceEvent::Press {
                 at,
                 button,
                 modifiers,
             } => CanvasEvent::Press {
-                at: pos2(at.x, at.y),
+                at,
                 button,
                 modifiers,
                 space: self.space,
@@ -101,7 +96,7 @@ impl PageSurface for CanvasInput {
                 button,
                 ..
             } => CanvasEvent::Release {
-                at: pos2(at.x, at.y),
+                at,
                 button,
             },
             SurfaceEvent::Wheel {
@@ -109,8 +104,8 @@ impl PageSurface for CanvasInput {
                 delta,
                 modifiers,
             } => CanvasEvent::Wheel {
-                at: pos2(at.x, at.y),
-                delta: vec2(delta.x, delta.y),
+                at,
+                delta,
                 modifiers,
             },
             SurfaceEvent::Key(key) if key.key == SPACE => {

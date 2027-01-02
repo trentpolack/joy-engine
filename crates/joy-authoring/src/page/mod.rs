@@ -14,11 +14,11 @@
 //! Every control takes a name, which becomes its element's `id`: style sheets, [`EditorPage::rect`], and tests find it by
 //! that. Names must be unique within the page.
 
-use joy_core::math::Vec2;
-use joy_game_ui::{
-    GamePage,
-    PageLayer,
+use joy_core::math::{
+    Rect,
+    Vec2,
 };
+use joy_game_ui::GamePage;
 use joy_page_controls::{
     ControlPage,
     PageStyles,
@@ -31,6 +31,7 @@ pub use joy_page_controls::{
     Divider,
     DraftEvent,
     DraftField,
+    HistoryStep,
     PageColor,
     PageComponents,
     PageDisplayColor,
@@ -41,12 +42,16 @@ pub use joy_page_controls::{
     PageResponse,
     PageSeed,
     PageUi,
+    Shortcut,
     TextField,
     Tone,
     caption,
     checkbox,
     choice,
+    choice_index,
     choice_with_tips,
+    choose,
+    choose_with_tips,
     collapsible,
     dialog,
     dialog_actions,
@@ -54,6 +59,7 @@ pub use joy_page_controls::{
     element,
     empty,
     error,
+    field_row,
     icons,
     label,
     menu,
@@ -83,7 +89,7 @@ const PAGE_NAME: &str = "editor";
 const ROOT: &str = "app";
 
 /// An application's page. Return [`page`](Self::page) from `App::game_page` and call [`build`](Self::build) once per
-/// frame, before the app's egui pass.
+/// frame, in `App::ui`.
 pub struct EditorPage {
     page: ControlPage,
 }
@@ -107,10 +113,8 @@ impl EditorPage {
                 text: &styles,
             },
         ];
-        let mut page = ControlPage::new(PAGE_NAME, &[ROOT], &sheets);
-        page.page().set_layer(PageLayer::OverInterface);
         Self {
-            page,
+            page: ControlPage::new(PAGE_NAME, &[ROOT], &sheets),
         }
     }
 
@@ -128,8 +132,18 @@ impl EditorPage {
     }
 
     /// Where the control or slot called `name` was last drawn, in logical points; `None` when it is not on the page.
-    pub fn rect(&self, name: &str) -> Option<egui::Rect> {
+    pub fn rect(&self, name: &str) -> Option<Rect> {
         self.page.rect(name)
+    }
+
+    /// [`PageFields::take_shortcut`] for code that runs before or after the page is built.
+    pub fn take_shortcut(&mut self, shortcut: Shortcut) -> bool {
+        self.page.take_shortcut(shortcut)
+    }
+
+    /// [`PageFields::take_history_step`] for code that runs before or after the page is built.
+    pub fn take_history_step(&mut self) -> Option<HistoryStep> {
+        self.page.take_history_step()
     }
 
     /// Whether the page covers `point` (logical points), so what is under it should ignore the pointer there.
@@ -148,15 +162,44 @@ impl EditorPage {
     }
 }
 
-/// The menu of every bundled palette, called `name`; choosing one restyles the page and `context`, and remembers it in
-/// `storage`.
-pub fn theme_menu(ui: &mut PageUi<'_>, name: &str, context: &egui::Context, storage: Option<&Storage>) {
+/// The header of a tool's own window: its `title` and `version`, then what `build` adds.
+pub fn tool_header(ui: &mut PageUi<'_>, title: &str, version: &str, build: impl FnOnce(&mut PageUi<'_>)) {
+    ui.class("tool-header bar").id("tool-header").element("header", |ui| {
+        ui.class("tool-title").element("h1", |ui| ui.text(title));
+        ui.class("tool-version").text(version);
+        build(ui);
+    });
+}
+
+/// The open document's bar under a tool's header, which `build` fills.
+pub fn project_bar(ui: &mut PageUi<'_>, build: impl FnOnce(&mut PageUi<'_>)) {
+    ui.class("project-bar bar").id("project-bar").element("div", build);
+}
+
+/// The square before the open document's name.
+pub fn project_marker(ui: &mut PageUi<'_>) {
+    ui.class("project-marker").id("marker").element("i", |_| {});
+}
+
+/// A dot that says the document has edits no file has yet.
+pub fn unsaved_dot(ui: &mut PageUi<'_>) {
+    let (dot, ()) = element(ui, "i", "unsaved-dot", "unsaved-dot", |_| {});
+    ui.tooltip(&dot, "Unsaved edits");
+}
+
+/// A thin line between groups of controls in a bar. `name` tells it from others beside it.
+pub fn rule(ui: &mut PageUi<'_>, name: &str) {
+    ui.class("rule").id(name).element("i", |_| {});
+}
+
+/// The menu of every bundled palette, called `name`; choosing one restyles the page, and remembers it in `storage`.
+pub fn theme_menu(ui: &mut PageUi<'_>, name: &str, storage: Option<&Storage>) {
     menu(ui, name, "Theme", |ui| {
         let active = joy_ui::theme::active_palette();
         for palette in joy_ui::theme::palettes::ALL {
             let chosen = menu_item(ui, &format!("{name}:{}", palette.name), palette.name, "", palette == active);
             if chosen {
-                joy_ui::theme::set_palette(context, palette);
+                joy_ui::theme::set_palette(palette);
                 if let Some(storage) = storage {
                     // A preference that cannot be stored still applies for this session.
                     let _ = storage.save(THEME_STORAGE_KEY, palette.name);

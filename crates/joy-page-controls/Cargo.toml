@@ -21,9 +21,8 @@ publish = false
 [dependencies]
 joy-core.workspace = true
 joy-game-ui.workspace = true
-# Palettes, and the geometry and color types the editors share with them.
+# Palettes, and which platform's shortcuts to show.
 joy-ui.workspace = true
-egui.workspace = true
 indexmap.workspace = true
 
 # Architecture layer, enforced by `npm run check` (see `[workspace.metadata.joy]` in the workspace manifest).

@@ -13,6 +13,7 @@ mod authoring_tool;
 pub mod editor_shell;
 pub mod file_dialogs;
 pub mod graph_editor;
+mod orbit_controls;
 pub mod page;
 pub mod panel_layout;
 mod property_history;
@@ -48,6 +49,7 @@ pub use joy_page_controls::lab_values::{
     is_modified,
     rerolled_seed,
 };
+pub use orbit_controls::OrbitControls;
 pub use panel_layout::{
     MaximizeMode,
     PaneLimits,

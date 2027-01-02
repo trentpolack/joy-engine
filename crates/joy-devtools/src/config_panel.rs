@@ -12,20 +12,22 @@ use indexmap::IndexMap;
 use joy_page_controls::lab_values::EditPhase;
 use joy_page_controls::{
     Action,
+    HistoryStep,
     PageEdit,
     PageFields,
     PageNumber,
     PageUi,
+    StatusTone,
     TextField,
     Tone,
     element,
     label,
+    status,
 };
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::config_file::ConfigFile;
 use crate::config_session::ConfigSession;
-use crate::dev_page::EditShortcut;
 use crate::dev_tools::DevTools;
 use crate::dock::{
     DockTool,
@@ -99,8 +101,8 @@ impl ConfigPanel {
             let mut requests: Vec<Request> = shortcuts
                 .iter()
                 .map(|shortcut| match shortcut {
-                    EditShortcut::Undo => Request::Undo,
-                    EditShortcut::Redo => Request::Redo,
+                    HistoryStep::Undo => Request::Undo,
+                    HistoryStep::Redo => Request::Redo,
                 })
                 .collect();
             self.build(ui, fields, session, &mut requests);
@@ -187,12 +189,12 @@ impl ConfigPanel {
 
     /// What is saved, and the actions on the whole record.
     fn build_footer(&self, ui: &mut PageUi<'_>, session: &ConfigSession, requests: &mut Vec<Request>) {
-        let (class, state) = match (session.can_save(), session.dirty()) {
-            (false, _) => ("status", "This session only: changes are not saved"),
-            (true, true) => ("status pending", "Unsaved changes"),
-            (true, false) => ("status good", "Saved"),
+        let (tone, state) = match (session.can_save(), session.dirty()) {
+            (false, _) => (StatusTone::Quiet, "This session only: changes are not saved"),
+            (true, true) => (StatusTone::Pending, "Unsaved changes"),
+            (true, false) => (StatusTone::Good, "Saved"),
         };
-        label(ui, class, "config-state", state);
+        status(ui, "config-state", state, tone);
         if !self.status.is_empty() {
             label(ui, if self.status_error { "error-text" } else { "hint" }, "config-status", &self.status);
         }

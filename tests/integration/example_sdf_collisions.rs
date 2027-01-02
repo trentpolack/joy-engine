@@ -6,7 +6,7 @@
 //! the demo drops, pauses, adds, and resets props through real key input.
 //!
 //! The demo test needs a GPU adapter (llvmpipe or SwiftShader is enough); without one it prints a note and returns.
-//! Set `JOY_RENDER_CAPTURE_DIR` to keep a PNG capture. Native only.
+//! Set `JOY_CAPTURE_DIR` to keep a PNG capture. Native only.
 #![cfg(not(target_arch = "wasm32"))]
 
 #[path = "../../examples/sdf-collisions/src/mod.rs"]
@@ -26,12 +26,10 @@ use joy_engine::runtime::key;
 use joy_engine::{
     HeadlessOptions,
     HeadlessShell,
+    PageDriver,
 };
 
-use super::page_driver::{
-    PageDriver,
-    WINDOWS,
-};
+use super::WINDOWS;
 
 #[test]
 fn props_bake_into_colliders_that_fit_their_meshes() {
@@ -79,13 +77,7 @@ fn the_demo_drops_pauses_adds_and_resets_props_through_key_input() {
         input: input_map(),
         ..Default::default()
     };
-    let mut shell = match HeadlessShell::new(options) {
-        Ok(shell) => shell,
-        Err(error) => {
-            eprintln!("skipping GPU test: {error}");
-            return;
-        }
-    };
+    let Some(mut shell) = HeadlessShell::new_or_skip(options) else { return };
     let mut demo = SdfCollisionsDemo::new().unwrap();
     shell.start(&mut demo).unwrap();
     // Both bins receive the same drops on the same schedule (one every 0.3 seconds at 60 frames per second).
@@ -93,10 +85,7 @@ fn the_demo_drops_pauses_adds_and_resets_props_through_key_input() {
     let dropped = demo.snapshot();
     assert_eq!(dropped.sdf.bodies, dropped.boxes.bodies);
     assert!(dropped.sdf.bodies >= 3, "{dropped:?}");
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
-        std::fs::create_dir_all(&directory).unwrap();
-        shell.save_png(&std::path::Path::new(&directory).join("example-sdf-collisions.png")).unwrap();
-    }
+    shell.save_capture("example-sdf-collisions.png");
 
     // P freezes both piles; Space raises both targets; R empties both bins and restores the initial pile size.
     press(&mut shell, &mut demo, key::KEY_P);
@@ -142,7 +131,7 @@ fn the_sidebar_drops_pauses_and_resets_props() {
         assert_eq!(driver.app.snapshot().sdf.target, SPAWN.initial_count + SPAWN.burst);
         driver.click("drop-more");
         assert_eq!(driver.app.snapshot().sdf.target, SPAWN.initial_count + (SPAWN.burst * 2));
-        driver.capture(&format!("page-sdf-collisions-{window}.png"));
+        driver.capture(&format!("page-sdf-collisions-{window}"));
         driver.click("reset");
         assert_eq!(driver.app.snapshot().sdf.target, SPAWN.initial_count);
     }

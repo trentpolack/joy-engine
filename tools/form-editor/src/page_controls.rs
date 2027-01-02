@@ -8,8 +8,8 @@ use joy_engine::development::page::{
     PageFields,
     PageUi,
 };
-use joy_engine::egui::pos2;
 use joy_engine::game_ui::PageEventKind;
+use joy_engine::math::Vec2;
 
 /// Keep the text field called `name` from taking more than `characters`.
 pub fn limit_length(ui: &mut PageUi<'_>, name: &str, characters: usize) {
@@ -44,6 +44,14 @@ pub fn choice_with_tip<'o>(
     chosen.filter(|_| enabled)
 }
 
+/// One setting or material property under its title, separated from the next like a parameter.
+pub fn setting(ui: &mut PageUi<'_>, title: &str, build: impl FnOnce(&mut PageUi<'_>)) {
+    ui.class("form-setting").id(title).element("section", |ui| {
+        ui.class("form-parameter-title").text(title);
+        build(ui);
+    });
+}
+
 /// Explanatory text in the muted color.
 pub fn guidance(ui: &mut PageUi<'_>, text: &str) {
     ui.class("form-guidance").element("p", |ui| ui.text(text));
@@ -61,7 +69,7 @@ pub fn pressed_backdrop(ui: &mut PageUi<'_>, fields: &PageFields, name: &str) ->
         PageEventKind::Press {
             x,
             y,
-        } => !rect.contains(pos2(x, y)),
+        } => !rect.contains(Vec2::new(x, y)),
         _ => false,
     })
 }

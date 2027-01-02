@@ -52,6 +52,11 @@ pub use joy_app::{
     HeadlessShell,
     region_mean_color,
 };
+#[cfg(all(feature = "game-ui", not(target_arch = "wasm32")))]
+pub use joy_app::{
+    PageDriver,
+    command_modifiers,
+};
 pub use joy_audio::synth;
 pub use joy_audio::{
     AudioBank,
@@ -77,6 +82,7 @@ pub use joy_input::{
     InputError,
     InputManager,
     InputMap,
+    KeyModifiers,
     PRESS_THRESHOLD,
     PointerState,
     STICK_DIRECTION_THRESHOLD,

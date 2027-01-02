@@ -11,8 +11,7 @@
 #   cargo run --features game-ui --example terrain       # streamed terrain (Dragon Pit)
 #   npm run build:web -- --example form-viewer
 #
-# Versions match joy-apps, so editor tools and games build against the same
-# wgpu and egui.
+# The wgpu version matches joy-apps', so editor tools and games build against the same one.
 
 [package]
 name = "joy-engine"
@@ -89,8 +88,6 @@ joy-ui.workspace = true
 serde_json.workspace = true
 log.workspace = true
 
-# UI (platform layer), re-exported for HUDs and tools.
-egui.workspace = true
 
 # Golden-file test helpers, re-exported as `testing` for games' tests through the `test-support` feature.
 joy-test-support = { workspace = true, optional = true }
@@ -178,7 +175,7 @@ license = "MIT"
 authors = ["Trent Polack"]
 repository = "https://github.com/trentpolack/joy-engine"
 
-# One version and feature set per dependency, so crates cannot drift apart (wgpu and egui must match across the
+# One version and feature set per dependency, so crates cannot drift apart (wgpu must match across the
 # renderer, the shell, and the tools). Versions match joy-apps.
 [workspace.dependencies]
 # Engine crates.
@@ -186,7 +183,6 @@ joy-app = { path = "crates/joy-app" }
 joy-audio = { path = "crates/joy-audio" }
 joy-authoring = { path = "crates/joy-authoring" }
 joy-compute = { path = "crates/joy-compute" }
-joy-cook = { path = "crates/joy-cook" }
 joy-core = { path = "crates/joy-core" }
 joy-dcc-gltf = { path = "crates/joy-dcc-gltf" }
 joy-devtools = { path = "crates/joy-devtools" }
@@ -262,8 +258,6 @@ wgpu = { version = "30.0.1", default-features = false, features = [
   "gles",
 ] }
 winit = "0.30.13"
-egui = "0.36.2"
-egui-wgpu = { version = "0.36.2", default-features = false }
 
 # HTML and CSS layout, text, and painting for game UI. `wgpu-30` draws on the wgpu version above, which also decides
 # the browser backends: leave Ruin's own `webgl` feature off, because it links a second wgpu. Its defaults (a thread
@@ -272,12 +266,8 @@ egui-wgpu = { version = "0.36.2", default-features = false }
 ruin = { version = "=0.222.0", default-features = false, features = ["bind", "im", "wgpu-30", "winit"] }
 
 # Native only: members list these under `cfg(not(target_arch = "wasm32"))`.
-# The system clipboard for page fields; egui-winit already links it.
+# The system clipboard for page fields.
 arboard = { version = "3.7.0", default-features = false }
-# egui-winit's pinned release does not build for WebAssembly; browsers use `browser::egui_input` instead.
-egui-winit = { version = "0.36.2", default-features = false, features = [
-  "clipboard",
-] }
 pollster = "0.4.0"
 env_logger = "0.11.11"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
@@ -367,9 +357,6 @@ mlua = ["simulation"]
 libc_alloc = ["platform"]
 wgpu = ["rendering", "platform"]
 winit = ["platform"]
-egui = ["platform"]
-egui-wgpu = ["platform"]
-egui-winit = ["platform"]
 arboard = ["platform"]
 ruin = ["platform"]
 gilrs = ["platform"]

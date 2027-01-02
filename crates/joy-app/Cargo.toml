@@ -33,7 +33,6 @@ log.workspace = true
 web-time.workspace = true
 wgpu.workspace = true
 winit.workspace = true
-egui.workspace = true
 
 [features]
 # The development tools (`joy-devtools`), whose page needs the same drawing and routing as game pages. Without it the

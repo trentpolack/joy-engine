@@ -4,7 +4,7 @@
 //! Headless rendering checks. Each test renders a small scene offscreen and inspects pixels.
 //!
 //! These need a GPU adapter (a software adapter such as SwiftShader or llvmpipe is enough). Without one they print a
-//! message and return instead of failing. Set `JOY_RENDER_CAPTURE_DIR` to also write PNG captures for review. Native
+//! message and return instead of failing. Set `JOY_CAPTURE_DIR` to also write PNG captures for review. Native
 //! only: browsers cannot block on GPU readback.
 #![cfg(not(target_arch = "wasm32"))]
 
@@ -114,7 +114,7 @@ fn render(
     renderer.resize(WIDTH, HEIGHT, 1.0);
     renderer.render(scene, camera, inputs, target.view()).expect("frame renders");
     let pixels = target.read_rgba(gpu).expect("readback");
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
+    if let Ok(directory) = std::env::var("JOY_CAPTURE_DIR") {
         std::fs::create_dir_all(&directory).expect("capture directory");
         let path = std::path::Path::new(&directory).join(format!("{name}.png"));
         image::save_buffer(&path, &pixels, WIDTH, HEIGHT, image::ColorType::Rgba8).expect("png written");

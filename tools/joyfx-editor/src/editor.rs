@@ -3,7 +3,7 @@
 
 //! The JOYFX EDITOR script editor: the kit's script editor with the particle language catalog, the effect's parameter
 //! names highlighted, and a fresh history whenever the owner switches emitters or documents, so programmatic refreshes
-//! never become undo entries. It draws with egui into a space the page leaves.
+//! never become undo entries.
 
 use joy_engine::development::page::{
     PageFields,

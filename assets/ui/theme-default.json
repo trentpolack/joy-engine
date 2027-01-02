@@ -1,11 +1,4 @@
 {
-  "game": {
-    "navy": "#14242c",
-    "navy_line": "#2a404a",
-    "orange": "#ff6a00",
-    "text": "#e8eeee",
-    "mint": "#8fe3c0"
-  },
   "editor": {
     "accent": "#ed6c39",
     "accent_hover": "#ff9b70",
@@ -41,13 +34,8 @@
     "on_accent": "#101722"
   },
   "fonts": {
-    "ui": "Archivo Medium",
-    "strong": "Archivo Bold",
+    "ui": "Archivo",
     "display": "Archivo Black",
-    "code": "JetBrains Mono",
-    "game_strong": "Archivo SemiBold"
-  },
-  "opacity": {
-    "game_panel": 0.92
+    "code": "JetBrains Mono"
   }
 }

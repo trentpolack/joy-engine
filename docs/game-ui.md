@@ -73,7 +73,7 @@ Hiding sets the `hidden` attribute, which a `display` rule overrides. Pages that
 SPACE SCUFFLES in the JoyGames workspace is a complete example: `assets/ui/hud.html`, `assets/ui/hud.css`, and `src/ui/hud.rs`. [SDF Collisions](../examples/sdf-collisions/README.md) is a smaller one in this repository.
 
 ## Panels Built From Code
-Some panels follow the game's own data too closely for markup: an inspector with a different control for every property, or a tree of unknown depth. `GamePage::build` fills one element of a page from a closure that runs every frame, in the manner of egui:
+Some panels follow the game's own data too closely for markup: an inspector with a different control for every property, or a tree of unknown depth. `GamePage::build` fills one element of a page from a closure that runs every frame, in the manner of an immediate-mode interface:
 
 ```rust
 self.page.build("inspector", |ui| {
@@ -88,7 +88,7 @@ self.page.build("inspector", |ui| {
 
 Everything it builds is an element, so the page's style sheet decides how it looks. Widgets keep their elements, focus, and scrolling between frames, and a frame that builds the same content changes nothing. `GamePage::element_rect` gives an element's place in the window, for drawing a viewport into a space the page leaves.
 
-An application whose page is its whole frame sets `GamePage::set_layer(PageLayer::OverInterface)`. The page's menus and dialogs then cover the egui areas that fill the spaces it leaves, and the page hears the pointer first. Joy Editor and its tools work this way; the [authoring kit](rust-authoring.md) supplies their page, style sheet, and controls.
+Joy Editor and its tools build their whole frame this way; the [authoring kit](rust-authoring.md) supplies their page, style sheet, and controls. `GamePage::unused_keys` has the keys nothing on the page had a use for, which is where an application's own shortcuts come from.
 
 ## Development Tools
 Development builds draw the engine's tools over a game on a page of their own: the dock with STATS and the game's TUNE and JOY-ENGINE panels, the [console](console-and-profiling.md), and the `stat` overlays. `Frame::dev_tools` owns that page, and the shell gives it input before the game's page:
@@ -126,7 +126,7 @@ Links (`<a href="…">`) open in the same tab in browsers. Native builds log and
 ## Editing and Testing
 Call `AuthoredPage::poll_reload` every frame, and native development builds show edits to the page's files without restarting. Values, focus, and scrolling carry over, and a page that cannot be read leaves the old one up. Mistakes in the markup and styles are logged with their file, line, and column, and the rest of the page keeps working.
 
-Tests can require `GamePage::problems()` to be empty, read elements with `text` and `element_center`, and play through a page with `HeadlessShell::press_pointer`, `release_pointer`, and `step_with_ui`, which also draws the page into captures.
+Tests can require `GamePage::problems()` to be empty, read elements with `text` and `element_center`, and play through a page with `PageDriver`, which finds elements by their `id`, clicks, types, and scrolls as a player does, and saves captures.
 
 ## Current Limits
 - One page per app, beside the development tools' own. Put a game's screens in one document and switch them with `data-if` or classes.

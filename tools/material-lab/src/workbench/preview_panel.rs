@@ -13,7 +13,6 @@ use crate::preview::material::{
 };
 use crate::preview::scene::{
     MaterialPreview,
-    PreviewRegion,
     PreviewSettings,
 };
 use crate::preview::shapes::PreviewShape;
@@ -21,7 +20,6 @@ use crate::workbench::evaluation::{
     MapChannel,
     PreviewResult,
 };
-use crate::workbench::title_menu;
 use joy_engine::development::page::{
     self,
     Action,
@@ -30,12 +28,16 @@ use joy_engine::development::page::{
     PageUi,
 };
 use joy_engine::development::{
+    OrbitControls,
     ViewportActions,
     ViewportGesture,
     ViewportInput,
     ViewportShortcut,
 };
-use joy_engine::math::Vec2;
+use joy_engine::math::{
+    Rect,
+    Vec2,
+};
 use joy_engine::runtime::RenderTarget;
 use serde::{
     Deserialize,
@@ -44,15 +46,6 @@ use serde::{
 
 /// Tiles across one UV unit the toolbar offers.
 const TILINGS: [f32; 4] = [1.0, 2.0, 3.0, 4.0];
-
-/// How much wheel movement (in page pixels) zooms.
-const ZOOM_PER_PIXEL: f32 = 0.0015;
-
-/// Largest wheel movement one frame takes.
-const ZOOM_LIMIT: f32 = 200.0;
-
-/// Arrow keys orbit by this much pointer movement, in logical pixels.
-const ARROW_ORBIT: f32 = 12.0;
 
 /// How many tiles the flat view can fit in its height.
 const FLAT_ZOOM: std::ops::RangeInclusive<f32> = 0.05..=8.0;
@@ -128,7 +121,7 @@ pub struct PreviewPanel {
     flat: Option<FlatImage>,
     viewport: ViewportInput,
     /// Where the page has the 3D preview; nothing while the pane is hidden or the view is flat.
-    region: Option<PreviewRegion>,
+    region: Option<Rect>,
     /// Whether a bake for the preview is on its way.
     pub busy: bool,
 }
@@ -228,7 +221,6 @@ impl PreviewPanel {
             (PreviewMode::Shaded, "preview-3d", "3D", "The material on a shape, lit as FORM EDITOR lights its preview"),
             (PreviewMode::Flat, "preview-2d", "2D", "The selected channel, laid flat and tiled"),
         ] {
-            ui.class("material-mode");
             if Action::new(name, label).pressed(self.mode == mode).tip(help).clicked(ui) {
                 self.mode = mode;
             }
@@ -247,11 +239,13 @@ impl PreviewPanel {
     pub fn build_toolbar(&mut self, ui: &mut PageUi<'_>) {
         let mut settings = self.settings();
         ui.class("bar material-toolbar").id("preview-toolbar").element("div", |ui| {
-            title_menu(ui, "preview-shape", &mut settings.shape, &PreviewShape::ALL, |shape| shape.title().to_owned());
-            title_menu(ui, "preview-lighting", &mut settings.environment, &PreviewEnvironment::ALL, |environment| {
+            page::choose(ui, "preview-shape", &mut settings.shape, &PreviewShape::ALL, |shape| {
+                shape.title().to_owned()
+            });
+            page::choose(ui, "preview-lighting", &mut settings.environment, &PreviewEnvironment::ALL, |environment| {
                 environment.title().to_owned()
             });
-            title_menu(ui, "preview-tiling", &mut settings.tiling, &TILINGS, |tiling| format!("{tiling}×"));
+            page::choose(ui, "preview-tiling", &mut settings.tiling, &TILINGS, |tiling| format!("{tiling}×"));
             let displace = ui.class("material-displace").id("displace").element("div", |ui| {
                 page::checkbox(ui, "preview-displace", "Displace", &mut settings.displacement);
             });
@@ -317,13 +311,10 @@ impl PreviewPanel {
             self.reset_view();
         }
         let Some(rect) = actions.rect else { return };
-        let size = Vec2::new(rect.width(), rect.height());
+        let size = rect.size();
         match self.mode {
             PreviewMode::Shaded => {
-                self.region = Some(PreviewRegion {
-                    min: Vec2::new(rect.min.x, rect.min.y),
-                    size,
-                });
+                self.region = Some(rect);
                 self.steer(actions);
             }
             PreviewMode::Flat => {
@@ -340,23 +331,14 @@ impl PreviewPanel {
 
     /// Move the 3D camera and light.
     fn steer(&mut self, actions: &ViewportActions) {
-        match actions.drag {
-            Some((ViewportGesture::Orbit, delta)) => self.preview.orbit(Vec2::new(delta.x, delta.y)),
-            Some((ViewportGesture::Pan, delta)) => self.preview.turn_light(delta.x),
-            None => {}
+        // A drag that would pan turns the light instead, since the shape is always in the middle.
+        let (mut moves, mut light) = (actions.clone(), 0.0);
+        if let Some((ViewportGesture::Pan, delta)) = moves.drag {
+            light = delta.x;
+            moves.drag = None;
         }
-        if actions.zoom != 0.0 {
-            self.preview.zoom(1.0 / zoom_factor(actions.zoom));
-        }
-        for shortcut in &actions.shortcuts {
-            match shortcut {
-                ViewportShortcut::Left => self.preview.orbit(Vec2::new(ARROW_ORBIT, 0.0)),
-                ViewportShortcut::Right => self.preview.orbit(Vec2::new(-ARROW_ORBIT, 0.0)),
-                ViewportShortcut::Up => self.preview.orbit(Vec2::new(0.0, ARROW_ORBIT)),
-                ViewportShortcut::Down => self.preview.orbit(Vec2::new(0.0, -ARROW_ORBIT)),
-                ViewportShortcut::Frame | ViewportShortcut::Reset => {}
-            }
-        }
+        self.preview.turn_light(light);
+        self.preview.steer(&moves);
     }
 
     /// Pan and zoom the flat view, which is `size` logical pixels big.
@@ -366,7 +348,7 @@ impl PreviewPanel {
             view.center -= Vec2::new(delta.x, delta.y) * (view.tiles_per_height / size.y.max(1.0));
         }
         if actions.zoom != 0.0 {
-            let tiles = view.tiles_per_height * zoom_factor(actions.zoom);
+            let tiles = view.tiles_per_height * OrbitControls::zoom_factor(actions.zoom);
             view.tiles_per_height = tiles.clamp(*FLAT_ZOOM.start(), *FLAT_ZOOM.end());
         }
     }
@@ -391,7 +373,7 @@ impl PreviewPanel {
                 format!("background-size: {tile}px {tile}px; background-position: {}px {}px", corner.x, corner.y);
             if let Some(address) = image.and_then(|(_, picture)| fields.picture(ui, &picture).map(str::to_owned)) {
                 let style = format!("background-image: url(\"{address}\"); {place}");
-                ui.class("material-flat-image").id("image").style(&style).element("i", |_| {});
+                ui.id("image").style(&style).element("i", |_| {});
             }
             let side = tiles * tile;
             let style = format!("left: {}px; top: {}px; width: {side}px; height: {side}px", corner.x, corner.y);
@@ -436,11 +418,6 @@ impl PreviewPanel {
             MapChannel::Opacity => (&maps.base_color, FlatLook::Alpha),
         })
     }
-}
-
-/// How much a wheel movement (positive toward the author) widens the view.
-fn zoom_factor(wheel: f32) -> f32 {
-    (wheel.clamp(-ZOOM_LIMIT, ZOOM_LIMIT) * ZOOM_PER_PIXEL).exp()
 }
 
 /// A texel as an opaque (or checkered) pixel of one channel.

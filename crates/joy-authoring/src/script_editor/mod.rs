@@ -16,6 +16,10 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use joy_core::math::{
+    Rect,
+    Vec2,
+};
 use joy_core::scripting::{
     ScriptLanguageCatalog,
     ScriptLanguageSymbol,
@@ -195,9 +199,9 @@ enum HoverContent {
 #[derive(Clone, Copy, Debug)]
 struct Geometry {
     /// The scrolling element's rectangle.
-    view: egui::Rect,
+    view: Rect,
     /// The page's size.
-    page: egui::Vec2,
+    page: Vec2,
     gutter: f32,
     scroll: (f32, f32),
 }
@@ -480,7 +484,7 @@ impl ScriptEditor {
     }
 
     /// Where a view of `size` scrolls to show the caret: no further than it must, or to the middle from far away.
-    fn scroll_to_caret(&self, size: egui::Vec2, gutter: f32) -> (f32, f32) {
+    fn scroll_to_caret(&self, size: Vec2, gutter: f32) -> (f32, f32) {
         let buffer = self.buffer.borrow();
         let (line, _) = buffer.line_and_column();
         let (x, y) = (column_x(&buffer.text, buffer.selection.caret), line_top(line));
@@ -641,7 +645,7 @@ impl ScriptEditor {
         let buffer = self.buffer.borrow();
         let field = buffer.field?;
         let pointer = ui.document().pointer(AUTHOR)?;
-        let point = egui::pos2(pointer.x, pointer.y);
+        let point = Vec2::new(pointer.x, pointer.y);
         if !geometry.view.contains(point) || !is_over_script(ui, self.view?) {
             return None;
         }

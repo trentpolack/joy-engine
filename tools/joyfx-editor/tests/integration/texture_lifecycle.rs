@@ -5,6 +5,10 @@
 //! particles; a failed decode keeps the active images; and replacing or releasing a definition drops images it no
 //! longer uses. Images decode during prepare, so there are no asynchronous supersede or dispose races to cover.
 
+use joy_engine::math::{
+    Rect,
+    Vec2,
+};
 use joy_engine::particles::{
     DEFAULT_PARTICLE_TEXTURE,
     ParticleEffect,
@@ -31,10 +35,7 @@ use joy_engine::{
     HeadlessOptions,
     HeadlessShell,
 };
-use joyfx_editor::viewport::{
-    ParticleViewport,
-    PreviewRegion,
-};
+use joyfx_editor::viewport::ParticleViewport;
 
 /// Distinct embedded PNG sources: the default texture with one trailing byte each (trailing bytes do not change the
 /// image header or pixels).
@@ -116,8 +117,9 @@ struct TexturedPreview {
 impl App for TexturedPreview {
     fn render(&mut self, frame: &mut Frame<'_>, target: &mut RenderTarget<'_>) -> AppResult {
         target.renderer().set_display_output(self.display);
-        let region = PreviewRegion::full(frame.viewport.logical_size);
-        self.result = Some(self.viewport.render(target, Some(&self.effect), region));
+        let window = frame.viewport.logical_size;
+        let region = Rect::from_min_size(Vec2::ZERO, window);
+        self.result = Some(self.viewport.render(target, Some(&self.effect), window, region));
         if self.result.as_ref().is_some_and(Result::is_err) {
             target.draw(
                 &joy_engine::rendering::RenderScene::new(),

@@ -54,7 +54,7 @@
   .dev-tile { position: fixed; margin: 4px 0 0 6px; padding: 2px 5px; border-radius: 2px; background: rgba(0, 0, 0, 0.67); color: #ffffff; font: 12px/1.3 var(--joy-type-code); pointer-events: none; }
 
   .dev-console { position: fixed; top: 0; left: 0; right: 0; border-bottom: 1px solid var(--joy-color-accent); background: color-mix(in srgb, var(--joy-color-panel) 92%, transparent); pointer-events: auto; animation: dev-drop 110ms ease-out; }
-  .dev-console-output { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 10px 14px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; font: 13px/1.5 var(--joy-type-code); user-select: text; }
+  .dev-console-output { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 10px 14px; overflow-y: auto; font: 13px/1.5 var(--joy-type-code); user-select: text; }
   .dev-console-output > * { flex: none; white-space: pre-wrap; overflow-wrap: anywhere; }
   .dev-console-output > :first-child { margin-top: auto; }
   .dev-console-output > .command { color: var(--joy-color-muted); }

@@ -199,26 +199,20 @@ fn sprite_texture(
 /// Renderer, blend, and lighting menus.
 fn modes(ui: &mut PageUi<'_>, emitter: &mut ParticleEmitterAsset, edits: &mut Edits) {
     field(ui, "Renderer", |ui| {
-        let options = ParticleRenderer::ALL.map(|renderer| (renderer.as_str(), renderer.as_str()));
-        let chosen = page::choice(ui, "emitter-renderer", emitter.renderer.as_str(), options);
-        edits.renderer = ParticleRenderer::ALL.into_iter().find(|renderer| Some(renderer.as_str()) == chosen);
+        let mut renderer = emitter.renderer;
+        if page::choose(ui, "emitter-renderer", &mut renderer, &ParticleRenderer::ALL, |renderer| renderer.as_str()) {
+            edits.renderer = Some(renderer);
+        }
     });
     field(ui, "Blend", |ui| {
-        let options = ParticleBlend::ALL.map(|blend| (blend.as_str(), blend.as_str(), blend_help(blend)));
-        let chosen = page::choice_with_tips(ui, "emitter-blend", emitter.blend.as_str(), options);
-        if let Some(blend) = ParticleBlend::ALL.into_iter().find(|blend| Some(blend.as_str()) == chosen) {
-            emitter.blend = blend;
-            edits.structural = true;
-        }
+        let (name, blends) = ("emitter-blend", &ParticleBlend::ALL);
+        edits.structural |=
+            page::choose_with_tips(ui, name, &mut emitter.blend, blends, |blend| blend.as_str(), blend_help);
     });
     field(ui, "Lighting", |ui| {
-        let options =
-            ParticleLighting::ALL.map(|lighting| (lighting.as_str(), lighting.as_str(), lighting_help(lighting)));
-        let chosen = page::choice_with_tips(ui, "emitter-lighting", emitter.lighting.as_str(), options);
-        if let Some(lighting) = ParticleLighting::ALL.into_iter().find(|mode| Some(mode.as_str()) == chosen) {
-            emitter.lighting = lighting;
-            edits.structural = true;
-        }
+        let (name, modes) = ("emitter-lighting", &ParticleLighting::ALL);
+        edits.structural |=
+            page::choose_with_tips(ui, name, &mut emitter.lighting, modes, |mode| mode.as_str(), lighting_help);
     });
 }
 
