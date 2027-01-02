@@ -142,8 +142,8 @@ fn script_edits_show_diagnostics_and_ctrl_enter_applies() {
     harness.click_named("compose:spawn");
     harness.idle(1);
     // Click inside the editor, select everything, and type an unfinished expression.
-    let editor = harness.find("script-editor").expect("the script editor's space");
-    harness.click(editor);
+    let editor = harness.page().rect("script-editor").expect("the script editor is on the page");
+    harness.click(editor.left_top() + egui::vec2(40.0, 20.0));
     harness.key(Key::A, Modifiers::COMMAND);
     harness.type_text("size = (");
     harness.idle(1);

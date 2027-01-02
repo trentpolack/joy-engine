@@ -199,7 +199,7 @@ pub use runtime::{
     region_mean_color,
 };
 
-/// Immediate-mode UI for development tools, script editors, and the node graph canvas.
+/// Immediate-mode UI for development tools and the node graph canvas.
 pub use egui;
 /// Logging facade; the shell routes it to the terminal natively and to the browser console on the web.
 pub use log;

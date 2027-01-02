@@ -407,7 +407,7 @@ fn script_edits_apply_after_checking_and_errors_show() {
     let before = source(&harness);
 
     // A broken script never reaches the node; a line under the editor says why.
-    let editor = harness.expect_rect(&before);
+    let editor = harness.expect_rect("script-source");
     harness.click(editor.left_top() + vec2(60.0, 30.0), PointerButton::Primary);
     harness.key(Key::End, Modifiers::NONE);
     harness.type_text("\nlet broken = (");
@@ -427,7 +427,7 @@ fn script_edits_apply_after_checking_and_errors_show() {
     assert!(source(&harness).contains("# tuned\n"), "{}", source(&harness));
     harness.assert_built();
 
-    // The source is drawn under the page; once it is at its end, the wheel over it scrolls the inspector around it.
+    // Once the source is at its end, the wheel over it scrolls the inspector around it.
     let source_top = harness.expect_rect("script-source").top();
     harness.frame(vec![
         Event::PointerMoved(editor.left_top() + vec2(60.0, 30.0)),

@@ -30,9 +30,7 @@
 .joyfx .panel-heading { min-height: 46px; padding: 6px 14px; }
 .joyfx.hosted .panel-heading { min-height: 40px; padding: 4px 12px; }
 
-/* Compose: the script editor shows through the panel, so the panel's parts carry its background. */
-.joyfx .pane-left:has(.joyfx-script) { background: transparent; pointer-events: none; }
-.joyfx-top, .joyfx-bottom, .joyfx-inspector { background: var(--joy-color-panel); pointer-events: auto; }
+/* Compose. */
 .joyfx-top, .joyfx-bottom { flex: none; min-width: 0; }
 .joyfx-stack-heading { display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
 .joyfx-stack-heading .code { letter-spacing: 1px; }
@@ -57,7 +55,6 @@
 .joyfx-tab.selected { background: var(--joy-color-panel); box-shadow: inset 0 -2px var(--joy-color-accent); color: var(--joy-color-text); }
 
 .joyfx-inspector { padding: 14px; }
-.joyfx-script { display: flex; flex: 1; min-height: 0; }
 .joyfx-bottom { border-top: 1px solid var(--joy-color-line); }
 .joyfx-bottom > .error-text { padding: 8px 14px; border-bottom: 1px solid var(--joy-color-danger); background: var(--joy-color-field); font-family: var(--joy-type-code); max-height: 110px; overflow-y: auto; }
 .joyfx-strip { display: flex; align-items: center; gap: 8px; min-height: 28px; padding: 2px 14px; }

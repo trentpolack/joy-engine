@@ -1,7 +1,7 @@
 # Rust Authoring Kit
 The authoring kit is what FORM EDITOR, JOYFX EDITOR, MATERIAL LAB, and Joy Editor build their interfaces from. It is the `joy-authoring` crate (platform layer), reached through the engine's `development` module with the facade's `authoring` feature (which the editor and tools enable; games never do, so their builds carry no file dialogs or authoring widgets), and includes the [`AuthoringTool`](../crates/joy-authoring/src/authoring_tool.rs) hosting contract, so tools depend only on `joy-engine`.
 
-Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md). egui draws only what the page leaves a space for: script editors, the node graph canvas, and a viewport's pointer input. New tool UI belongs on the page.
+Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md). egui draws only what the page leaves a space for: the node graph canvas and a viewport's pointer input. New tool UI belongs on the page.
 
 Keep tool UI in modules separate from document and model logic; the kit follows the same split (`lab_values.rs` holds the UI-free rules behind the page's number fields), so a UI technology change touches only UI modules.
 
@@ -19,7 +19,8 @@ self.page.build(|ui, fields| {
             self.session.compile();
         }
     });
-    self.script_rect = page::slot(ui, "form-script");   // egui's script editor draws here
+    self.editor.show(ui, fields, "form-script", &mut self.session.source);
+    self.viewport_rect = page::slot(ui, "viewport");   // the renderer draws the preview here
 });
 
 // `App::game_page`, so the shell draws it and gives it input:
@@ -27,7 +28,7 @@ Some(self.page.page())
 ```
 
 - **Names.** Every control takes a name, unique within the page, which becomes its element's `id`. Style sheets, `EditorPage::rect`, and tests find it by that name.
-- **Slots.** The page covers egui, so menus and dialogs draw over script editors and viewports. `page::slot` leaves a space for one and returns where it was drawn, in logical points; input there passes through the page.
+- **Slots.** The page covers egui, so menus and dialogs draw over graphs and viewports. `page::slot` leaves a space for one and returns where it was drawn, in logical points; input there passes through the page.
 - **Styles.** [`assets/editor.css`](../crates/joy-authoring/assets/editor.css) holds the shared look. Its colors are `--joy-color-<name>` properties set from the active palette, so use those in a tool's own sheet and every theme works. A host loads the sheets of all its tools together, so start a tool's class names with the tool's name.
 - **Standalone and hosted.** A tool builds its panels in `AuthoringTool::build_page` and its document actions in `build_toolbar`. Joy Editor calls both for the active tab; standalone, the tool owns the `EditorPage` and calls them itself, with its header around them.
 - **Pictures.** `PageFields::image` gives the page a picture that a document carries, such as a texture map, and drops it once the page stops showing it.
@@ -101,14 +102,14 @@ self.layout.build(
 ```
 
 ## Script Editor
-`ScriptEditor` is the code editor for FORM and JOYFX scripts on egui's `TextEdit`. It borrows the script text each frame and owns only presentation state:
+`ScriptEditor` is the code editor for FORM, JOYFX, and JSON text on an editor page. It fills its parent, a flex container with a size of its own. It borrows the script text each frame and owns only presentation state (the caret, scrolling, and undo history), so keep one for each script:
 
 ```rust
 // Once per document view:
-let mut editor = ScriptEditor::new("spawn-script", ScriptSyntax::particle().with_parameters(names))
+let mut editor = ScriptEditor::new(ScriptSyntax::particle().with_parameters(names))
     .with_catalog(joy_engine::particles::particle_language_catalog());
 // Each frame:
-let response = editor.show(ui, &mut emitter.spawn);
+let response = editor.show(ui, fields, "spawn-script", &mut emitter.spawn);
 if response.changed { /* schedule a live apply */ }
 if response.run_requested { /* Ctrl/Cmd+Enter: apply now */ }
 status = response.status_text();                     // "Ln 3, Col 7 · 12 lines"
@@ -120,8 +121,8 @@ editor.go_to_line(error.line as usize);
 - **Completion** opens while typing an identifier and on Ctrl+Space (every symbol, catalog order), filters by prefix and then by subsequence, moves with the arrow keys, accepts with Enter, Tab, or a click, and closes with Escape. Functions insert `name()` with the cursor between the parentheses. `with_document_symbols(provider)` also completes and describes the names the script itself declares at the cursor, ranked before built-ins; FORM editors pass `form::form_document_symbols`, which reports variables and loop names in scope, parameters, functions with their signatures (including `ref` parameters), enums with their members, `use` modules, and declared attribute names.
 - **Hover documentation** shows a symbol's signatures and documentation for keywords, functions, writable fields, and read-only inputs.
 - **Diagnostics** (`ScriptDiagnostic`, from `form::Diagnostic` or `particles::ParticleScriptError` with one-based lines and character columns) are underlined at their word and marked in the gutter, with the message on hover; `go_to_line` moves the cursor there, focuses, and scrolls.
-- **Editing** keeps egui's own undo history (Ctrl/Cmd+Z; redo with Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y) along with its copy, cut, paste, and select-all shortcuts; `reset_history` starts a new one when the owner switches documents or emitters. VS Code-style line editing: Tab inserts two spaces (or indents every line of a multi-line selection), Shift+Tab and Ctrl/Cmd+[ outdent, Ctrl/Cmd+] indents, Ctrl/Cmd+/ toggles `#` line comments, Enter keeps the line's indentation (one level deeper after `{`, `(`, or `[`), and `}` typed on a blank indented line lines up with its block. Ctrl/Cmd+Enter reports `run_requested` instead of inserting a line. Trackpad scrolling follows the predominant axis, and hover popups wait until scrolling stops. In browsers, `joy-ui`'s input translation keeps Ctrl/Cmd shortcuts from also typing their letter and lets copy, cut, and paste reach the page's clipboard while a text field has focus.
-- **Read-only** views (`.read_only()` with `show_read_only`, for JSON) keep highlighting and selection with language tools off, on the surface fill.
+- **Editing** has the page's caret, selection, IME, copy, cut, paste, and select all, and the editor's own undo history (Ctrl/Cmd+Z; redo with Ctrl/Cmd+Shift+Z or Ctrl/Cmd+Y). Text the owner replaces is one undo step; `reset_history` starts a new history when the owner switches documents or emitters. A script's `\r\n` line endings survive editing. VS Code-style line editing: Tab inserts two spaces (or indents every line of a multi-line selection), Shift+Tab and Ctrl/Cmd+[ outdent, Ctrl/Cmd+] indents, Ctrl/Cmd+/ toggles `#` line comments, Enter keeps the line's indentation (one level deeper after `{`, `(`, or `[`), and `}` typed on a blank indented line lines up with its block. Ctrl/Cmd+Enter reports `run_requested` instead of inserting a line. Trackpad scrolling follows the predominant axis, and hover popups wait until scrolling stops.
+- **Keys** reach the editor before its text area through `game_ui::FieldEditor`, which any page field can use to handle keys of its own. Long scripts cost more per keystroke, because a text area is laid out whole: a few hundred lines stay well within a frame, and several thousand do not.
 
 The catalogs are the engine's: `form::form_language_catalog()` and `particles::particle_language_catalog()`, both returning `scripting::ScriptLanguageCatalog`.
 

@@ -348,7 +348,7 @@ fn clipboard_shortcut_listener(keyboard_focus: Rc<Cell<bool>>, apple: bool) -> O
 }
 
 /// Whether a canvas (the game or tool surface) is the page's focused element, rather than a page form field.
-fn canvas_focused() -> bool {
+pub(crate) fn canvas_focused() -> bool {
     web_sys::window()
         .and_then(|window| window.document())
         .and_then(|document| document.active_element())
@@ -368,7 +368,7 @@ fn pointer_button(button: MouseButton) -> Option<egui::PointerButton> {
 }
 
 /// Whether the page runs on an Apple platform, where Cmd is the shortcut key.
-fn apple_platform() -> bool {
+pub(crate) fn apple_platform() -> bool {
     let Some(navigator) = web_sys::window().map(|window| window.navigator()) else {
         return false;
     };

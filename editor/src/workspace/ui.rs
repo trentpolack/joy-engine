@@ -46,7 +46,6 @@ use joy_engine::egui::{
     Rect,
 };
 use joy_engine::runtime::Storage;
-use joy_engine::theme::colors;
 
 use super::asset_types::{
     DEFAULT_NEW_ASSET_KIND,
@@ -62,15 +61,11 @@ use super::constants::{
 use super::main::{
     Confirmation,
     Outcome,
-    SourceView,
     TabContent,
     Workspace,
 };
 use super::play::PlayState;
-use crate::interaction::widgets::{
-    ControlMap,
-    region,
-};
+use crate::interaction::widgets::ControlMap;
 use crate::level::ui::LevelUi;
 
 /// The workspace's own style sheet, for [`EditorPage::new`].
@@ -81,8 +76,6 @@ const TAB_KEYS: [Key; 9] =
     [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
 /// The search field's name.
 const SEARCH: &str = "search";
-/// The space the active document's remaining egui content draws in.
-const SOURCE_SLOT: &str = "source-slot";
 
 /// Asset type filters: value and label.
 const FILTERS: [(&str, &str); 5] = [
@@ -131,7 +124,6 @@ pub struct WorkspaceView {
     /// Import's file picker; tests deliver files through it.
     pub file_dialogs: FileDialogs,
     source_editors: HashMap<String, ScriptEditor>,
-    source_rect: Option<Rect>,
     dialog: Option<Dialog>,
     new_asset: Option<NewAssetForm>,
     focus_search: bool,
@@ -149,7 +141,6 @@ impl WorkspaceView {
             document_rect: Rect::NOTHING,
             file_dialogs: FileDialogs::new(),
             source_editors: HashMap::new(),
-            source_rect: None,
             dialog: None,
             new_asset: None,
             focus_search: false,
@@ -184,7 +175,6 @@ impl WorkspaceView {
         self.poll_dialogs(workspace);
         self.shortcuts(context, page, workspace);
         page.build(|ui, fields| self.build(ui, fields, context, workspace));
-        self.source_view(context, workspace);
         if let Some((level, _)) = workspace.active_level() {
             self.level.show(context, page, level, &mut self.controls);
         }
@@ -531,7 +521,6 @@ impl WorkspaceView {
         context: &egui::Context,
         workspace: &mut Workspace,
     ) {
-        self.source_rect = None;
         self.tab_strip(ui, workspace);
         let Some(path) = workspace.active_path().map(str::to_owned) else {
             self.empty_state(ui, workspace);
@@ -566,9 +555,12 @@ impl WorkspaceView {
         if created {
             workspace.refresh_files();
         }
-        match workspace.active_tab_mut().map(|tab| &mut tab.content) {
-            Some(TabContent::Tool(tool)) if tool.started() => tool.tool_mut().build_page(ui, fields, context),
-            Some(TabContent::Source(view)) => {
+        let Some(tab) = workspace.active_tab_mut() else {
+            return;
+        };
+        match &mut tab.content {
+            TabContent::Tool(tool) if tool.started() => tool.tool_mut().build_page(ui, fields, context),
+            TabContent::Source(view) => {
                 ui.class("source-view").id("source-view").element("div", |ui| {
                     let (classes, heading) = match &view.message {
                         Some(message) => (
@@ -583,7 +575,10 @@ impl WorkspaceView {
                         }
                     };
                     page::label(ui, classes, &format!("source-message:{path}"), &heading);
-                    self.source_rect = page::slot(ui, SOURCE_SLOT);
+                    let editor = self.source_editors.entry(path.to_owned()).or_insert_with(|| source_editor(path));
+                    if editor.show(ui, fields, &format!("repair:{path}"), &mut view.text).changed {
+                        tab.document.edit(view.text.clone());
+                    }
                 });
             }
             _ => {}
@@ -718,32 +713,6 @@ impl WorkspaceView {
                 let _ = workspace.open(&first);
             }
             ui.class("empty-foot").text("Same files. One workspace.");
-        });
-    }
-
-    /// Draw the active source or repair view's script editor into its slot.
-    fn source_view(&mut self, context: &egui::Context, workspace: &mut Workspace) {
-        let Some(rect) = self.source_rect.filter(Rect::is_positive) else {
-            return;
-        };
-        let Some(tab) = workspace.active_tab_mut() else {
-            return;
-        };
-        let path = tab.document.path.clone();
-        let TabContent::Source(SourceView {
-            text,
-            ..
-        }) = &mut tab.content
-        else {
-            return;
-        };
-        region(context, "joy-editor-source", rect, colors::document(), egui::Order::Middle, |ui| {
-            let editor = self.source_editors.entry(path.clone()).or_insert_with(|| source_editor(&path));
-            let response = editor.show(ui, text);
-            if response.changed {
-                tab.document.edit(text.clone());
-            }
-            self.controls.mark(format!("repair:{path}"), response.response);
         });
     }
 
@@ -989,15 +958,14 @@ fn documentation(ui: &mut PageUi<'_>) -> Option<Option<Dialog>> {
 
 /// A script editor for a source or repair view, highlighted for the file's language.
 fn source_editor(path: &str) -> ScriptEditor {
-    let id = ("joy-editor-source", path.to_owned());
     match crate::server::extension_of(path).as_str() {
-        ".form" => ScriptEditor::new(id, ScriptSyntax::form())
+        ".form" => ScriptEditor::new(ScriptSyntax::form())
             .with_catalog(joy_engine::form::form_language_catalog())
             .with_document_symbols(joy_engine::form::form_document_symbols),
         ".forminst" | ".materiallab" | ".joyfx" | ".joylevel" | ".joyobject" | ".joyproject" | ".json" => {
-            ScriptEditor::new(id, ScriptSyntax::json())
+            ScriptEditor::new(ScriptSyntax::json())
         }
-        _ => ScriptEditor::new(id, ScriptSyntax::plain()),
+        _ => ScriptEditor::new(ScriptSyntax::plain()),
     }
 }
 

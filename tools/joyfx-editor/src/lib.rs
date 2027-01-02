@@ -9,7 +9,7 @@
 //! [`AuthoringTool`](joy_engine::development::AuthoringTool). Module responsibilities are split by model and UI:
 //! document, examples, storage, and session logic stay free of interface code; `interface`, the panel modules it puts
 //! together (`compose_panel`, `emitter_inspector`, `preview_panel`, and `parameter_controls`), and `script_reference` build
-//! the page; `editor` is the script editor, which draws with egui; and `viewport` draws through the engine.
+//! the page; `editor` is the script editor; and `viewport` draws through the engine.
 
 pub mod compose_panel;
 pub mod constants;

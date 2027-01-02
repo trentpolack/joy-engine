@@ -188,6 +188,39 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; pointer-eve
   .panel-title { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; color: var(--joy-color-text); font-size: var(--joy-type-sm); font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
   .panel-number { color: var(--joy-color-accent); font-family: var(--joy-type-code); font-weight: 400; }
   .panel-actions { display: flex; align-items: center; gap: var(--joy-space-sm); flex: none; }
+  /* Script editor. Font size, line height, and widths come from `script_editor`, which places everything by them. */
+  .joy-script { position: relative; display: flex; flex: 1; align-self: stretch; min-width: 0; min-height: 0; border: 1px solid var(--joy-color-line); background: var(--joy-color-script); pointer-events: auto; }
+  .joy-script:focus-within { border-color: var(--joy-color-border); }
+  .joy-script-view { flex: 1; min-width: 0; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+  .joy-script-body { position: relative; display: flex; width: 100%; min-height: 100%; font-family: var(--joy-type-code); font-variant-ligatures: none; }
+  .joy-script-active { position: absolute; top: 0; left: 0; right: 0; height: 1lh; background: color-mix(in srgb, var(--joy-color-surface) 45%, transparent); pointer-events: none; }
+  .joy-script-text { position: relative; display: block; flex: 1; min-width: 0; height: 100%; margin: 0; border: 0; outline: 0; background: transparent; color: var(--joy-color-text); font: inherit; white-space: pre; overflow: hidden; cursor: text; }
+  .joy-script-text ruin-text { white-space: pre; }
+  .joy-script-text ruin-selection { background: color-mix(in srgb, var(--joy-color-accent) 30%, transparent); }
+  .joy-script-gutter { position: relative; z-index: 2; flex: none; background: var(--joy-color-script); color: var(--joy-color-script-gutter); font-size: 11px; text-align: right; user-select: none; cursor: default; }
+  .joy-script-numbers { padding: 0; white-space: pre; }
+  .joy-script-number { position: absolute; top: 0; left: 0; right: 0; padding: 0 10px 0 0; background: var(--joy-color-surface); color: var(--joy-color-accent); }
+  .joy-script-mark { position: absolute; left: 2px; width: 4px; background: var(--joy-color-danger); }
+  .joy-script-mark.warning { background: var(--joy-color-accent-hover); }
+  .joy-script-popups { position: absolute; width: 0; height: 0; }
+  .joy-script-completion, .joy-script-documentation { position: fixed; z-index: 45; border: 1px solid var(--joy-color-border); background: var(--joy-color-panel); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+  .joy-script-completion { width: 360px; pointer-events: auto; }
+  .joy-script-options { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+  .joy-script-option { display: flex; align-items: center; gap: 8px; padding: 0 8px; white-space: nowrap; cursor: pointer; }
+  .joy-script-option:hover { background: color-mix(in srgb, var(--joy-color-selection) 50%, transparent); }
+  .joy-script-option.selected { background: var(--joy-color-selection); }
+  .joy-script-kind { flex: none; width: 12px; font: 10px var(--joy-type-code); text-align: center; }
+  .joy-script-kind.keyword { color: var(--joy-color-script-keyword); }
+  .joy-script-kind.function { color: var(--joy-color-script-function); }
+  .joy-script-kind.variable { color: var(--joy-color-script-parameter); }
+  .joy-script-kind.property { color: var(--joy-color-script-number); }
+  .joy-script-option-label { flex: none; font: 12px var(--joy-type-code); }
+  .joy-script-option-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--joy-color-muted); font-size: var(--joy-type-xs); text-align: right; }
+  .joy-script-option-documentation { padding: 7px 8px; border-top: 1px solid var(--joy-color-line); color: var(--joy-color-muted); font-size: var(--joy-type-sm); line-height: 1.45; }
+  .joy-script-documentation { display: flex; flex-direction: column; gap: 4px; max-width: 420px; padding: 8px 10px; font-size: 12px; line-height: 1.45; pointer-events: none; }
+  .joy-script-signature { color: var(--joy-color-script-function); font: 12px/1.45 var(--joy-type-code); }
+  .joy-script-symbol-kind { color: var(--joy-color-muted); font-size: var(--joy-type-xs); }
+
   .scroll { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
   .row { display: flex; align-items: center; gap: var(--joy-space-sm); min-width: 0; }
   .spread { flex: 1; min-width: 0; }

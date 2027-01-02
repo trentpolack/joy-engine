@@ -98,6 +98,8 @@ Pages can name the engine's bundled families: `Archivo` (weights 400, 500, 600, 
 ## Input
 Input goes from the top layer down: egui, the page, then gameplay. An element under the pointer takes the press, so a click on a menu never fires a weapon. Give readouts `pointer-events: none` to let presses through to the game. Scrolling over such an element stays with the page too; what is left reaches gameplay as `InputManager::scroll`. Releases always reach every layer, so nothing stays held. `GamePage::covers` tells whether the page takes the pointer at a point, for hover effects in the scene. While the player types into a page's field, gameplay input is suspended.
 
+A field that needs keys of its own, such as a code editor's Tab, takes a `FieldEditor` through `GamePage::set_field_editors`. It sees each key press before the field does, and hears when the text changed. `GamePage::highlight` colors ranges of a field's text for the style sheet's `::highlight(name)` rules. Keep those rules in a sheet of their own, smaller than 2 KB: Ruin 0.222 shares larger sheets between open pages and loses their highlight names, so only the first page would have its colors.
+
 Links (`<a href="…">`) open in the same tab in browsers. Native builds log and ignore them.
 
 ## Editing and Testing

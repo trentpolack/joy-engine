@@ -32,10 +32,7 @@ use joy_engine::development::page::{
     PageFields,
     PageUi,
 };
-use joy_engine::egui::{
-    Color32,
-    Id,
-};
+use joy_engine::egui::Color32;
 use joy_engine::node_graph::{
     GraphNode,
     ParamValues,
@@ -132,11 +129,11 @@ pub struct LabHost {
 }
 
 impl LabHost {
-    /// A host with nothing built yet. `id` tells editors apart.
-    pub fn new(id: Id) -> Self {
+    /// A host with nothing built yet.
+    pub fn new() -> Self {
         LabHost {
             gallery: NodeGallery::default(),
-            script: ScriptPanel::new(id.with("script")),
+            script: ScriptPanel::new(),
             requested: None,
         }
     }

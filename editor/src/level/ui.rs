@@ -116,9 +116,10 @@ const SEED_FALLBACK_MAXIMUM: f64 = 2_147_483_647.0;
 const PANEL_STORAGE_KEY: &str = "joy-editor-panels-level-v2";
 /// The component choice that asks for a name instead of adding a preset.
 const CUSTOM_COMPONENT: &str = "custom";
-/// The names of the spaces egui draws in.
+/// The space egui reads the viewport's input in.
 const VIEWPORT_SLOT: &str = "viewport";
-const SOURCE_SLOT: &str = "component-source-slot";
+/// What the component source's text area is called.
+const COMPONENTS_SOURCE: &str = "components";
 
 /// An inspector edit collected while building and applied afterwards.
 #[derive(Clone, Debug, PartialEq)]
@@ -154,7 +155,6 @@ struct LevelPanes {
     source_editor: ScriptEditor,
     // Where the page leaves room for egui this frame.
     viewport_rect: Option<Rect>,
-    source_rect: Option<Rect>,
 }
 
 impl LevelUi {
@@ -181,9 +181,8 @@ impl LevelUi {
                 dialog: None,
                 missing_choice: HashMap::new(),
                 custom_fields: HashMap::new(),
-                source_editor: ScriptEditor::new("level-components-source", ScriptSyntax::json()),
+                source_editor: ScriptEditor::new(ScriptSyntax::json()),
                 viewport_rect: None,
-                source_rect: None,
             },
         }
     }
@@ -204,7 +203,6 @@ impl LevelUi {
         access: &mut dyn AssetAccess,
     ) {
         self.panes.viewport_rect = None;
-        self.panes.source_rect = None;
         let mut state = LevelState {
             panes: &mut self.panes,
             level,
@@ -224,8 +222,8 @@ impl LevelUi {
         self.panes.dialogs(ui, fields, level, access);
     }
 
-    /// Draw what the page leaves to egui: the viewport's input surface and gizmo, and the component source. Also handles
-    /// the editor's shortcuts.
+    /// Draw what the page leaves to egui: the viewport's input surface and gizmo. Also handles the editor's
+    /// shortcuts.
     pub fn show(
         &mut self,
         context: &egui::Context,
@@ -238,14 +236,8 @@ impl LevelUi {
                 origin: Vec2::new(rect.min.x, rect.min.y),
                 size: Vec2::new(rect.width(), rect.height()),
             };
-            region(context, "level-viewport", rect, Color32::TRANSPARENT, Order::Middle, |ui| {
+            region(context, "level-viewport", rect, Order::Middle, |ui| {
                 self.viewport(ui, rect, level, controls);
-            });
-        }
-        if let Some(rect) = self.panes.source_rect.filter(Rect::is_positive) {
-            region(context, "level-source", rect, Color32::TRANSPARENT, Order::Middle, |ui| {
-                let editor = self.panes.source_editor.show(ui, &mut level.components_source);
-                controls.mark("components", editor.response);
             });
         }
         self.panels.restore_on_escape(context);
@@ -484,16 +476,16 @@ impl LevelPanes {
                 ui.class("inspector-heading").text("Components");
                 self.component_menu(ui, level, access);
                 self.properties(ui, fields, level, access);
-                self.advanced_source(ui, level);
+                self.advanced_source(ui, fields, level);
             });
         });
     }
 
-    fn advanced_source(&mut self, ui: &mut PageUi<'_>, level: &mut LevelEditor) {
+    fn advanced_source(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, level: &mut LevelEditor) {
         page::collapsible(ui, "advanced-source", "Advanced Source", false, |ui| {
             ui.class("hint").text("Optional component source and repair view.");
             ui.class("component-source").id("component-source").element("div", |ui| {
-                self.source_rect = page::slot(ui, SOURCE_SLOT);
+                self.source_editor.show(ui, fields, COMPONENTS_SOURCE, &mut level.components_source);
             });
             if Action::new("apply-components", "Apply Source").tone(Tone::Accent).clicked(ui) {
                 match level.apply_components() {

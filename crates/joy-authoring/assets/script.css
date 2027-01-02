@@ -1,0 +1,15 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+/* What a script editor colors its text with, by the names in `script_editor`'s HIGHLIGHTS. Keep this sheet apart from the
+   others and under 2 KB: Ruin 0.222 shares larger sheets between open pages and loses `::highlight()` names as it does,
+   so that only the first page would have its colors. */
+::highlight(script-comment) { color: var(--joy-color-script-comment); }
+::highlight(script-function) { color: var(--joy-color-script-function); }
+::highlight(script-number) { color: var(--joy-color-script-number); }
+::highlight(script-keyword) { color: var(--joy-color-script-keyword); }
+::highlight(script-parameter) { color: var(--joy-color-script-parameter); }
+::highlight(script-operator) { color: var(--joy-color-script-operator); }
+::highlight(script-invalid) { color: var(--joy-color-danger); }
+::highlight(script-error) { text-decoration: underline wavy var(--joy-color-danger); }
+::highlight(script-warning) { text-decoration: underline wavy var(--joy-color-accent-hover); }

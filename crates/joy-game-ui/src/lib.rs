@@ -13,10 +13,15 @@
 //! [Ruin](https://github.com/Azazel-Labs/Ruin) lays out and draws pages. It is an implementation detail of this crate:
 //! games use the types here and never name it.
 
+mod field_editor;
 mod layer;
 mod page;
 mod value;
 
+pub use field_editor::{
+    FieldEditor,
+    SharedFieldEditor,
+};
 pub use page::{
     GamePage,
     GamePageError,
@@ -36,8 +41,11 @@ pub use ruin::document::{
     Event as PageEvent,
     EventCursor as PageEventCursor,
     EventKind as PageEventKind,
+    FocusFrom as PageFocusFrom,
     Key as PageKey,
+    KeyEvent as PageKeyEvent,
     NodeId as PageNode,
+    TextRange as PageTextRange,
     User as PageUser,
 };
 

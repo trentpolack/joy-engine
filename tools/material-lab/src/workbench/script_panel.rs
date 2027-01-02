@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The script editor for Pixel and Material Script nodes: the kit's script editor over the node's FORM-flavored source
-//! (egui's, in a slot of the page), its diagnostics, and then a control for every `param` the script declares (sliders,
-//! vectors, and colors, with FORM's min, max, and step). Script values are stored as JSON in the node's `values` parameter, so changing a slider never
-//! recompiles the shader.
+//! The script editor for Pixel and Material Script nodes: the kit's script editor over the node's FORM-flavored
+//! source, its diagnostics, and then a control for every `param` the script declares (sliders, vectors, and colors, with
+//! FORM's min, max, and step). Script values are stored as JSON in the node's `values` parameter, so changing a slider
+//! never recompiles the shader.
 
 use crate::constants::{
     MATERIAL_FILE,
@@ -44,11 +44,6 @@ use joy_engine::development::{
     ScriptEditor,
     ScriptSyntax,
 };
-use joy_engine::egui::{
-    self,
-    Rect,
-    Ui,
-};
 use joy_engine::node_graph::{
     GraphFile,
     GraphNode,
@@ -57,7 +52,6 @@ use joy_engine::node_graph::{
     ParamValues,
     param,
 };
-use joy_engine::runtime::ui_layout::show_region;
 use joy_engine::scripting::ScriptLanguageSymbol;
 use std::time::{
     Duration,
@@ -67,8 +61,8 @@ use std::time::{
 /// Checking runs on every keystroke (it's cheap); applying a script that checks out waits for a pause in typing.
 const APPLY_DELAY: Duration = Duration::from_millis(350);
 
-/// The page's slot for the source editor.
-pub const SOURCE_SLOT: &str = "script-source";
+/// What the source's text area is called.
+const SOURCE: &str = "script-source";
 
 /// The name of the line under the source, and what starts the names of the script's own parameters.
 const CHECK_LINE: &str = "script-check";
@@ -79,7 +73,6 @@ const NO_VALUES: &str = "{}";
 
 /// The source being edited for one node, and what the last check found.
 pub struct ScriptPanel {
-    id: egui::Id,
     node: Option<String>,
     kind: ScriptKind,
     editor: ScriptEditor,
@@ -95,19 +88,8 @@ pub struct ScriptPanel {
     /// The parameters' controls.
     controls: PageParams,
     show_reference: bool,
-    /// Where the page has the source editor; nothing while no script node is shown.
-    slot: Option<Rect>,
-    /// Whether the source editor had the keyboard last frame: a press on the page takes it without egui noticing.
+    /// Whether the source editor had the keyboard last frame, to apply the source once the author leaves it.
     was_focused: bool,
-    /// Wheel movement over the source editor that it had no use for, in points; the inspector scrolls by it instead.
-    spare_scroll: f32,
-}
-
-/// An edit to one of the script node's own parameters.
-pub struct NodeEdit {
-    pub node: String,
-    pub param: String,
-    pub edit: ParamEdit,
 }
 
 /// A parameter's new value this frame.
@@ -118,13 +100,12 @@ struct ScriptEdit {
 }
 
 impl ScriptPanel {
-    /// A panel with no script. `id` tells editors apart, so each keeps its own text cursor and undo history.
-    pub fn new(id: egui::Id) -> Self {
+    /// A panel with no script.
+    pub fn new() -> Self {
         ScriptPanel {
-            id,
             node: None,
             kind: ScriptKind::Pixel,
-            editor: script_editor(id, ScriptKind::Pixel),
+            editor: script_editor(ScriptKind::Pixel),
             source: String::new(),
             applied: String::new(),
             apply_at: None,
@@ -132,25 +113,8 @@ impl ScriptPanel {
             error: None,
             controls: PageParams::default(),
             show_reference: false,
-            slot: None,
             was_focused: false,
-            spare_scroll: 0.0,
         }
-    }
-
-    /// Forget where the source editor was, before a page is built that may leave it out.
-    pub fn hide(&mut self) {
-        self.slot = None;
-    }
-
-    /// Where the page has the source editor.
-    pub fn slot(&self) -> Option<Rect> {
-        self.slot
-    }
-
-    /// How far the inspector should scroll for the wheel turning over the source editor since the last call, in points.
-    pub fn take_spare_scroll(&mut self) -> f32 {
-        std::mem::take(&mut self.spare_scroll)
     }
 
     /// Whether the language reference covers the page.
@@ -158,7 +122,7 @@ impl ScriptPanel {
         self.show_reference
     }
 
-    /// The script's tools, the source editor's slot, and the script's parameters; returns edits to the node's `script`
+    /// The script's tools, its source, and its parameters; returns edits to the node's `script`
     /// and `values` parameters.
     pub fn build(
         &mut self,
@@ -184,7 +148,8 @@ impl ScriptPanel {
 
         let source = if self.error.is_some() { "material-source invalid" } else { "material-source" };
         ui.class(source).id("source").element("div", |ui| {
-            self.slot = page::slot(ui, SOURCE_SLOT);
+            let edit = self.build_source(ui, fields);
+            edits.extend(edit.map(|edit| (SCRIPT.to_owned(), edit)));
         });
 
         ui.class("graph-block").id("script-values").element("div", |ui| {
@@ -226,38 +191,22 @@ impl ScriptPanel {
         self.show_reference = open && (closed != Some(true));
     }
 
-    /// Draw the source editor in its slot, as far as `clip` shows it, and the edit to the node once one applies: after a
-    /// pause in typing, on leaving the editor, or on Ctrl/Cmd+Enter.
-    pub fn draw(&mut self, ui: &mut Ui, clip: Rect) -> Option<NodeEdit> {
-        let rect = self.slot.filter(Rect::is_positive)?;
-        let shown = ui
-            .scope(|ui| {
-                ui.set_clip_rect(clip);
-                show_region(ui, SOURCE_SLOT, rect, |ui| self.editor.show(ui, &mut self.source)).inner
-            })
-            .inner;
-        if ui.rect_contains_pointer(clip) {
-            // What the editor scrolled by is gone from the input by now.
-            self.spare_scroll -= ui.input(|input| input.smooth_scroll_delta().y);
-        }
+    /// The source editor, and the edit to the node once one applies: after a pause in typing, on leaving the editor, or on
+    /// Ctrl/Cmd+Enter.
+    fn build_source(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) -> Option<ParamEdit> {
+        let shown = self.editor.show(ui, fields, SOURCE, &mut self.source);
         if shown.changed {
             self.apply_at = self.check().then(|| Instant::now() + APPLY_DELAY);
         }
-        let focused = shown.response.has_focus();
-        let left = std::mem::replace(&mut self.was_focused, focused) && !focused;
+        let left = std::mem::replace(&mut self.was_focused, shown.focused) && !shown.focused;
         let due = self.apply_at.is_some_and(|at| Instant::now() >= at);
-        let edit = if (shown.run_requested && self.check()) || left {
+        if (shown.run_requested && self.check()) || left {
             self.apply(true)
         } else if due {
             self.apply(false)
         } else {
             None
-        }?;
-        Some(NodeEdit {
-            node: self.node.clone()?,
-            param: SCRIPT.to_owned(),
-            edit,
-        })
+        }
     }
 
     /// Take the node's stored source when the panel shows another node, or when the source changed elsewhere (undo)
@@ -269,7 +218,7 @@ impl ScriptPanel {
         if other_node {
             self.node = Some(node.id.clone());
             self.kind = script_kind(&node.node_type);
-            self.editor = script_editor(self.id.with(&node.id), self.kind);
+            self.editor = script_editor(self.kind);
             self.controls.clear();
             self.was_focused = false;
         }
@@ -450,9 +399,9 @@ fn script_title(kind: ScriptKind) -> &'static str {
 }
 
 /// The kit's editor set up for `kind`'s language. Each node has its own, so undo never crosses nodes.
-fn script_editor(id: egui::Id, kind: ScriptKind) -> ScriptEditor {
+fn script_editor(kind: ScriptKind) -> ScriptEditor {
     let catalog = language_catalog(kind);
-    ScriptEditor::new(id, ScriptSyntax::form_dialect(catalog)).with_catalog(catalog.clone())
+    ScriptEditor::new(ScriptSyntax::form_dialect(catalog)).with_catalog(catalog.clone())
 }
 
 /// The stored values with `edit` in them, as the node keeps them.

@@ -9,7 +9,6 @@ use std::hash::Hash;
 
 use joy_engine::egui::{
     self,
-    Color32,
     Id,
     Order,
     Rect,
@@ -55,7 +54,7 @@ impl ControlMap {
     }
 }
 
-/// Show `add_contents` in a fixed window region filled with `fill`.
+/// Show `add_contents` in a fixed window region.
 ///
 /// Regions are egui areas, so presses inside them belong to the editor and never reach a hosted tool's input; the area
 /// between regions stays free for the tool.
@@ -63,7 +62,6 @@ pub fn region<R>(
     context: &egui::Context,
     id: impl Hash + std::fmt::Debug,
     rect: Rect,
-    fill: Color32,
     order: Order,
     add_contents: impl FnOnce(&mut Ui) -> R,
 ) -> R {
@@ -76,9 +74,6 @@ pub fn region<R>(
             ui.set_min_size(rect.size());
             ui.set_max_size(rect.size());
             ui.set_clip_rect(rect);
-            if fill != Color32::TRANSPARENT {
-                ui.painter().rect_filled(rect, 0.0, fill);
-            }
             ui.scope_builder(UiBuilder::new().max_rect(rect), add_contents).inner
         })
         .inner

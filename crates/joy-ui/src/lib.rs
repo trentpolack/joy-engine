@@ -3,7 +3,7 @@
 
 //! Joy Engine UI: the egui layer drawn over the rendered scene on native windows and browser canvases, the Joy visual
 //! [`theme`], and the display metrics ([`Viewport`], [`display_scale`]) that layout, picking, and painting share. Game and
-//! editor interfaces are pages (`joy-game-ui`); egui draws the development tools, script editors, and node graph canvas.
+//! editor interfaces are pages (`joy-game-ui`); egui draws the development tools and the node graph canvas.
 //! Browsers translate DOM input into egui events themselves, because egui-winit's pinned release does not build for
 //! WebAssembly. [`fonts`] holds the bundled typefaces. [`ui_layout`] draws egui content in a region another layout placed.
 
@@ -17,6 +17,8 @@ mod theme_build;
 pub mod ui_layout;
 #[cfg(target_arch = "wasm32")]
 mod web_input;
+#[cfg(target_arch = "wasm32")]
+mod web_paste;
 
 pub use display::{
     Viewport,
@@ -36,4 +38,12 @@ pub use linear_composite::{
     INTERFACE_FORMAT,
     LinearComposite,
     clear_interface,
+};
+
+// The browser clipboard for the game UI layer's fields.
+#[cfg(target_arch = "wasm32")]
+#[doc(hidden)]
+pub use web_paste::{
+    PasteListener,
+    write_clipboard,
 };

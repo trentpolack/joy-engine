@@ -187,7 +187,7 @@ impl MaterialLab {
             None => (create_starter_document(&registry, UNTITLED), Vec::new()),
         };
         let id = egui::Id::new("material-lab").with(NEXT_TOOL.fetch_add(1, Ordering::Relaxed));
-        let mut editor = MaterialEditor::new(id, registry, document, issues, storage.clone());
+        let mut editor = MaterialEditor::new(registry, document, issues, storage.clone());
         if has_recovered {
             editor.session.mark_dirty();
             editor.notice = Some(Notice::info("Recovered unsaved work from the last session."));

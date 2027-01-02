@@ -334,6 +334,9 @@ mod enabled {
                 egui::Event::Text(ref text) if !context.egui_wants_keyboard_input() => {
                     page.type_text(text).then_some(None)
                 }
+                egui::Event::Paste(ref text) if !context.egui_wants_keyboard_input() => {
+                    page.paste(text).then_some(None)
+                }
                 egui::Event::Key {
                     key,
                     pressed,

@@ -115,11 +115,4 @@
 .component .ru-content, .property-group .ru-content { padding: 2px 0 8px; gap: 4px; }
 .property-group > .joy-section > * > .ru-head { min-height: 30px; color: var(--joy-color-text); font-size: 12px; font-weight: 600; }
 .property-group.issue > .joy-section > * > .ru-head { color: var(--joy-color-danger); }
-/* The source editor draws under the page, so while it is open the panel is clear there, to the eye and the pointer, and
-   its shadow is the background around it. */
-.component-source { position: relative; height: 220px; display: flex; }
-.component-source::before { content: ""; position: absolute; inset: 0; z-index: -1; box-shadow: 0 0 0 4000px var(--joy-color-panel); }
-.pane-right:has(.component-source) { isolation: isolate; background: transparent; }
-.pane-right:has(.component-source), .pane-right :has(.component-source) { pointer-events: none; }
-.pane-right:has(.component-source) > :not(:has(.component-source)), .pane-right :has(.component-source) > :not(:has(.component-source)):not(.component-source) { pointer-events: auto; }
-.pane-right:has(.component-source) > .panel-heading { background: var(--joy-color-panel); }
+.component-source { height: 220px; display: flex; }

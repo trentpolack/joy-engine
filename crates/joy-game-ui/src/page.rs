@@ -28,7 +28,9 @@ use ruin::document::{
     Input,
     KeyEvent,
     Modifiers as PageModifiers,
+    NodeId,
     Pointer,
+    TextRange,
     User,
 };
 use ruin::im::{
@@ -36,15 +38,28 @@ use ruin::im::{
     Ui as PageUi,
 };
 use ruin::text::FaceInfo;
-use ruin::winit::WindowInput;
+use ruin::winit::{
+    WindowInput,
+    code_name,
+    key_name,
+};
 use ruin::{
     Document,
     PageFiles,
     Viewport as PageViewport,
 };
-use winit::event::WindowEvent;
+use winit::event::{
+    ElementState,
+    Ime,
+    MouseScrollDelta,
+    WindowEvent,
+};
 use winit::window::Window;
 
+use crate::field_editor::{
+    FieldEditors,
+    SharedFieldEditor,
+};
 use crate::value::PageValue;
 
 /// Whose mouse, keyboard, and touches a page hears. Pages have one player for now.
@@ -107,6 +122,15 @@ pub struct GamePage {
     /// What keeps each region built from code ([`GamePage::build`]), by its element's id.
     regions: HashMap<String, im::Context>,
     layer: PageLayer,
+    /// What extends fields the app builds ([`GamePage::set_field_editors`]).
+    field_editors: FieldEditors,
+    /// The modifier keys held, for field editors.
+    modifiers: PageModifiers,
+    /// An input method is composing text, so keys are its own.
+    composing: bool,
+    /// Hears what the author pastes: browsers hand it over in an event of their own.
+    #[cfg(target_arch = "wasm32")]
+    pasted: joy_ui::PasteListener,
 }
 
 /// Which of an app's two interface layers is on top: its page or its egui areas.
@@ -180,6 +204,11 @@ impl GamePage {
             edits: Vec::new(),
             regions: HashMap::new(),
             layer: PageLayer::default(),
+            field_editors: FieldEditors::default(),
+            modifiers: PageModifiers::NONE,
+            composing: false,
+            #[cfg(target_arch = "wasm32")]
+            pasted: joy_ui::PasteListener::new(),
         };
         page.log_problems();
         Ok(page)
@@ -202,6 +231,7 @@ impl GamePage {
         self.events = EventCursor::default();
         // Regions are built again, in the new document, by the next `build`.
         self.regions.clear();
+        self.field_editors.set(Vec::new());
         self.log_problems();
         Ok(())
     }
@@ -271,6 +301,19 @@ impl GamePage {
         Some(output)
     }
 
+    /// Extend fields built from code, each by its `input` or `textarea` element, until the next call. A field editor hears
+    /// keys before its field does and every change to the field's text right after it. Call it after each
+    /// [`build`](Self::build) with every field the page then has.
+    pub fn set_field_editors(&mut self, editors: Vec<(NodeId, SharedFieldEditor)>) {
+        self.field_editors.set(editors);
+    }
+
+    /// Color stretches of the page's text that style sheets know as `::highlight(name)`, replacing the last ones. It costs
+    /// no layout, so it suits code, whose words would otherwise each need an element.
+    pub fn highlight(&mut self, name: &str, ranges: &[TextRange]) {
+        self.document.set_highlight(name, ranges);
+    }
+
     /// Markup and style problems found in the page, each with its file, line, and column: unknown properties, names no
     /// expression can parse, and linked files that could not be read. Empty for a healthy page.
     pub fn problems(&self) -> Vec<String> {
@@ -336,7 +379,14 @@ impl GamePage {
         // Pointer positions are encoded with winit's own ratio, which can differ from the drawing scale in browsers.
         let scale = window.scale_factor();
         self.window_input.scale = scale as f32;
-        let taken = self.window_input.input(&mut self.document, event).taken;
+        if self.offer_to_field_editor(event) {
+            return true;
+        }
+        let scrolling = predominant_scroll(event);
+        let taken = self.window_input.input(&mut self.document, scrolling.as_ref().unwrap_or(event)).taken;
+        if !matches!(event, WindowEvent::CursorMoved { .. }) {
+            self.field_editors.edited(&mut self.document);
+        }
         match event {
             WindowEvent::CursorMoved {
                 position,
@@ -351,6 +401,40 @@ impl GamePage {
                 ..
             } => taken || self.covers(self.pointer),
             _ => taken,
+        }
+    }
+
+    /// Give a key press to the field editor of the field being typed in; returns whether it kept it.
+    fn offer_to_field_editor(&mut self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::ModifiersChanged(held) => {
+                let held = held.state();
+                self.modifiers = PageModifiers::NONE
+                    .with_shift(held.shift_key())
+                    .with_ctrl(held.control_key())
+                    .with_alt(held.alt_key())
+                    .with_meta(held.super_key());
+                false
+            }
+            WindowEvent::Ime(ime) => {
+                self.composing = matches!(ime, Ime::Preedit(text, _) if !text.is_empty());
+                false
+            }
+            WindowEvent::Focused(false) => {
+                self.composing = false;
+                false
+            }
+            WindowEvent::KeyboardInput {
+                event,
+                ..
+            } if (event.state == ElementState::Pressed) && !self.composing => {
+                let (key, code) = (key_name(&event.logical_key), code_name(event.physical_key));
+                let mut press = KeyEvent::down(&key, &code);
+                press.mods = self.modifiers;
+                press.repeat = event.repeat;
+                self.field_editors.key(&mut self.document, &press)
+            }
+            _ => false,
         }
     }
 
@@ -410,7 +494,17 @@ impl GamePage {
 
     /// Type `text` into the focused field; returns whether the page took it.
     pub fn type_text(&mut self, text: &str) -> bool {
-        self.document.input(PLAYER, Input::Text(text)).taken
+        let taken = self.document.input(PLAYER, Input::Text(text)).taken;
+        self.field_editors.edited(&mut self.document);
+        taken
+    }
+
+    /// Put `text` over the selection of the field being typed in, as pasting does; returns whether there is one.
+    pub fn paste(&mut self, text: &str) -> bool {
+        let typing = self.document.editing(PLAYER).is_some();
+        self.document.insert_text(PLAYER, text);
+        self.field_editors.edited(&mut self.document);
+        typing
     }
 
     /// Press and release the key a browser calls `key` (`"Enter"`, `"Tab"`, `"a"`) with `modifiers` held; returns
@@ -425,7 +519,12 @@ impl GamePage {
     pub fn key(&mut self, key: &str, down: bool, modifiers: PageModifiers) -> bool {
         let mut event = if down { KeyEvent::down(key, "") } else { KeyEvent::up(key, "") };
         event.mods = modifiers;
-        self.document.input(PLAYER, Input::Key(event)).taken
+        if self.field_editors.key(&mut self.document, &event) {
+            return true;
+        }
+        let taken = self.document.input(PLAYER, Input::Key(event)).taken;
+        self.field_editors.edited(&mut self.document);
+        taken
     }
 
     /// The pointer went somewhere the page cannot see, such as onto a development panel over it.
@@ -442,6 +541,13 @@ impl GamePage {
     /// frame. Safe to call again for a frame that was never drawn.
     pub fn begin_frame(&mut self, time_seconds: f64) {
         self.document.set_time(time_seconds);
+        #[cfg(target_arch = "wasm32")]
+        {
+            for text in self.pasted.take() {
+                self.paste(&text);
+            }
+            self.pasted.set_typing(self.is_typing());
+        }
         let events = self.events.read(&self.document).to_vec();
         if events.is_empty() {
             return;
@@ -565,15 +671,29 @@ impl PageBindings {
     }
 }
 
-/// Let fields in `document` copy to and paste from the system. Browsers reach their clipboard only through events the
-/// shell does not forward to pages yet.
+/// Let fields in `document` copy to and paste from the system.
 fn connect_clipboard(document: &mut Document) {
     #[cfg(not(target_arch = "wasm32"))]
     if let Ok(clipboard) = arboard::Clipboard::new() {
         document.set_clipboard(Some(Box::new(SystemClipboard(clipboard))));
     }
     #[cfg(target_arch = "wasm32")]
-    let _ = document;
+    document.set_clipboard(Some(Box::new(BrowserClipboard)));
+}
+
+/// The browser's clipboard, for copying from a page's fields. What is pasted arrives through [`joy_ui::PasteListener`].
+#[cfg(target_arch = "wasm32")]
+struct BrowserClipboard;
+
+#[cfg(target_arch = "wasm32")]
+impl ruin::document::Clipboard for BrowserClipboard {
+    fn get_text(&mut self) -> Option<String> {
+        None
+    }
+
+    fn set_text(&mut self, text: &str) {
+        joy_ui::write_clipboard(text);
+    }
 }
 
 /// The system clipboard, for copying from and pasting into a page's fields.
@@ -623,6 +743,25 @@ fn load<Contents: Into<Vec<u8>>, Reason: Display>(
     }
     connect_clipboard(&mut document);
     Ok(document)
+}
+
+/// A trackpad's scrolling along its larger axis only, as code editors scroll, so that a vertical swipe never drifts
+/// sideways. Nothing for every other event, which goes to the page as it is.
+fn predominant_scroll(event: &WindowEvent) -> Option<WindowEvent> {
+    let mut event = event.clone();
+    let WindowEvent::MouseWheel {
+        delta: MouseScrollDelta::PixelDelta(moved),
+        ..
+    } = &mut event
+    else {
+        return None;
+    };
+    if moved.x.abs() > moved.y.abs() {
+        moved.y = 0.0;
+    } else {
+        moved.x = 0.0;
+    }
+    Some(event)
 }
 
 #[cfg(test)]

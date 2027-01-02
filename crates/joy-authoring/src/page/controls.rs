@@ -383,8 +383,7 @@ pub fn popover<Output>(
 
         // Fixed, so no scrolling panel cuts it off; its edge follows the button's on the nearer side of the page.
         let button = drawn_rect(ui, response.node())?;
-        let root = ui.document().tree().root();
-        let page_width = drawn_rect(ui, root).map_or(f32::INFINITY, |page| page.width());
+        let page_width = page_size(ui).map_or(f32::INFINITY, |page| page.x);
         let top = button.max.y + POPOVER_GAP;
         ui.style(&if button.center().x > (page_width / 2.0) {
             format!("top: {top}px; right: {}px", page_width - button.max.x)
@@ -471,6 +470,12 @@ pub fn dialog<Output>(
 pub fn slot(ui: &mut PageUi<'_>, name: &str) -> Option<egui::Rect> {
     let (response, ()) = element(ui, "div", "slot", name, |_| {});
     drawn_rect(ui, response.node())
+}
+
+/// The page's size, in logical points, once it has been laid out.
+pub(crate) fn page_size(ui: &mut PageUi<'_>) -> Option<egui::Vec2> {
+    let body = ui.document().body()?;
+    drawn_rect(ui, body).map(|page| page.size())
 }
 
 /// Where `node` was last drawn, in logical points.

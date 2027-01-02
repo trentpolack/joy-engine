@@ -13,7 +13,7 @@ use joy_engine::development::{
 
 /// A FORM script editor for one FORM EDITOR view.
 pub fn create_editor() -> ScriptEditor {
-    ScriptEditor::new("form-editor-script", ScriptSyntax::form())
+    ScriptEditor::new(ScriptSyntax::form())
         .with_catalog(joy_engine::form::form_language_catalog())
         .with_document_symbols(joy_engine::form::form_document_symbols)
 }

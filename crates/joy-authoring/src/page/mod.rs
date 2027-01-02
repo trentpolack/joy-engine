@@ -7,7 +7,7 @@
 //! [`PageUi`] and this module's controls. The look lives in `assets/editor.css`, whose colors come from the active
 //! [`Palette`], plus a style sheet of the application's own.
 //!
-//! The page is drawn over egui. What still draws with egui or the renderer (a viewport, a script editor, a node graph)
+//! The page is drawn over egui. What still draws with egui or the renderer (a viewport, a node graph)
 //! goes into a [`slot`] the page leaves and reads its place with [`EditorPage::rect`]. Menus and dialogs then cover it.
 //!
 //! Every control takes a name, which becomes its element's `id`: style sheets, [`EditorPage::rect`], and tests find it by
@@ -26,6 +26,7 @@ use joy_game_ui::{
 };
 use joy_ui::theme::Palette;
 
+pub(crate) use controls::page_size;
 pub use controls::{
     Action,
     DialogChoice,
@@ -80,6 +81,7 @@ pub use scene_effects::scene_effects;
 const PAGE_PATH: &str = "editor/editor.html";
 /// The style sheet every authoring page shares.
 const SHARED_STYLES: &str = "editor/editor.css";
+const SCRIPT_STYLES: &str = "editor/script.css";
 /// The application's own style sheet.
 const TOOL_STYLES: &str = "editor/tool.css";
 /// The icon the style sheet draws a menu of more actions with.
@@ -107,6 +109,7 @@ impl EditorPage {
         let read = |path: &str| match path {
             PAGE_PATH => Ok(include_str!("../../assets/editor.html").to_owned()),
             SHARED_STYLES => Ok(include_str!("../../assets/editor.css").to_owned()),
+            SCRIPT_STYLES => Ok(include_str!("../../assets/script.css").to_owned()),
             TOOL_STYLES => Ok(styles.clone()),
             MORE_ICON => Ok(include_str!("../../assets/more.svg").to_owned()),
             _ => Err("not part of the editor page"),
@@ -135,6 +138,7 @@ impl EditorPage {
             let (_, output) = ui.element("div", |ui| build(ui, fields));
             output
         });
+        self.fields.end_frame(&mut self.page);
         if let Some(name) = self.fields.take_focus() {
             self.page.focus(&name);
         }

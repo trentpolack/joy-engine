@@ -187,7 +187,7 @@ fn components_and_camera_controls_work_through_the_ui() {
 
 /// The component source is egui's editor in a space the inspector leaves, which shows and takes input through it.
 #[test]
-fn the_component_source_shows_through_the_inspector() {
+fn the_component_source_is_edited_in_the_inspector() {
     let Some(shell) = ui_shell() else {
         return;
     };
@@ -202,18 +202,6 @@ fn the_component_source_shows_through_the_inspector() {
     driver.frames(20);
     driver.scroll(inspector, Vec2::new(0.0, -4000.0));
     driver.capture("component-source");
-
-    // Lettering over the editor's own fill, not the panel's flat color.
-    let source = driver.editor.control("components").expect("the source is shown");
-    let pixels = driver.shell.capture().expect("readback");
-    let mut colors = std::collections::HashSet::new();
-    for y in (source.top() as usize + 4)..(source.top() as usize + 60) {
-        for x in (source.left() as usize + 4)..(source.right() as usize - 4) {
-            let at = ((y * crate::support::WIDTH as usize) + x) * 4;
-            colors.insert([pixels[at], pixels[at + 1], pixels[at + 2]]);
-        }
-    }
-    assert!(colors.len() > 20, "the source's text is visible ({} colors)", colors.len());
 
     let before = level(&mut driver).components_source.clone();
     driver.click("components");

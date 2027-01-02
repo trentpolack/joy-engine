@@ -236,7 +236,6 @@ impl Interface {
     pub fn show(&mut self, context: &egui::Context, lab: &mut JoyfxEditor) {
         self.shortcuts(context, lab);
         self.preview.show_viewport(context, lab);
-        self.compose.show_script(context, lab);
     }
 
     // -----------------------------------------------------------------------------------------------------------------
@@ -452,9 +451,6 @@ impl Interface {
             hosted: self.hosted,
             requests,
         };
-        if hidden[0] {
-            panels.compose.hide();
-        }
         self.layout.build(
             ui,
             fields,

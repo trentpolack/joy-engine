@@ -262,6 +262,12 @@ pub(crate) fn browser_clipboard_shortcut(
     shortcut && !alt && clipboard_key
 }
 
+/// [`browser_clipboard_shortcut`] for paste alone.
+#[cfg(target_arch = "wasm32")]
+pub(crate) fn browser_paste_shortcut(key: &str, code: &str, ctrl: bool, meta: bool, alt: bool, apple: bool) -> bool {
+    browser_clipboard_shortcut(key, code, ctrl, meta, alt, apple) && (key.eq_ignore_ascii_case("v") || code == "KeyV")
+}
+
 /// Whether egui claims a press at `position` (points): a widget already holds the pointer, or an interactable area
 /// (a HUD panel, button, or development tool) lies under the press.
 ///

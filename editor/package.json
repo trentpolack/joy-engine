@@ -1,6 +1,6 @@
 {
   "name": "@joy-games/joy-editor",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "private": true,
   "type": "module",
   "description": "Local browser and desktop authoring workspace for Joy Engine games.",

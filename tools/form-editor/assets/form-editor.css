@@ -31,8 +31,7 @@
 .form-examples { flex: 0 1 190px; min-width: 120px; }
 .form-examples .ru-pick { font-weight: 600; }
 
-/* Panes. The script editor and the preview draw behind the page, so the panes around them have no ground of their own. */
-.form-editor .pane-left { background: transparent; pointer-events: none; }
+/* Panes. */
 .form-editor .divider { flex-basis: 5px; }
 .form-editor .panel-heading { min-height: 50px; padding: 6px 12px; background: var(--joy-color-surface); pointer-events: auto; }
 .form-editor .panel-title { gap: 10px; font-size: 12px; line-height: 1.25; letter-spacing: 1.3px; }

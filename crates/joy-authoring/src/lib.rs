@@ -63,7 +63,6 @@ pub use script_editor::{
     DocumentSymbolProvider,
     ScriptEditor,
     ScriptEditorResponse,
-    token_color,
 };
 pub use script_language_tools::{
     CompletionItem,

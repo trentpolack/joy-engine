@@ -3,8 +3,11 @@
 
 //! Text entry on the authoring page: what the author has typed but not entered yet, and the input each control took.
 
+use std::rc::Rc;
+
 use indexmap::IndexMap;
 use joy_game_ui::{
+    GamePage,
     PageEvent,
     PageEventCursor,
     PageEventKind,
@@ -12,6 +15,7 @@ use joy_game_ui::{
     PageNode,
     PageUi,
     PageUser,
+    SharedFieldEditor,
 };
 
 use super::controls::name_part;
@@ -20,6 +24,10 @@ use crate::lab_values::{
     REPAIR_DRAFTS_MESSAGE,
     RejectedDraft,
     StepScale,
+};
+use crate::script_editor::{
+    HIGHLIGHTS,
+    ScriptHighlights,
 };
 
 /// Most seconds between the presses of a double click.
@@ -49,6 +57,11 @@ pub struct PageFields {
     /// The control pressed last and when, in seconds, to tell a double click by.
     last_press: Option<(String, f64)>,
     images: PageImages,
+    /// The script editors on the page this frame, by their text areas.
+    field_editors: Vec<(PageNode, SharedFieldEditor)>,
+    /// What those scripts color, and what the page shows colored.
+    highlights: Vec<Rc<ScriptHighlights>>,
+    shown_highlights: Vec<Rc<ScriptHighlights>>,
 }
 
 /// A drag that changes a value until the pointer comes up.
@@ -263,6 +276,38 @@ impl PageFields {
 
     pub(super) fn take_focus(&mut self) -> Option<String> {
         self.focus.take()
+    }
+
+    /// Let `editor` hear what the author types in the text area `field` while it is on the page.
+    pub(crate) fn extend_field(&mut self, field: PageNode, editor: SharedFieldEditor) {
+        self.field_editors.push((field, editor));
+    }
+
+    /// Color a script on the page this frame.
+    pub(crate) fn highlight_script(&mut self, highlights: Rc<ScriptHighlights>) {
+        self.highlights.push(highlights);
+    }
+
+    /// Hand the page the script editors that were built, and their colors when those changed.
+    pub(super) fn end_frame(&mut self, page: &mut GamePage) {
+        page.set_field_editors(std::mem::take(&mut self.field_editors));
+        let highlights = std::mem::take(&mut self.highlights);
+        let unchanged = (highlights.len() == self.shown_highlights.len())
+            && highlights.iter().zip(&self.shown_highlights).all(|(new, shown)| Rc::ptr_eq(new, shown));
+        if unchanged {
+            return;
+        }
+        for (index, name) in HIGHLIGHTS.iter().enumerate() {
+            // One name colors every script on the page.
+            let ranges: Vec<_> = highlights.iter().flat_map(|script| &script[index]).copied().collect();
+            page.highlight(name, &ranges);
+        }
+        self.shown_highlights = highlights;
+    }
+
+    /// Whether the author pressed `node` or anything in it since the last frame.
+    pub(crate) fn is_pressed(&self, ui: &mut PageUi<'_>, node: PageNode) -> bool {
+        self.events_on(ui, node).iter().any(is_press)
     }
 
     /// Whether the popover called `name` is open.

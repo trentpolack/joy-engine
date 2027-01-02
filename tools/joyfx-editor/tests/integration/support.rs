@@ -54,7 +54,7 @@ impl Harness {
         assert!(problems.is_empty(), "the page reports no problems: {problems:#?}");
     }
 
-    fn page(&mut self) -> &mut EditorPage {
+    pub fn page(&mut self) -> &mut EditorPage {
         self.tool.page_mut().expect("a standalone tool owns its page")
     }
 
@@ -103,7 +103,8 @@ impl Harness {
 
     /// Type `text` into the focused control.
     pub fn type_text(&mut self, text: &str) {
-        self.frame(vec![Event::Text(text.to_owned())]);
+        // A keyboard sends each character on its own.
+        self.frame(text.chars().map(|character| Event::Text(character.to_string())).collect());
     }
 
     /// Press and release `key` with `modifiers`.

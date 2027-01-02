@@ -2,9 +2,9 @@
 // Licensed under the MIT License.
 
 //! The compose panel: Live and Apply, the emitter stack, the selected emitter's settings or one of its scripts, and why
-//! the last edit was refused. The script editor draws with egui into a slot the page leaves; everything else is page
-//! controls.
+//! the last edit was refused.
 
+use joy_engine::development::ScriptEditorResponse;
 use joy_engine::development::page::{
     self,
     Action,
@@ -12,21 +12,17 @@ use joy_engine::development::page::{
     PageUi,
     Tone,
 };
-use joy_engine::egui;
 
 use crate::editor::ParticleScriptEditor;
 use crate::emitter_inspector::{
     EmitterInspector,
     InspectorAction,
 };
-use crate::interface::{
-    Request,
-    in_slot,
-};
+use crate::interface::Request;
 use crate::session::JoyfxEditor;
 
-/// The space the script editor draws in.
-const SCRIPT_SLOT: &str = "script-editor";
+/// What the open script's text area is called.
+const SCRIPT: &str = "script-editor";
 
 /// Which compose tab shows.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -54,10 +50,6 @@ pub struct ComposePanel {
     inspector: EmitterInspector,
     spawn_editor: ParticleScriptEditor,
     update_editor: ParticleScriptEditor,
-    /// The script editor's place on the page this frame, while a script tab shows.
-    script_rect: Option<egui::Rect>,
-    /// The script editor's cursor position, as of the last frame that drew it.
-    script_status: String,
 }
 
 impl Default for ComposePanel {
@@ -65,10 +57,8 @@ impl Default for ComposePanel {
         Self {
             tab: ComposeTab::Emitter,
             inspector: EmitterInspector::default(),
-            spawn_editor: ParticleScriptEditor::new("joyfx-editor-spawn"),
-            update_editor: ParticleScriptEditor::new("joyfx-editor-update"),
-            script_rect: None,
-            script_status: String::new(),
+            spawn_editor: ParticleScriptEditor::default(),
+            update_editor: ParticleScriptEditor::default(),
         }
     }
 }
@@ -83,7 +73,6 @@ impl ComposePanel {
         hosted: bool,
         requests: &mut Vec<Request>,
     ) {
-        self.script_rect = None;
         ui.class("joyfx-top").id("compose-top").element("div", |ui| {
             page::panel_heading(ui, Some("01"), "Emitters", |ui| {
                 if !hosted {
@@ -108,6 +97,7 @@ impl ComposePanel {
             });
         });
 
+        let mut script = None;
         if self.tab == ComposeTab::Emitter {
             page::element(ui, "div", "joyfx-inspector scroll", "emitter-settings", |ui| {
                 // Keyed by emitter, so each keeps its own scrolling and half-typed text.
@@ -119,15 +109,13 @@ impl ComposePanel {
                 });
             });
         } else {
-            ui.class("joyfx-script").id("script").element("div", |ui| {
-                self.script_rect = page::slot(ui, SCRIPT_SLOT);
-            });
+            script = Some(self.build_script(ui, fields, lab));
         }
 
         ui.class("joyfx-bottom").id("compose-bottom").element("div", |ui| {
-            if self.tab != ComposeTab::Emitter {
+            if let Some(script) = script {
                 ui.class("joyfx-strip").id("script-strip").element("div", |ui| {
-                    page::label(ui, "code spread", "script-status", &self.script_status);
+                    page::label(ui, "code spread", "script-status", &script.status_text());
                     if Action::new("open-reference", "Script Reference").tone(Tone::Quiet).clicked(ui) {
                         requests.push(Request::OpenReference);
                     }
@@ -143,16 +131,13 @@ impl ComposePanel {
         });
     }
 
-    /// Forget the script editor's place while the panel is hidden.
-    pub fn hide(&mut self) {
-        self.script_rect = None;
-    }
-
-    /// Draw the open script into the slot the page left and apply edits to the document.
-    pub fn show_script(&mut self, context: &egui::Context, lab: &mut JoyfxEditor) {
-        let Some(rect) = self.script_rect.filter(egui::Rect::is_positive) else {
-            return;
-        };
+    /// Build the open script's editor and apply edits to the document.
+    fn build_script(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        lab: &mut JoyfxEditor,
+    ) -> ScriptEditorResponse {
         let index = lab.current_emitter();
         let owner = (lab.generation(), index);
         let parameters: Vec<String> = lab.asset().parameters.keys().cloned().collect();
@@ -165,10 +150,8 @@ impl ComposePanel {
             (&mut self.update_editor, emitter.update.clone(), update_diagnostics)
         };
 
-        let response = in_slot(context, "joyfx-editor-script", rect, |ui| {
-            editor.show(ui, &mut text, owner, parameters, diagnostics)
-        });
-        self.script_status = response.status_text();
+        editor.open(owner, parameters, diagnostics);
+        let response = editor.show(ui, fields, SCRIPT, &mut text);
         if response.changed {
             let emitter = &mut lab.asset_mut().emitters[index];
             if spawn {
@@ -181,6 +164,7 @@ impl ComposePanel {
         if response.run_requested {
             lab.apply(false);
         }
+        response
     }
 }
 

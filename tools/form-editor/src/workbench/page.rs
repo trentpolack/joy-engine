@@ -61,8 +61,9 @@ use crate::workspace_layout::{
 /// Product name shown in the standalone header.
 const PRODUCT_NAME: &str = "FORM EDITOR";
 
-/// The names of the spaces the page leaves: the script editor's and the preview's.
-const SCRIPT_SLOT: &str = "form-script";
+/// What the script's text area is called.
+const SCRIPT: &str = "form-script";
+/// The space the page leaves for the preview.
 const VIEWPORT_SLOT: &str = "form-viewport";
 
 /// The replacement confirmation's name on the page.
@@ -122,7 +123,6 @@ impl FormEditor {
         page::element(ui, "div", "form-editor", "form-editor", |ui| {
             self.build_project_bar(ui, fields);
 
-            self.script_rect = None;
             self.viewport_rect = None;
             // The panes change the rest of the tool while the layout holds them, so the layout works on its own copy.
             let mut layout = self.layout.clone();
@@ -130,7 +130,7 @@ impl FormEditor {
                 ui,
                 fields,
                 self,
-                |ui, _, tool| tool.build_script_pane(ui),
+                |ui, fields, tool| tool.build_script_pane(ui, fields),
                 |ui, _, tool| tool.build_preview_pane(ui),
                 |ui, fields, tool| tool.build_inspector_pane(ui, fields),
             );
@@ -208,14 +208,20 @@ impl FormEditor {
     // Script
     // -----------------------------------------------------------------------------------------------------------------
 
-    fn build_script_pane(&mut self, ui: &mut PageUi<'_>) {
+    fn build_script_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         page::panel_heading(ui, Some("01"), "Script", |ui| {
             // A hosting editor shows Run and Live in its toolbar.
             if self.hosting == ToolHosting::Standalone {
                 self.build_run_controls(ui);
             }
         });
-        self.script_rect = page::slot(ui, SCRIPT_SLOT);
+        let response = self.editor.show(ui, fields, SCRIPT, &mut self.session.source);
+        if response.changed {
+            self.session.source_changed();
+        }
+        if response.run_requested {
+            self.session.compile();
+        }
 
         // The build status (with Go to error when a diagnostic has a location) and the cursor's position.
         let status = self.session.status().clone();
@@ -233,7 +239,7 @@ impl FormEditor {
                     self.editor.go_to_line(line);
                 }
             }
-            let cursor = format!("Ln {}, Col {}", self.cursor.0, self.cursor.1);
+            let cursor = format!("Ln {}, Col {}", response.line, response.column);
             page::label(ui, "form-mono", "form-cursor", &cursor);
         });
     }

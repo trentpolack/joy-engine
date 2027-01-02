@@ -85,7 +85,6 @@ use joy_engine::node_graph::{
     node_title,
     repair_notice,
 };
-use joy_engine::runtime::theme::colors;
 use joy_engine::runtime::ui_layout::show_region;
 use joy_engine::runtime::{
     RenderTarget,
@@ -112,7 +111,7 @@ const PREVIEW_SHARE_RANGE: RangeInclusive<f32> = 0.2..=0.8;
 /// The page's slot for the graph.
 pub const GRAPH_SLOT: &str = "graph-slot";
 
-/// The scrolling part of the inspector, which clips the script editor drawn under it.
+/// The scrolling part of the inspector.
 const INSPECTOR_BODY: &str = "inspector-body";
 
 /// Largest image an Image node takes, in bytes.
@@ -178,9 +177,8 @@ pub struct MaterialEditor {
     /// Where the document being loaded comes from, for that report.
     loading_from: Option<OpenedFrom>,
     splitter: Splitter,
-    /// Where the page has the graph and the inspector's contents; nothing while their pane is hidden.
+    /// Where the page has the graph; nothing while its pane is hidden.
     graph_slot: Option<Rect>,
-    inspector_body: Option<Rect>,
     /// The document was replaced: what was being typed belongs to the old one.
     discard_drafts: bool,
     /// Draw every thumbnail on the next build (a new document).
@@ -191,7 +189,6 @@ impl MaterialEditor {
     /// An editor for `document`, keeping its layout in `storage`. It builds nothing until [`start`](Self::start) gives
     /// it a GPU.
     pub fn new(
-        id: egui::Id,
         registry: Arc<LabRegistry>,
         document: MaterialDocument,
         issues: Vec<GraphIssue>,
@@ -210,7 +207,7 @@ impl MaterialEditor {
         preview.restore(&stored.preview);
         MaterialEditor {
             session,
-            host: LabHost::new(id),
+            host: LabHost::new(),
             canvas,
             preview,
             export: ExportDialog::default(),
@@ -230,7 +227,6 @@ impl MaterialEditor {
             import_report: None,
             loading_from: None,
             graph_slot: None,
-            inspector_body: None,
             discard_drafts: false,
             all_thumbnails: true,
         }
@@ -505,9 +501,7 @@ impl MaterialEditor {
     /// Start building a page: forget where everything was, as panes may be hidden.
     pub fn begin_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         self.graph_slot = None;
-        self.inspector_body = None;
         self.preview.hide();
-        self.host.script.hide();
         if std::mem::take(&mut self.discard_drafts) {
             fields.clear();
         }
@@ -584,17 +578,12 @@ impl MaterialEditor {
         ui.class("bar material-heading").id("inspector-heading").element("div", |ui| {
             page::panel_heading(ui, Some("04"), "Inspector", |_| {});
         });
-        let (body, ()) = page::element(ui, "div", "scroll material-inspector-body", INSPECTOR_BODY, |ui| {
+        page::element(ui, "div", "scroll material-inspector-body", INSPECTOR_BODY, |ui| {
             // One node selected: its parameters. Otherwise the material's settings.
             if !self.inspector.build(ui, fields, &mut self.session, &mut self.host) {
                 self.build_settings(ui, fields);
             }
         });
-        let spare_scroll = self.host.script.take_spare_scroll();
-        if spare_scroll != 0.0 {
-            ui.document().scroll_by(body.node(), (0.0, spare_scroll));
-        }
-        self.inspector_body = page::drawn_rect(ui, body.node());
     }
 
     /// What the work is doing on the left; the notice and the GPU on the right. `warning` takes the status line's place
@@ -620,17 +609,10 @@ impl MaterialEditor {
         });
     }
 
-    /// Draw what the page left room for: the graph, the script's source, and the preview's picture and input.
+    /// Draw what the page left room for: the graph, and the preview's picture and input.
     pub fn draw(&mut self, ui: &mut Ui) {
         if let Some(rect) = self.graph_slot.filter(Rect::is_positive) {
             show_region(ui, GRAPH_SLOT, rect, |ui| self.canvas.ui(ui, &mut self.session, &mut self.host));
-        }
-        if let (Some(body), Some(source)) = (self.inspector_body, self.host.script.slot()) {
-            // The page leaves the inspector's background to egui while the editor shows through it.
-            ui.painter().rect_filled(body, 0.0, colors::panel());
-            if let Some(edited) = self.host.script.draw(ui, body.intersect(source)) {
-                self.session.set_param(&edited.node, &edited.param, edited.edit.value, edited.edit.finished);
-            }
         }
         self.preview.draw(ui);
         self.request_image();

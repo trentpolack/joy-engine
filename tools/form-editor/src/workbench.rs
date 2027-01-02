@@ -5,7 +5,7 @@
 //!
 //! [`FormEditor`] owns the session (document, compile lifecycle, history, recovery), the engine preview, the Output
 //! inspector, and the workbench: header, project bar, and the Script, Preview, and Inspector panes, which `page` builds
-//! from page controls. egui draws only the script editor and reads the preview's pointer input. It is a [`App`]
+//! from page controls. egui only reads the preview's pointer input. It is an [`App`]
 //! for standalone runs and an [`AuthoringTool`] for Joy Editor tabs, with the same implementation and formats in both.
 
 mod page;
@@ -45,7 +45,6 @@ use joy_engine::rendering::{
     GpuBackend,
     PostProcessSettings,
 };
-use joy_engine::runtime::theme::colors;
 use joy_engine::runtime::{
     App,
     AppResult,
@@ -169,8 +168,7 @@ pub struct FormEditor {
     drafts: Result<(), String>,
     // The document was replaced, so what was typed into its fields goes with the next frame.
     drafts_replaced: bool,
-    // Where the page left room for the script editor and the preview.
-    script_rect: Option<egui::Rect>,
+    // Where the page left room for the preview.
     viewport_rect: Option<egui::Rect>,
     tab: InspectorTab,
     parameters: ParameterControls,
@@ -186,7 +184,6 @@ pub struct FormEditor {
     file_name: Option<String>,
     // The file name a pending Save will write, recorded when the platform confirms it.
     pending_save_name: Option<String>,
-    cursor: (usize, usize),
     project_info: bool,
     title_open: bool,
     attributes_open: bool,
@@ -240,7 +237,6 @@ impl FormEditor {
             layout: create_panel_layout(storage.clone()),
             drafts: Ok(()),
             drafts_replaced: false,
-            script_rect: None,
             viewport_rect: None,
             tab: InspectorTab::Parameters,
             parameters: ParameterControls::default(),
@@ -254,7 +250,6 @@ impl FormEditor {
             replacement: None,
             file_name,
             pending_save_name: None,
-            cursor: (1, 1),
             project_info: true,
             title_open: false,
             attributes_open: false,
@@ -708,26 +703,13 @@ impl FormEditor {
     // Interface
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// Draw what the page leaves to egui and the renderer: the script editor and the preview's pointer input.
+    /// Place the preview in the room the page left, and read its pointer input.
     fn draw_surfaces(&mut self, context: &egui::Context) {
         if self.has_dialog()
             && let Some(focused) = context.memory(|memory| memory.focused())
         {
-            // The keyboard belongs to the dialog, so that Escape closes it even when the author was writing script.
+            // The keyboard belongs to the dialog, so that Escape closes it even when the preview had it.
             context.memory_mut(|memory| memory.surrender_focus(focused));
-        }
-        if let Some(rect) = self.script_rect {
-            let response = surface(context, "form-editor-script-area", rect, |ui| {
-                ui.painter().rect_filled(rect, 0.0, colors::script());
-                self.editor.show(ui, &mut self.session.source)
-            });
-            self.cursor = (response.line, response.column);
-            if response.changed {
-                self.session.source_changed();
-            }
-            if response.run_requested {
-                self.session.compile();
-            }
         }
         let window = context.content_rect().size();
         let pane = self.viewport_rect.map(|rect| PaneRect {
