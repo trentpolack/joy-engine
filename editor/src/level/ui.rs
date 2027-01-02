@@ -5,9 +5,8 @@
 //! and the inspector with transforms, the schema-driven component tree, and Advanced Source.
 //!
 //! The panels are HTML built with the authoring kit's page controls, side by side through its `PanelLayout` (outliner,
-//! viewport, inspector, with persisted widths and dividers). Two things draw with egui in slots the page leaves: the
-//! viewport's input surface with the move gizmo, whose handles are widgets so a press on one drags it instead of
-//! orbiting, and the component source editor.
+//! viewport, inspector, with persisted widths and dividers). The move gizmo lies over the viewport, and its handles are
+//! elements, so a press on one drags it instead of orbiting.
 
 use std::collections::HashMap;
 
@@ -30,34 +29,26 @@ use joy_engine::development::{
     PanelLayoutOptions,
     ScriptEditor,
     ScriptSyntax,
+    ViewportActions,
+    ViewportInput,
     ViewportShortcut,
     editor_shell::StatusTone,
     lab_values,
     rerolled_seed,
-    viewport_input,
 };
 use joy_engine::egui::{
     self,
-    Color32,
-    Id,
     Key,
     KeyboardShortcut,
     Modifiers,
-    Order,
-    Rect,
-    Sense,
-    Stroke,
-    Ui,
-    pos2,
-    vec2,
 };
+use joy_engine::game_ui::PageEventKind;
 use joy_engine::math::Vec2;
 use joy_engine::runtime::Storage;
 use joy_engine::serde_json::{
     Map,
     Value,
 };
-use joy_engine::theme::colors;
 
 use super::constants::{
     DEFAULT_CUSTOM_COMPONENT,
@@ -88,6 +79,7 @@ use super::property_editor::{
 };
 use super::viewport::{
     GizmoHandle,
+    GizmoLine,
     ViewRegion,
 };
 use crate::interaction::numeric_controls::{
@@ -103,10 +95,6 @@ use crate::interaction::viewport_input::{
     orbit_shortcut,
     zoom_camera,
 };
-use crate::interaction::widgets::{
-    ControlMap,
-    region,
-};
 
 /// Grid snap choices in meters offered by the toolbar's Snap menu; zero turns snapping off.
 const SNAP_CHOICES: [f32; 6] = [0.0, 0.25, 0.5, 1.0, 2.0, 5.0];
@@ -116,8 +104,13 @@ const SEED_FALLBACK_MAXIMUM: f64 = 2_147_483_647.0;
 const PANEL_STORAGE_KEY: &str = "joy-editor-panels-level-v2";
 /// The component choice that asks for a name instead of adding a preset.
 const CUSTOM_COMPONENT: &str = "custom";
-/// The space egui reads the viewport's input in.
-const VIEWPORT_SLOT: &str = "viewport";
+/// What the viewport is called.
+const VIEWPORT: &str = "viewport";
+/// How wide the gizmo's grips are, in logical pixels: at the tips of its axes, and along them.
+const GIZMO_TIP_GRIP: f32 = 18.0;
+const GIZMO_SHAFT_GRIP: f32 = 12.0;
+/// How far along an axis its second grip is.
+const GIZMO_SHAFT_POSITION: f32 = 0.6;
 /// What the component source's text area is called.
 const COMPONENTS_SOURCE: &str = "components";
 
@@ -153,8 +146,9 @@ struct LevelPanes {
     missing_choice: HashMap<String, String>,
     custom_fields: HashMap<String, (String, CustomFieldKind)>,
     source_editor: ScriptEditor,
-    // Where the page leaves room for egui this frame.
-    viewport_rect: Option<Rect>,
+    viewport: ViewportInput,
+    /// The gizmo handle pressed, and where, until the pointer moves.
+    gizmo_press: Option<(GizmoHandle, Vec2)>,
 }
 
 impl LevelUi {
@@ -182,7 +176,8 @@ impl LevelUi {
                 missing_choice: HashMap::new(),
                 custom_fields: HashMap::new(),
                 source_editor: ScriptEditor::new(ScriptSyntax::json()),
-                viewport_rect: None,
+                viewport: ViewportInput::default(),
+                gizmo_press: None,
             },
         }
     }
@@ -194,7 +189,8 @@ impl LevelUi {
 
     /// Build the level editor's panes into its tab, reading and creating project content through `access`. The
     /// workspace builds [`build_toolbar`](Self::build_toolbar) in its toolbar, shows
-    /// [`status_context`](Self::status_context) in its status bar, and calls [`show`](Self::show) once the page is built.
+    /// [`status_context`](Self::status_context) in its status bar, and calls [`shortcuts`](Self::shortcuts) once the page
+    /// is built.
     pub fn build(
         &mut self,
         ui: &mut PageUi<'_>,
@@ -202,7 +198,6 @@ impl LevelUi {
         level: &mut LevelEditor,
         access: &mut dyn AssetAccess,
     ) {
-        self.panes.viewport_rect = None;
         let mut state = LevelState {
             panes: &mut self.panes,
             level,
@@ -214,7 +209,7 @@ impl LevelUi {
             &mut state,
             |ui, _, state| outliner(ui, state.level),
             |ui, fields, state| {
-                state.panes.viewport_rect = page::slot(ui, VIEWPORT_SLOT);
+                state.panes.viewport(ui, fields, state.level);
                 viewport_overlay(ui, fields, state.level);
             },
             |ui, fields, state| state.panes.inspector(ui, fields, state.level, state.access),
@@ -222,24 +217,8 @@ impl LevelUi {
         self.panes.dialogs(ui, fields, level, access);
     }
 
-    /// Draw what the page leaves to egui: the viewport's input surface and gizmo. Also handles the editor's
-    /// shortcuts.
-    pub fn show(
-        &mut self,
-        context: &egui::Context,
-        page: &EditorPage,
-        level: &mut LevelEditor,
-        controls: &mut ControlMap,
-    ) {
-        if let Some(rect) = self.panes.viewport_rect.filter(Rect::is_positive) {
-            level.viewport.region = ViewRegion {
-                origin: Vec2::new(rect.min.x, rect.min.y),
-                size: Vec2::new(rect.width(), rect.height()),
-            };
-            region(context, "level-viewport", rect, Order::Middle, |ui| {
-                self.viewport(ui, rect, level, controls);
-            });
-        }
+    /// Act on the keys that `page` did not use.
+    pub fn shortcuts(&mut self, context: &egui::Context, page: &EditorPage, level: &mut LevelEditor) {
         self.panels.restore_on_escape(context);
         self.panes.shortcuts(context, page.is_typing(), level);
     }
@@ -338,96 +317,6 @@ impl LevelUi {
             .map_or("Grid off".to_owned(), |spacing| format!("Grid {} m", format_number(spacing)));
         format!("{spacing} · {} instances", level.viewport.instance_count())
     }
-
-    // -----------------------------------------------------------------------------------------------------------------
-    // Viewport
-    // -----------------------------------------------------------------------------------------------------------------
-
-    fn viewport(&mut self, ui: &mut Ui, rect: Rect, level: &mut LevelEditor, controls: &mut ControlMap) {
-        let actions = viewport_input(ui, rect, Id::new("level-viewport-input"));
-        controls.mark("viewport-input", actions.response.clone());
-        if let Some((gesture, delta)) = actions.drag {
-            drag_camera(&mut level.viewport.camera, gesture, delta.x, delta.y);
-        }
-        if actions.zoom != 0.0 {
-            zoom_camera(&mut level.viewport.camera, actions.zoom);
-        }
-        for shortcut in actions.shortcuts {
-            match shortcut {
-                ViewportShortcut::Frame => {
-                    let selected = level.document().selected_id().map(str::to_owned);
-                    level.viewport.focus(selected.as_deref());
-                }
-                ViewportShortcut::Reset => level.viewport.reset_camera(),
-                other => orbit_shortcut(&mut level.viewport.camera, other),
-            }
-        }
-        if let Some(position) = actions.click.map(|point| Vec2::new(point.x, point.y)) {
-            if level.viewport.tool == LevelTool::Move && level.selected().is_some() {
-                if let Some(point) = level.viewport.pick_ground(position) {
-                    level.move_to_ground(point);
-                }
-            } else {
-                let picked = level.viewport.pick(position);
-                level.select(picked.as_deref());
-            }
-        }
-        if actions.response.has_focus() {
-            let outline = Stroke::new(1.0, colors::accent().gamma_multiply(0.6));
-            ui.painter().rect_stroke(rect.shrink(1.0), 0.0, outline, egui::StrokeKind::Inside);
-        }
-        self.gizmo(ui, level, controls);
-    }
-
-    /// Draw the move gizmo and let its handles take drags before the viewport does.
-    fn gizmo(&mut self, ui: &mut Ui, level: &mut LevelEditor, controls: &mut ControlMap) {
-        let lines = level.viewport.gizmo_lines();
-        for line in &lines {
-            let start = pos2(line.start.x, line.start.y);
-            let end = pos2(line.end.x, line.end.y);
-            let color = match line.handle {
-                GizmoHandle::X => Color32::from_rgb(0xe8, 0x5a, 0x4f),
-                GizmoHandle::Y => Color32::from_rgb(0x8f, 0xd1, 0x6a),
-                GizmoHandle::Z => Color32::from_rgb(0x5a, 0x9b, 0xe8),
-                GizmoHandle::Plane => colors::accent(),
-            };
-            let mut grips = Vec::new();
-            if line.handle == GizmoHandle::Plane {
-                let square = Rect::from_two_pos(start, end);
-                ui.painter().rect_filled(square, 0.0, color.gamma_multiply(0.35));
-                ui.painter().rect_stroke(square, 0.0, Stroke::new(1.5, color), egui::StrokeKind::Inside);
-                grips.push(square);
-            } else {
-                ui.painter().line_segment([start, end], Stroke::new(3.0, color));
-                ui.painter().circle_filled(end, 5.0, color);
-                grips.push(Rect::from_center_size(end, vec2(18.0, 18.0)));
-                grips.push(Rect::from_center_size(start.lerp(end, 0.6), vec2(12.0, 12.0)));
-            }
-            controls.insert(format!("gizmo:{:?}", line.handle), grips[0]);
-            for (index, grip) in grips.into_iter().enumerate() {
-                let response = ui.interact(grip, Id::new(("gizmo", line.handle as u8, index)), Sense::drag());
-                if response.hovered() || response.dragged() {
-                    ui.ctx().set_cursor_icon(egui::CursorIcon::Move);
-                }
-                let pointer = response.interact_pointer_pos().map(|point| Vec2::new(point.x, point.y));
-                if response.drag_started()
-                    && let Some(point) = pointer
-                {
-                    level.viewport.begin_gizmo(line.handle, point);
-                }
-                if response.dragged()
-                    && let Some(point) = pointer
-                {
-                    level.viewport.drag_gizmo(point);
-                }
-                if response.drag_stopped()
-                    && let Some((entity, position)) = level.viewport.end_gizmo()
-                {
-                    level.move_entity(&entity, position);
-                }
-            }
-        }
-    }
 }
 
 /// What the panes edit, handed to each in turn.
@@ -435,6 +324,140 @@ struct LevelState<'a> {
     panes: &'a mut LevelPanes,
     level: &'a mut LevelEditor,
     access: &'a mut dyn AssetAccess,
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Viewport
+// ---------------------------------------------------------------------------------------------------------------------
+
+impl LevelPanes {
+    /// The element the level shows through, with the camera, selection, and gizmo over it.
+    fn viewport(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, level: &mut LevelEditor) {
+        let actions = self.viewport.build(ui, fields, VIEWPORT);
+        if let Some(rect) = actions.rect {
+            level.viewport.region = ViewRegion {
+                origin: Vec2::new(rect.min.x, rect.min.y),
+                size: Vec2::new(rect.width(), rect.height()),
+            };
+            apply_viewport_actions(level, &actions);
+            self.gizmo(ui, fields, level);
+        }
+    }
+
+    /// Draw the move gizmo, and let its handles take drags before the viewport does.
+    fn gizmo(&mut self, ui: &mut PageUi<'_>, fields: &PageFields, level: &mut LevelEditor) {
+        let lines = level.viewport.gizmo_lines();
+        if lines.is_empty() {
+            // Its handles went away with the selection, so nothing will let go of them.
+            level.viewport.cancel_gizmo();
+            return;
+        }
+        let origin = level.viewport.region.origin;
+        ui.class("gizmo").id("gizmo").element("div", |ui| {
+            ui.class("gizmo-lines").html(&gizmo_markup(&lines, origin));
+            for line in &lines {
+                let name = format!("gizmo:{:?}", line.handle);
+                for (index, (center, size)) in grips(line).into_iter().enumerate() {
+                    // The first grip has the handle's own name.
+                    let name = if index == 0 { name.clone() } else { format!("{name}:{index}") };
+                    let corner = center - origin - (size * 0.5);
+                    ui.style(&format!(
+                        "left: {}px; top: {}px; width: {}px; height: {}px",
+                        corner.x, corner.y, size.x, size.y
+                    ));
+                    let (grip, ()) = page::element(ui, "i", "gizmo-grip", &name, |_| {});
+                    for event in fields.events_on(ui, grip.node()) {
+                        self.drag_gizmo(level, line.handle, &event.kind);
+                    }
+                }
+            }
+        });
+    }
+
+    fn drag_gizmo(&mut self, level: &mut LevelEditor, handle: GizmoHandle, event: &PageEventKind) {
+        match *event {
+            PageEventKind::Press {
+                x,
+                y,
+            } => self.gizmo_press = Some((handle, Vec2::new(x, y))),
+            PageEventKind::Drag {
+                x,
+                y,
+            } => {
+                if let Some((handle, origin)) = self.gizmo_press.take() {
+                    level.viewport.begin_gizmo(handle, origin);
+                }
+                level.viewport.drag_gizmo(Vec2::new(x, y));
+            }
+            PageEventKind::Release => {
+                self.gizmo_press = None;
+                if let Some((entity, position)) = level.viewport.end_gizmo() {
+                    level.move_entity(&entity, position);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Move the camera, and select or place with a click, as the author's gestures ask.
+fn apply_viewport_actions(level: &mut LevelEditor, actions: &ViewportActions) {
+    if let Some((gesture, delta)) = actions.drag {
+        drag_camera(&mut level.viewport.camera, gesture, delta.x, delta.y);
+    }
+    if actions.zoom != 0.0 {
+        zoom_camera(&mut level.viewport.camera, actions.zoom);
+    }
+    for shortcut in &actions.shortcuts {
+        match shortcut {
+            ViewportShortcut::Frame => {
+                let selected = level.document().selected_id().map(str::to_owned);
+                level.viewport.focus(selected.as_deref());
+            }
+            ViewportShortcut::Reset => level.viewport.reset_camera(),
+            other => orbit_shortcut(&mut level.viewport.camera, *other),
+        }
+    }
+    if let Some(position) = actions.click.map(|point| Vec2::new(point.x, point.y)) {
+        if level.viewport.tool == LevelTool::Move && level.selected().is_some() {
+            if let Some(point) = level.viewport.pick_ground(position) {
+                level.move_to_ground(point);
+            }
+        } else {
+            let picked = level.viewport.pick(position);
+            level.select(picked.as_deref());
+        }
+    }
+}
+
+/// Where a gizmo handle is gripped: the centers and sizes, in window coordinates.
+fn grips(line: &GizmoLine) -> Vec<(Vec2, Vec2)> {
+    if line.handle == GizmoHandle::Plane {
+        return vec![((line.start + line.end) * 0.5, (line.end - line.start).abs())];
+    }
+    let shaft = line.start.lerp(line.end, GIZMO_SHAFT_POSITION);
+    vec![(line.end, Vec2::splat(GIZMO_TIP_GRIP)), (shaft, Vec2::splat(GIZMO_SHAFT_GRIP))]
+}
+
+/// The gizmo's axes and plane square, from the viewport's corner at `origin`. Their classes give them their colors.
+fn gizmo_markup(lines: &[GizmoLine], origin: Vec2) -> String {
+    let mut markup = "<svg>".to_owned();
+    for line in lines {
+        let (start, end) = (line.start - origin, line.end - origin);
+        let shape = if line.handle == GizmoHandle::Plane {
+            let (corner, size) = (start.min(end), (end - start).abs());
+            format!("<rect x=\"{}\" y=\"{}\" width=\"{}\" height=\"{}\"/>", corner.x, corner.y, size.x, size.y)
+        } else {
+            format!(
+                "<path d=\"M{} {}L{} {}\"/><circle cx=\"{}\" cy=\"{}\" r=\"5\"/>",
+                start.x, start.y, end.x, end.y, end.x, end.y
+            )
+        };
+        let class = format!("gizmo-{:?}", line.handle).to_lowercase();
+        markup.push_str(&format!("<g class=\"{class}\">{shape}</g>"));
+    }
+    markup.push_str("</svg>");
+    markup
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

@@ -1,7 +1,7 @@
 # Rust Authoring Kit
 The authoring kit is what FORM EDITOR, JOYFX EDITOR, MATERIAL LAB, and Joy Editor build their interfaces from. It is the `joy-authoring` crate (platform layer), reached through the engine's `development` module with the facade's `authoring` feature (which the editor and tools enable; games never do, so their builds carry no file dialogs or authoring widgets), and includes the [`AuthoringTool`](../crates/joy-authoring/src/authoring_tool.rs) hosting contract, so tools depend only on `joy-engine`.
 
-Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md). egui only reads a viewport's pointer input, in a space the page leaves, and draws MATERIAL LAB's channel images and flat view. New tool UI belongs on the page.
+Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md). Nothing in an editor draws with egui; it still hears the keys the page did not use, for an editor's own shortcuts.
 
 Keep tool UI in modules separate from document and model logic; the kit follows the same split (`lab_values.rs` holds the UI-free rules behind the page's number fields), so a UI technology change touches only UI modules.
 
@@ -20,7 +20,7 @@ self.page.build(|ui, fields| {
         }
     });
     self.editor.show(ui, fields, "form-script", &mut self.session.source);
-    self.viewport_rect = page::slot(ui, "viewport");   // the renderer draws the preview here
+    let actions = self.viewport.build(ui, fields, "viewport");   // the renderer's picture shows through this
 });
 
 // `App::game_page`, so the shell draws it and gives it input:
@@ -28,7 +28,7 @@ Some(self.page.page())
 ```
 
 - **Names.** Every control takes a name, unique within the page, which becomes its element's `id`. Style sheets, `EditorPage::rect`, and tests find it by that name.
-- **Slots.** The page covers egui, so menus and dialogs draw over viewports. `page::slot` leaves a space for one and returns where it was drawn, in logical points; input there passes through the page.
+- **Viewports.** The page is drawn over the scene, so menus and dialogs cover a preview. A `ViewportInput` builds the element it shows through and reads the camera gestures over it.
 - **Styles.** [`assets/editor.css`](../crates/joy-authoring/assets/editor.css) holds the shared look. Its colors are `--joy-color-<name>` properties set from the active palette, so use those in a tool's own sheet and every theme works. A host loads the sheets of all its tools together, so start a tool's class names with the tool's name.
 - **Standalone and hosted.** A tool builds its panels in `AuthoringTool::build_page` and its document actions in `build_toolbar`. Joy Editor calls both for the active tab; standalone, the tool owns the `EditorPage` and calls them itself, with its header around them.
 - **Pictures.** `PageFields::image` gives the page a picture that a document carries, such as a texture map, and `PageFields::picture` one made of pixels (`PagePicture`). The page drops either once it stops showing it.
@@ -131,7 +131,7 @@ The catalogs are the engine's: `form::form_language_catalog()` and `particles::p
 `development::graph_editor` is the canvas, node library, and inspector for node-graph tools, over the graph model in `joy_engine::node_graph`. See [Node Graphs](node-graphs.md).
 
 ## Viewport Input
-`viewport_input(ui, rect, id)` reads camera gestures for a 3D viewport: a captured drag that orbits with the primary button and pans with Shift or any other button (the mode is fixed when the drag begins), wheel zoom in page pixels (positive toward the author), a primary click without modifiers or movement (for picking), and F, 0, and arrow shortcuts while the viewport has keyboard focus. Pressing the viewport focuses it and locks the arrow keys to it, so shortcuts never reach text fields. The caller maps `ViewportActions` onto its own camera.
+`ViewportInput` is a 3D viewport on the page. `build(ui, fields, name)` adds its element, which fills the space its parent gives it, and returns where the page has it (`rect`, for the renderer's region) with what the author did since the last frame: a captured drag that orbits with the primary button and pans with Shift or any other button (the mode is fixed when the drag begins), wheel zoom in page pixels (positive toward the author), a primary click without modifiers or movement (for picking) and whether it was a double click, and F, 0, and arrow shortcuts while the viewport has the keyboard. What is built after it in the same parent lies over it: give controls and handles there `pointer-events: auto`, and leave text without it so that presses go through. Joy Editor's move gizmo is an SVG with an element per handle.
 
 ## File Dialogs
 `FileDialogs` opens and saves files without blocking a frame, natively and in browsers. Start one request from the UI phase that handled the author's click, then poll every frame:
@@ -157,4 +157,4 @@ match self.dialogs.poll() {
 ## Headless UI Tests
 `HeadlessShell::step_with_ui(game, raw_input)` runs a frame with synthetic input and paints the page and egui over the capture, so tool tests drive the real interface and save full screenshots without a display. `press_pointer` and `release_pointer` click where `EditorPage::rect` says a named control is, and `GamePage::press_key` and `type_text` type into the one with the focus. `step` still skips the UI. JOYFX EDITOR's `tests/integration/support.rs` is a reference.
 
-For tool-wide shortcuts that should not fire while typing (Space, R), check `egui::Context::text_edit_focused()` rather than `egui_wants_keyboard_input()`, which is also true while a viewport, slider, or button has focus.
+For tool-wide shortcuts that should not fire while typing (Space, R), check `EditorPage::is_typing`. egui hears only the keys the page did not use.

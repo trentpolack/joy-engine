@@ -19,6 +19,7 @@ use joy_game_ui::{
     SharedSurface,
 };
 
+use super::DOUBLE_CLICK_SECONDS;
 use super::controls::name_part;
 use super::images::{
     PageImages,
@@ -33,9 +34,6 @@ use crate::script_editor::{
     HIGHLIGHTS,
     ScriptHighlights,
 };
-
-/// Most seconds between the presses of a double click.
-const DOUBLE_CLICK_SECONDS: f64 = 0.4;
 
 /// Ends a scope in a draft's key; no document path contains it.
 const SCOPE_SEPARATOR: char = '\n';

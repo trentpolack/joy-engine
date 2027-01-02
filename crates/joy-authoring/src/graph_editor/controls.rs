@@ -19,6 +19,7 @@ use crate::lab_values::{
 use crate::page::{
     self,
     Action,
+    DOUBLE_CLICK_SECONDS,
     PageComponents,
     PageDisplayColor,
     PageEdit,
@@ -65,9 +66,6 @@ const CURVE_SEGMENTS: u32 = 110;
 
 /// How near a press takes a ramp's stop, in logical points.
 const STOP_REACH: f32 = 10.0;
-
-/// Most seconds between the presses of a double click.
-const DOUBLE_CLICK_SECONDS: f64 = 0.4;
 
 /// What the ramp control says under its title's tooltip when the parameter has no help of its own.
 const RAMP_HELP: &str = "Click the bar to add a stop; drag stops to move them.";

@@ -6,9 +6,8 @@
 //! conflict and return bars; repair views; dialogs; and the status footer.
 //!
 //! It is HTML and CSS, built with the authoring kit's [`page`] controls and `assets/editor-workspace.css`. The active
-//! tab's editor builds its own panels in the document body. What still draws with egui (script text, and a viewport's
-//! gizmos) goes into slots the page leaves, in [`WorkspaceView::show`], which also handles the shortcuts: egui receives
-//! the keys the page did not use.
+//! tab's editor builds its own panels in the document body. [`WorkspaceView::show`] also handles the shortcuts: egui
+//! receives the keys the page did not use.
 
 use std::collections::HashMap;
 
@@ -65,7 +64,6 @@ use super::main::{
     Workspace,
 };
 use super::play::PlayState;
-use crate::interaction::widgets::ControlMap;
 use crate::level::ui::LevelUi;
 
 /// The workspace's own style sheet, for [`EditorPage::new`].
@@ -115,8 +113,6 @@ pub struct ViewCommands {
 
 /// Owns workspace UI state: dialogs, the New form, focus requests, and the level editor's UI.
 pub struct WorkspaceView {
-    /// The rectangles of what egui drew in the latest frame, by name; the page has its own.
-    pub controls: ControlMap,
     /// The level editor's UI state.
     pub level: LevelUi,
     /// The region the active tab's editor fills, in logical points.
@@ -136,7 +132,6 @@ impl WorkspaceView {
     /// Fresh UI state; editor panel widths persist in `storage`.
     pub fn new(storage: Option<Storage>) -> Self {
         Self {
-            controls: ControlMap::default(),
             level: LevelUi::new(storage.clone()),
             document_rect: Rect::NOTHING,
             file_dialogs: FileDialogs::new(),
@@ -169,14 +164,13 @@ impl WorkspaceView {
         std::mem::take(&mut self.commands)
     }
 
-    /// Build the page for one frame, then draw the active editor's egui content into the slots it leaves.
+    /// Build the page for one frame, and act on the keys it did not use.
     pub fn show(&mut self, context: &egui::Context, page: &mut EditorPage, workspace: &mut Workspace) {
-        self.controls.clear();
         self.poll_dialogs(workspace);
         self.shortcuts(context, page, workspace);
         page.build(|ui, fields| self.build(ui, fields, context, workspace));
         if let Some((level, _)) = workspace.active_level() {
-            self.level.show(context, page, level, &mut self.controls);
+            self.level.shortcuts(context, page, level);
         }
         workspace.route_level_requests();
     }

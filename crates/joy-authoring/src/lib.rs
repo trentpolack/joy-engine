@@ -75,6 +75,6 @@ pub use script_language_tools::{
 pub use viewport_input::{
     ViewportActions,
     ViewportGesture,
+    ViewportInput,
     ViewportShortcut,
-    viewport_input,
 };

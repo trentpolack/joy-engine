@@ -48,7 +48,6 @@ use super::constants::{
     DEFAULT_CAMERA_DISTANCE,
     DEFAULT_CAMERA_PITCH,
     DEFAULT_CAMERA_YAW,
-    GIZMO_HIT_PIXELS,
     GIZMO_SCREEN_FRACTION,
     LevelTool,
     VIEWPORT_AMBIENT,
@@ -334,26 +333,6 @@ impl LevelViewport {
         lines
     }
 
-    /// The handle under a window point, if any.
-    pub fn gizmo_hit(&self, point: Vec2) -> Option<GizmoHandle> {
-        let lines = self.gizmo_lines();
-        // The plane square sits at the origin of the axes, so test it first.
-        if let Some(plane) = lines.iter().find(|line| line.handle == GizmoHandle::Plane) {
-            let minimum = plane.start.min(plane.end);
-            let maximum = plane.start.max(plane.end);
-            if point.cmpge(minimum).all() && point.cmple(maximum).all() {
-                return Some(GizmoHandle::Plane);
-            }
-        }
-        lines
-            .iter()
-            .filter(|line| line.handle != GizmoHandle::Plane)
-            .map(|line| (line.handle, distance_to_segment(point, line.start, line.end)))
-            .filter(|(_, distance)| *distance <= GIZMO_HIT_PIXELS)
-            .min_by(|left, right| left.1.total_cmp(&right.1))
-            .map(|(handle, _)| handle)
-    }
-
     /// Start dragging `handle` of the selected entity from a window point; returns whether a drag began.
     pub fn begin_gizmo(&mut self, handle: GizmoHandle, point: Vec2) -> bool {
         let (Some(entity), Some(position)) = (self.selected.clone(), self.gizmo_position()) else {
@@ -628,15 +607,4 @@ fn closest_axis_parameter(origin: Vec3, axis: Vec3, ray: &WorldRay) -> Option<f3
         return None;
     }
     Some(((b * e) - (c * d)) / denominator)
-}
-
-/// Distance in pixels from `point` to the segment `start`–`end`.
-fn distance_to_segment(point: Vec2, start: Vec2, end: Vec2) -> f32 {
-    let segment = end - start;
-    let length = segment.length_squared();
-    if length <= f32::EPSILON {
-        return point.distance(start);
-    }
-    let t = ((point - start).dot(segment) / length).clamp(0.0, 1.0);
-    point.distance(start + (segment * t))
 }

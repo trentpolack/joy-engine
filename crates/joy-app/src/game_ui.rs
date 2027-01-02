@@ -305,8 +305,9 @@ mod enabled {
                     pos,
                     button,
                     pressed,
-                    ..
+                    modifiers,
                 } => {
+                    page.set_modifiers(held(modifiers));
                     let button = match button {
                         egui::PointerButton::Secondary => PageButton::Secondary,
                         egui::PointerButton::Middle => PageButton::Middle,
@@ -331,8 +332,10 @@ mod enabled {
                 }
                 egui::Event::MouseWheel {
                     delta,
+                    modifiers,
                     ..
                 } => {
+                    page.set_modifiers(held(modifiers));
                     let beneath = self.pointer.owner() == Some(PointerLayer::Beneath);
                     // egui's wheel deltas move the content; the page's move the view.
                     (!beneath && page.wheel(joy_core::math::Vec2::new(-delta.x, -delta.y))).then_some(None)

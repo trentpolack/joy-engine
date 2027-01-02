@@ -170,7 +170,7 @@ impl App for JoyfxEditorTool {
             page.build(|ui, fields| self.build_page(ui, fields, context));
             self.page = Some(page);
         }
-        self.interface.show(context, &mut self.session);
+        self.interface.shortcuts(context, &mut self.session);
     }
 }
 

@@ -61,8 +61,8 @@ const PRODUCT_NAME: &str = "JOYFX EDITOR";
 const MAXIMUM_NAME_CHARACTERS: usize = 80;
 /// The element that holds the keyboard after a click on a button, so Space and R keep controlling playback.
 const KEYBOARD_REST: &str = "joyfx-keyboard";
-/// Classes of what keeps the keyboard while it is open.
-const FOCUS_KEEPERS: [&str; 3] = ["ru-popup", "ru-menu open", "joy-dialog"];
+/// Classes of what keeps the keyboard: the preview, and what is open.
+const FOCUS_KEEPERS: [&str; 4] = ["viewport", "ru-popup", "ru-menu open", "joy-dialog"];
 /// An arrow leaving a box: save a copy elsewhere.
 const EXPORT_ICON: &str = r#"<svg viewBox="0 0 16 16"><path d="M5 3h8v8M13 3L3.5 12.5"/></svg>"#;
 
@@ -232,12 +232,6 @@ impl Interface {
         }
     }
 
-    /// Draw what egui owns into the spaces the page left, and take the shortcuts the page did not.
-    pub fn show(&mut self, context: &egui::Context, lab: &mut JoyfxEditor) {
-        self.shortcuts(context, lab);
-        self.preview.show_viewport(context, lab);
-    }
-
     // -----------------------------------------------------------------------------------------------------------------
     // Actions
     // -----------------------------------------------------------------------------------------------------------------
@@ -354,7 +348,7 @@ impl Interface {
 
     /// Document shortcuts: Ctrl/Cmd+Enter applies; Ctrl/Cmd+S saves and Ctrl/Cmd+O opens a `.joyfx` when standalone (a
     /// hosting editor owns saving and opening); Space toggles playback and R restarts outside text fields.
-    fn shortcuts(&mut self, context: &egui::Context, lab: &mut JoyfxEditor) {
+    pub fn shortcuts(&mut self, context: &egui::Context, lab: &mut JoyfxEditor) {
         let editing = self.typing || context.text_edit_focused();
         let standalone = !self.hosted;
         let (apply, space, restart, save, open) = context.input_mut(|input| {
@@ -549,21 +543,4 @@ fn focus_can_rest(ui: &mut PageUi<'_>) -> bool {
         at = document.tree().get(node).and_then(|node| node.parent());
     }
     true
-}
-
-/// Draw `contents` with egui in `rect`, a space the page left, as the area called `id`.
-pub(crate) fn in_slot<Output>(
-    context: &egui::Context,
-    id: &str,
-    rect: egui::Rect,
-    contents: impl FnOnce(&mut egui::Ui) -> Output,
-) -> Output {
-    let area = egui::Area::new(egui::Id::new(id)).fixed_pos(rect.min).order(egui::Order::Middle);
-    let response = area.constrain(false).movable(false).fade_in(false).show(context, |ui| {
-        ui.set_min_size(rect.size());
-        ui.set_max_size(rect.size());
-        ui.set_clip_rect(rect);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(rect), contents).inner
-    });
-    response.inner
 }

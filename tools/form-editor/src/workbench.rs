@@ -5,7 +5,7 @@
 //!
 //! [`FormEditor`] owns the session (document, compile lifecycle, history, recovery), the engine preview, the Output
 //! inspector, and the workbench: header, project bar, and the Script, Preview, and Inspector panes, which `page` builds
-//! from page controls. egui only reads the preview's pointer input. It is an [`App`]
+//! from page controls. It is an [`App`]
 //! for standalone runs and an [`AuthoringTool`] for Joy Editor tabs, with the same implementation and formats in both.
 
 mod page;
@@ -31,14 +31,11 @@ use joy_engine::development::{
     ToolPreviewState,
     ViewportActions,
     ViewportGesture,
+    ViewportInput,
     ViewportShortcut,
     editor_shell,
-    viewport_input,
 };
-use joy_engine::egui::{
-    self,
-    UiBuilder,
-};
+use joy_engine::egui;
 use joy_engine::game_ui::GamePage;
 use joy_engine::math::Vec2;
 use joy_engine::rendering::{
@@ -168,7 +165,8 @@ pub struct FormEditor {
     drafts: Result<(), String>,
     // The document was replaced, so what was typed into its fields goes with the next frame.
     drafts_replaced: bool,
-    // Where the page left room for the preview.
+    viewport_input: ViewportInput,
+    // Where the page has the preview.
     viewport_rect: Option<egui::Rect>,
     tab: InspectorTab,
     parameters: ParameterControls,
@@ -237,6 +235,7 @@ impl FormEditor {
             layout: create_panel_layout(storage.clone()),
             drafts: Ok(()),
             drafts_replaced: false,
+            viewport_input: ViewportInput::default(),
             viewport_rect: None,
             tab: InspectorTab::Parameters,
             parameters: ParameterControls::default(),
@@ -703,26 +702,14 @@ impl FormEditor {
     // Interface
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// Place the preview in the room the page left, and read its pointer input.
-    fn draw_surfaces(&mut self, context: &egui::Context) {
-        if self.has_dialog()
-            && let Some(focused) = context.memory(|memory| memory.focused())
-        {
-            // The keyboard belongs to the dialog, so that Escape closes it even when the preview had it.
-            context.memory_mut(|memory| memory.surrender_focus(focused));
-        }
+    /// Draw the preview behind its element of the page.
+    fn place_preview(&mut self, context: &egui::Context) {
         let window = context.content_rect().size();
         let pane = self.viewport_rect.map(|rect| PaneRect {
             min: Vec2::new(rect.min.x, rect.min.y),
             size: Vec2::new(rect.width(), rect.height()),
         });
         self.viewport.set_pane(pane, Vec2::new(window.x, window.y));
-        if let Some(rect) = self.viewport_rect {
-            let actions = surface(context, "form-editor-viewport-area", rect, |ui| {
-                viewport_input(ui, rect, egui::Id::new("form-editor-viewport"))
-            });
-            self.apply_viewport_actions(actions);
-        }
     }
 
     /// Move the camera and select elements as the author's gestures ask.
@@ -865,7 +852,7 @@ impl App for FormEditor {
             });
             self.page = Some(page);
         }
-        self.draw_surfaces(context);
+        self.place_preview(context);
     }
 }
 
@@ -985,25 +972,4 @@ fn disk_reader(location: &std::path::Path) -> Option<(ToolFileReader, String, st
         std::fs::read_to_string(base.join(path)).map_err(|error| error.to_string())
     });
     Some((reader, relative, root))
-}
-
-/// Show `add_contents` over `rect` of the window, which the page leaves for egui.
-fn surface<Output>(
-    context: &egui::Context,
-    id: &str,
-    rect: egui::Rect,
-    add_contents: impl FnOnce(&mut egui::Ui) -> Output,
-) -> Output {
-    egui::Area::new(egui::Id::new(id))
-        .fixed_pos(rect.min)
-        .constrain(false)
-        .movable(false)
-        .fade_in(false)
-        .show(context, |ui| {
-            ui.set_min_size(rect.size());
-            ui.set_max_size(rect.size());
-            ui.set_clip_rect(rect);
-            ui.scope_builder(UiBuilder::new().max_rect(rect), add_contents).inner
-        })
-        .inner
 }

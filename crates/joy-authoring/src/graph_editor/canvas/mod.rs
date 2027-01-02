@@ -51,6 +51,9 @@ use super::quick_add::{
 use super::session::EditorSession;
 use crate::page::{
     self,
+    DOUBLE_CLICK_DISTANCE,
+    DOUBLE_CLICK_SECONDS,
+    DRAG_THRESHOLD,
     PageFields,
 };
 
@@ -73,11 +76,6 @@ const GLIDE_SECONDS: f32 = 0.1;
 const GLIDE_END: f32 = 0.25;
 /// Space kept around the graph when framing it.
 const FRAME_MARGIN: f32 = 48.0;
-/// How far a press moves (in points) before it drags rather than clicks.
-const DRAG_THRESHOLD: f32 = 4.0;
-/// Two clicks this close, in seconds and points, are a double click.
-const DOUBLE_CLICK_SECONDS: f64 = 0.4;
-const DOUBLE_CLICK_DISTANCE: f32 = 6.0;
 
 /// Text in nodes stays sharp at every zoom from this many device pixels up. Pages draw smaller scaled text from stretched
 /// pictures of it, which blurs.

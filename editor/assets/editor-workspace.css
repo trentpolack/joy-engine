@@ -89,6 +89,17 @@
 .entity-row.selected::before { background: var(--joy-color-accent); }
 .entity-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entity-kind { flex: none; max-width: 45%; overflow: hidden; color: var(--joy-color-muted); font-size: 11px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.gizmo { position: absolute; inset: 0; overflow: hidden; }
+.gizmo-lines { position: absolute; inset: 0; }
+.gizmo-lines svg { display: block; width: 100%; height: 100%; }
+.gizmo-x { --gizmo-color: #e85a4f; }
+.gizmo-y { --gizmo-color: #8fd16a; }
+.gizmo-z { --gizmo-color: #5a9be8; }
+.gizmo-plane { --gizmo-color: var(--joy-color-accent); }
+.gizmo path { fill: none; stroke: var(--gizmo-color); stroke-width: 3; }
+.gizmo circle { fill: var(--gizmo-color); stroke: none; }
+.gizmo rect { fill: var(--gizmo-color); fill-opacity: 0.35; stroke: var(--gizmo-color); stroke-width: 1.5; }
+.gizmo-grip { position: absolute; cursor: move; pointer-events: auto; touch-action: none; user-select: none; }
 .viewport-bar { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; justify-content: space-between; }
 .viewport-bar > * { pointer-events: auto; }
 .viewport-hints { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; justify-content: space-between; color: var(--joy-color-muted); font: 11px/1 var(--joy-type-code); }

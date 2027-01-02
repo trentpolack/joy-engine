@@ -57,7 +57,7 @@ use std::path::Path;
 
 use egui::{
     Color32,
-    Ui,
+    Context,
 };
 
 use joy_node_graph::io::bytes_to_base64;
@@ -277,11 +277,11 @@ impl<S> EditorHost<S> for () {}
 /// Handles Ctrl/⌘-Z (undo) and Shift-Ctrl/⌘-Z or Ctrl-Y (redo) for the session, unless a text field has focus (it has
 /// its own undo). Call it once per frame. egui matches shortcuts ignoring an extra Shift, so redo has to be checked
 /// first, which this does.
-pub fn undo_shortcuts<S: Clone + PartialEq, T>(ui: &Ui, session: &mut EditorSession<S, T>) {
-    if ui.ctx().text_edit_focused() {
+pub fn undo_shortcuts<S: Clone + PartialEq, T>(context: &Context, session: &mut EditorSession<S, T>) {
+    if context.text_edit_focused() {
         return;
     }
-    let (redo, undo) = ui.input_mut(|input| {
+    let (redo, undo) = context.input_mut(|input| {
         let redo = input.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)
             || input.consume_key(egui::Modifiers::CTRL, egui::Key::Y);
         (redo, !redo && input.consume_key(egui::Modifiers::COMMAND, egui::Key::Z))

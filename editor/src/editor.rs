@@ -2,8 +2,8 @@
 // Licensed under the MIT License.
 
 //! [`JoyEditor`]: the workspace as a `joy_engine::App`. The shell owns the window (or browser canvas), the renderer,
-//! and input; the editor builds its chrome as an HTML page over egui and drives only the active tab: the level editor renders its
-//! viewport through the shared renderer, and a hosted tool receives its frame phases with the tab area as its hosting
+//! and input; the editor builds its chrome as an HTML page over the scene and drives only the active tab: the level
+//! editor renders its viewport through the shared renderer, and a hosted tool receives its frame phases with the tab area as its hosting
 //! rectangle. Inactive tabs receive nothing, so their previews suspend.
 
 use joy_engine::development::page::EditorPage;
@@ -91,7 +91,7 @@ impl JoyEditor {
     /// The rectangle of a named control from the latest UI pass (logical points), such as `save`, `search`,
     /// `row:assets/level.joylevel`, `add-box`, or `viewport`.
     pub fn control(&self, name: &str) -> Option<egui::Rect> {
-        self.page.rect(name).or_else(|| self.view.controls.get(name))
+        self.page.rect(name)
     }
 
     /// The editor's page.

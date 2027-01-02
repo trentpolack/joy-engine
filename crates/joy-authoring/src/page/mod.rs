@@ -7,8 +7,8 @@
 //! [`PageUi`] and this module's controls. The look lives in `assets/editor.css`, whose colors come from the active
 //! [`Palette`], plus a style sheet of the application's own.
 //!
-//! The page is drawn over egui. What still draws with egui or the renderer (a viewport)
-//! goes into a [`slot`] the page leaves and reads its place with [`EditorPage::rect`]. Menus and dialogs then cover it.
+//! The page is drawn over the scene. A [`ViewportInput`](crate::ViewportInput) is the element a renderer's picture shows
+//! through; the page's menus and dialogs cover it.
 //!
 //! Every control takes a name, which becomes its element's `id`: style sheets, [`EditorPage::rect`], and tests find it by
 //! that. Names must be unique within the page.
@@ -51,7 +51,6 @@ pub use controls::{
     panel_heading,
     popover,
     set_attribute,
-    slot,
     status,
     theme_menu,
     toggle,
@@ -80,6 +79,12 @@ pub use numbers::{
     PageSeed,
 };
 pub use scene_effects::scene_effects;
+
+/// How far a press moves before it drags rather than clicks, in logical points.
+pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
+/// Two clicks this close, in seconds and logical points, are a double click.
+pub(crate) const DOUBLE_CLICK_SECONDS: f64 = 0.4;
+pub(crate) const DOUBLE_CLICK_DISTANCE: f32 = 6.0;
 
 /// The page's path, which its problems are reported under.
 const PAGE_PATH: &str = "editor/editor.html";

@@ -83,10 +83,6 @@ use std::path::{
     PathBuf,
 };
 use std::sync::Arc;
-use std::sync::atomic::{
-    AtomicU64,
-    Ordering,
-};
 
 /// The tool's name, in its header and on the host's tab.
 const TOOL_NAME: &str = "MATERIAL LAB";
@@ -110,9 +106,6 @@ const STYLES: &str = include_str!("../assets/material-lab.css");
 
 /// Storage key of the pane widths. Stable, so saved layouts keep loading.
 const PANEL_STORAGE_KEY: &str = "joy-editor-panels-material-v1";
-
-/// Tells tools apart, so each tab keeps its own widget state.
-static NEXT_TOOL: AtomicU64 = AtomicU64::new(0);
 
 /// Something that replaces the document, or closes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -141,7 +134,6 @@ pub struct MaterialLab {
     /// The tool's own page (standalone only); a host builds its panels into the host's.
     page: Option<EditorPage>,
     hosting: ToolHosting,
-    id: egui::Id,
     storage: Option<Storage>,
     /// Unsaved work kept between sessions (standalone only).
     recovery: Option<Recovery>,
@@ -186,7 +178,6 @@ impl MaterialLab {
             None if standalone => (first_example(&registry), Vec::new()),
             None => (create_starter_document(&registry, UNTITLED), Vec::new()),
         };
-        let id = egui::Id::new("material-lab").with(NEXT_TOOL.fetch_add(1, Ordering::Relaxed));
         let mut editor = MaterialEditor::new(registry, document, issues, storage.clone());
         if has_recovered {
             editor.session.mark_dirty();
@@ -197,7 +188,6 @@ impl MaterialLab {
             layout: create_layout(storage.clone()),
             page: standalone.then(|| EditorPage::new(&[STYLES])),
             hosting,
-            id,
             storage,
             recovery,
             file: None,
@@ -373,9 +363,8 @@ impl MaterialLab {
     // Drawing
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// Keep the tool current and drawn: take in answers and keys, build the page if it is the tool's own, and fill the
-    /// slots in it. `area` is the tool's part of the window, in logical points.
-    fn draw(&mut self, context: &egui::Context, area: egui::Rect) {
+    /// Keep the tool current: take in answers and keys, and build the page if it is the tool's own.
+    fn run_frame(&mut self, context: &egui::Context) {
         let standalone = self.hosting == ToolHosting::Standalone;
         if !self.themed {
             // A hosting editor owns the theme; standalone, the saved choice applies.
@@ -386,14 +375,11 @@ impl MaterialLab {
             }
             self.themed = true;
         }
-        if let Some(file) = self.editor.poll(context) {
+        if let Some(file) = self.editor.poll() {
             self.take_file(file);
         }
         let blocked = self.unsaved.is_some() || self.editor.is_dialog_open();
-        if blocked {
-            // A dialog has the keyboard: keys it leaves must not reach the graph under it.
-            context.memory_mut(egui::Memory::stop_text_input);
-        } else if standalone {
+        if !blocked && standalone {
             self.file_shortcuts(context);
             self.take_dropped_files(context);
         }
@@ -401,16 +387,10 @@ impl MaterialLab {
             page.build(|ui, fields| self.build_window(ui, fields, context));
             self.page = Some(page);
         }
-        egui::Area::new(self.id).fixed_pos(area.min).order(egui::Order::Background).fade_in(false).show(
-            context,
-            |ui| {
-                ui.set_clip_rect(area);
-                if !blocked {
-                    self.editor.shortcuts(ui);
-                }
-                self.editor.draw(ui);
-            },
-        );
+        if !blocked {
+            self.editor.shortcuts(context);
+        }
+        self.editor.finish_frame();
 
         let changed = self.editor.take_changes();
         if let Some(recovery) = &mut self.recovery {
@@ -550,13 +530,7 @@ impl App for MaterialLab {
     }
 
     fn ui(&mut self, context: &egui::Context, frame: &mut Frame<'_>) {
-        let area = match self.hosting {
-            ToolHosting::Hosted {
-                area,
-            } if area.is_positive() => area,
-            _ => context.content_rect(),
-        };
-        self.draw(context, area);
+        self.run_frame(context);
         if self.exiting {
             frame.request_exit();
         }

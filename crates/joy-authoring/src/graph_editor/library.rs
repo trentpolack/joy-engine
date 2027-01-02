@@ -11,6 +11,7 @@ use super::session::EditorSession;
 use super::style;
 use crate::page::{
     self,
+    DRAG_THRESHOLD,
     PageFields,
     PageUi,
     TextField,
@@ -27,9 +28,6 @@ use joy_node_graph::{
 
 /// The search field's name.
 const SEARCH_FIELD: &str = "node-search";
-
-/// How far a press on a row moves before it drags rather than clicks, in logical points.
-const DRAG_THRESHOLD: f32 = 4.0;
 
 /// The library's search text, its drag, and how many nodes it has placed (so repeated clicks don't stack nodes exactly).
 #[derive(Debug, Default)]

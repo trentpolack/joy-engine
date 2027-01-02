@@ -466,13 +466,6 @@ pub fn dialog<Output>(
     output
 }
 
-/// A space the page leaves for the renderer or egui to draw in, which the pointer passes through. Returns where it was
-/// last drawn, in logical points: nowhere until the page has been laid out with it.
-pub fn slot(ui: &mut PageUi<'_>, name: &str) -> Option<egui::Rect> {
-    let (response, ()) = element(ui, "div", "slot", name, |_| {});
-    drawn_rect(ui, response.node())
-}
-
 /// The page's size, in logical points, once it has been laid out.
 pub(crate) fn page_size(ui: &mut PageUi<'_>) -> Option<egui::Vec2> {
     let body = ui.document().body()?;

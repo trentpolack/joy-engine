@@ -3,7 +3,8 @@
 
 //! [`MaterialEditor`]: one material and the workbench around it, wherever it is drawn: the node library on the left, the
 //! graph in the middle, the preview over the inspector on the right, a status bar along the bottom, and the dialogs.
-//! Each frame its panes and dialogs are built into the page, and then [`MaterialEditor::draw`] fills the preview's slot.
+//! Each frame its panes and dialogs are built into the page, and then [`MaterialEditor::finish_frame`] acts on what they
+//! asked for.
 //!
 //! It owns the document, its evaluation on a device of its own, and the file dialogs its own controls open (images and
 //! exports). Opening and saving the document belong to the tool: [`MaterialEditor::poll`] hands it those answers.
@@ -73,7 +74,6 @@ use joy_engine::egui::{
     self,
     KeyboardShortcut,
     Modifiers,
-    Ui,
 };
 use joy_engine::node_graph::{
     GraphIssue,
@@ -261,10 +261,10 @@ impl MaterialEditor {
 
     /// Take in everything the background work and the file dialogs have to say. Returns what the tool asked about the
     /// document's own file.
-    pub fn poll(&mut self, context: &egui::Context) -> Option<DocumentFile> {
+    pub fn poll(&mut self) -> Option<DocumentFile> {
         if let Some(evaluator) = &mut self.evaluator {
             for update in evaluator.poll() {
-                self.take_update(context, update);
+                self.take_update(update);
             }
         }
         match self.export.poll() {
@@ -329,14 +329,14 @@ impl MaterialEditor {
         self.preview.busy = true;
     }
 
-    fn take_update(&mut self, context: &egui::Context, update: Update) {
+    fn take_update(&mut self, update: Update) {
         match update {
             Update::Progress(message) => self.status = message,
             Update::Built(built) => {
                 self.host.gallery.update(&built.nodes);
                 self.status = built.summary();
             }
-            Update::Preview(result) => self.preview.show(context, *result),
+            Update::Preview(result) => self.preview.show(*result),
             Update::Failed(message) => {
                 self.preview.busy = false;
                 self.notice = Some(Notice::warning(message));
@@ -471,11 +471,11 @@ impl MaterialEditor {
     }
 
     /// The keys that work wherever the editor is drawn: Export, and undo and redo unless a text field has focus.
-    pub fn shortcuts(&mut self, ui: &Ui) {
-        if ui.input_mut(|input| input.consume_shortcut(&EXPORT_SHORTCUT)) {
+    pub fn shortcuts(&mut self, context: &egui::Context) {
+        if context.input_mut(|input| input.consume_shortcut(&EXPORT_SHORTCUT)) {
             self.open_export();
         }
-        undo_shortcuts(ui, &mut self.session);
+        undo_shortcuts(context, &mut self.session);
     }
 
     /// Whether one of the editor's dialogs covers the page, so its own keys should wait.
@@ -531,7 +531,9 @@ impl MaterialEditor {
     pub fn build_side_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let (side, ()) = ui.class("material-side").id("material-side").element("div", |ui| {
             let share = format!("flex: {} 1 0", self.splitter.share());
-            ui.class("material-preview").id("preview").style(&share).element("section", |ui| self.build_preview(ui));
+            ui.class("material-preview").id("preview").style(&share).element("section", |ui| {
+                self.build_preview(ui, fields);
+            });
             self.splitter.build(ui, fields, "preview-splitter");
             let share = format!("flex: {} 1 0", 1.0 - self.splitter.share());
             ui.class("material-inspector").id("inspector").style(&share).element("section", |ui| {
@@ -541,7 +543,7 @@ impl MaterialEditor {
         self.splitter.set_area(page::drawn_rect(ui, side.node()));
     }
 
-    fn build_preview(&mut self, ui: &mut PageUi<'_>) {
+    fn build_preview(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let follow = self.session.follow_selection();
         let caption = self.caption();
         let (_, toggled) = ui.class("bar material-heading").id("preview-heading").element("div", |ui| {
@@ -551,8 +553,8 @@ impl MaterialEditor {
             self.session.set_follow_selection(!follow);
         }
         self.preview.build_toolbar(ui);
-        self.preview.build_stage(ui, &caption);
-        self.preview.build_channels(ui);
+        self.preview.build_stage(ui, fields, &caption);
+        self.preview.build_channels(ui, fields);
     }
 
     fn build_inspector(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
@@ -590,9 +592,8 @@ impl MaterialEditor {
         });
     }
 
-    /// Draw what the page left room for, the preview's picture, and read its input.
-    pub fn draw(&mut self, ui: &mut Ui) {
-        self.preview.draw(ui);
+    /// Act on what the page's controls asked for, once it is built.
+    pub fn finish_frame(&mut self) {
         self.request_image();
         self.keep_workbench();
     }

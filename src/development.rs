@@ -48,6 +48,7 @@ pub use joy_authoring::{
     ToolPreviewState,
     ViewportActions,
     ViewportGesture,
+    ViewportInput,
     ViewportShortcut,
     editor_shell,
     file_dialogs,
@@ -58,7 +59,6 @@ pub use joy_authoring::{
     panel_layout,
     rerolled_seed,
     script_language_tools,
-    viewport_input,
 };
 pub use joy_devtools::{
     ConfigChangeAdapter,

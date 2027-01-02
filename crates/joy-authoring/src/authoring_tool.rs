@@ -126,8 +126,8 @@ pub trait AuthoringTool: App {
     /// hosted tool leaves them out of [`build_page`](Self::build_page). Builds nothing by default.
     fn build_toolbar(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields, _context: &egui::Context) {}
 
-    /// Build the tool's panels into its tab of the host's page, before [`App::ui`] in the same frame. What the tool still
-    /// draws with egui or the renderer goes into [`slot`](crate::page::slot)s. Builds nothing by default.
+    /// Build the tool's panels into its tab of the host's page, before [`App::ui`] in the same frame, with a
+    /// [`ViewportInput`](crate::ViewportInput) where its preview shows. Builds nothing by default.
     fn build_page(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields, _context: &egui::Context) {}
 
     /// Where the tool's preview stands, for the host toolbar; `None` (the default) shows no preview state.

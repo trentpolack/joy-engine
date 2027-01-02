@@ -63,8 +63,8 @@ const PRODUCT_NAME: &str = "FORM EDITOR";
 
 /// What the script's text area is called.
 const SCRIPT: &str = "form-script";
-/// The space the page leaves for the preview.
-const VIEWPORT_SLOT: &str = "form-viewport";
+/// What the preview shows through.
+const VIEWPORT: &str = "form-viewport";
 
 /// The replacement confirmation's name on the page.
 const REPLACE_DIALOG: &str = "confirm-replace";
@@ -131,7 +131,7 @@ impl FormEditor {
                 fields,
                 self,
                 |ui, fields, tool| tool.build_script_pane(ui, fields),
-                |ui, _, tool| tool.build_preview_pane(ui),
+                |ui, fields, tool| tool.build_preview_pane(ui, fields),
                 |ui, fields, tool| tool.build_inspector_pane(ui, fields),
             );
             self.layout = layout;
@@ -262,13 +262,15 @@ impl FormEditor {
     // Preview
     // -----------------------------------------------------------------------------------------------------------------
 
-    fn build_preview_pane(&mut self, ui: &mut PageUi<'_>) {
+    fn build_preview_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         self.build_preview_heading(ui);
         if let Some(error) = result_toolbar(ui, &mut self.inspection, &mut self.viewport) {
             self.gpu_error = Some(error);
         }
         ui.class("form-viewport-area").id("viewport-area").element("div", |ui| {
-            self.viewport_rect = page::slot(ui, VIEWPORT_SLOT);
+            let actions = self.viewport_input.build(ui, fields, VIEWPORT);
+            self.viewport_rect = actions.rect;
+            self.apply_viewport_actions(actions);
             self.build_viewport_overlays(ui);
         });
         self.build_display_options(ui);
@@ -594,11 +596,6 @@ impl FormEditor {
     // -----------------------------------------------------------------------------------------------------------------
     // Dialogs
     // -----------------------------------------------------------------------------------------------------------------
-
-    /// Whether a dialog covers the workbench.
-    pub(super) fn has_dialog(&self) -> bool {
-        self.artifact.is_open() || self.reference.is_open() || self.replacement.is_some()
-    }
 
     fn build_dialogs(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         if let Some(request) = self.artifact.build(ui, fields, self.session.export_note()) {

@@ -67,6 +67,7 @@ impl GameUiLayer {
         size_in_pixels: [u32; 2],
     ) {
         let logical_size = viewport.logical_size.max(Vec2::ONE);
+        page.set_density(viewport.scale_factor);
         // The scene under the page is redrawn every frame, so the page is too, whether or not it changed.
         let _ = self.renderer.update(
             gpu.device(),

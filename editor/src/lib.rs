@@ -9,14 +9,14 @@
 //!   checks and conflict resolution, session restore, repair views, and hosting FORM EDITOR, JOYFX EDITOR, and
 //!   MATERIAL LAB tabs through `joy_engine::development::AuthoringTool`.
 //! - [`level`] (`src/level/`): the level and object editor (viewport, outliner, schema-driven inspector).
-//! - [`interaction`] (`src/interaction/`): camera responses to the kit's viewport gestures, inspector drafts, and
-//!   shared widgets.
+//! - [`interaction`] (`src/interaction/`): camera responses to the kit's viewport gestures, and inspector
+//!   drafts.
 //! - [`server`] (`src/server/`): in-process project file access.
 //! - [`desktop`] (`src/desktop/`): the native host.
 //!
-//! Document and model logic stays in modules without egui (`workspace::main`, `level::main`, `level::property_editor`,
-//! `level::viewport`, `server`); egui code lives in the `ui` modules and `interaction::widgets`, so a later UI
-//! technology change touches only them. [`JoyEditor`] ties them into a `joy_engine::App`.
+//! Document and model logic stays in modules without interface code (`workspace::main`, `level::main`, `level::property_editor`,
+//! `level::viewport`, `server`); interface code lives in the `ui` modules, so a later UI technology
+//! change touches only them. [`JoyEditor`] ties them into a `joy_engine::App`.
 //!
 //! The browser build opens read-only bundled examples ([`server::BundledProjects`]): a static page has no project file
 //! service.

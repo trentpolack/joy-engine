@@ -36,6 +36,7 @@ use ruin::document::{
     Gesture,
     Input,
     KeyEvent,
+    MediaResolution as Resolution,
     Modifiers as PageModifiers,
     NodeId,
     Pointer,
@@ -605,6 +606,7 @@ impl GamePage {
 
     /// Press `button` at `position` (logical pixels); returns whether the page took it.
     pub fn button_press(&mut self, position: Vec2, button: Button) -> bool {
+        self.pointer = position;
         let pointer = Pointer::mouse(position.x, position.y);
         let press = Input::PointerDown {
             pointer,
@@ -616,6 +618,7 @@ impl GamePage {
 
     /// Release `button` at `position` (logical pixels); returns whether the page took it.
     pub fn button_release(&mut self, position: Vec2, button: Button) -> bool {
+        self.pointer = position;
         let pointer = Pointer::mouse(position.x, position.y);
         let release = Input::PointerUp {
             pointer,
@@ -743,6 +746,14 @@ impl GamePage {
             log::warn!("{problem}");
         }
         &mut self.document
+    }
+
+    /// Tell the page how many physical pixels a logical one is drawn with, for `resolution` media queries and pictures
+    /// made to fit.
+    pub(crate) fn set_density(&mut self, density: f32) {
+        if let Some(resolution) = Resolution::dppx(density) {
+            self.document.set_media_resolution(resolution);
+        }
     }
 
     /// Lay the page out for a `size` (logical pixels) window without drawing it.

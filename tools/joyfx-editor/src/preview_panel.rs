@@ -2,8 +2,7 @@
 // Licensed under the MIT License.
 
 //! The preview panel: camera actions, the playback toolbar, the space the engine renders into, and below it the preview
-//! options, the replay window, the emitter timeline, diagnostics, and the performance monitor. Camera input over the
-//! viewport comes from egui; everything else is page controls.
+//! options, the replay window, the emitter timeline, diagnostics, and the performance monitor.
 
 use joy_engine::development::page::{
     self,
@@ -16,27 +15,21 @@ use joy_engine::development::page::{
 };
 use joy_engine::development::{
     PaneSide,
+    ViewportActions,
     ViewportGesture,
+    ViewportInput,
     ViewportShortcut,
-    viewport_input,
 };
 use joy_engine::egui;
 use joy_engine::math::Vec2;
 use joy_engine::particles::ParticleEmitterAsset;
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-};
 
 use crate::constants::{
     DEFAULT_SEED,
     PerformanceMode,
     SPEEDS,
 };
-use crate::interface::{
-    Request,
-    in_slot,
-};
+use crate::interface::Request;
 use crate::session::{
     JoyfxEditor,
     PreviewState,
@@ -47,8 +40,8 @@ use crate::viewport::{
     PREVIEW_BACKGROUNDS,
 };
 
-/// The space the engine renders the effect into.
-const VIEWPORT_SLOT: &str = "preview-viewport";
+/// What the effect shows through.
+const VIEWPORT: &str = "preview-viewport";
 /// Seconds between the timeline slider's stops.
 const TIMELINE_STEP: f64 = 0.01;
 /// Shortest timeline the lanes divide by, in seconds.
@@ -95,6 +88,7 @@ pub struct PreviewPanel {
     custom_replay: f64,
     seed_draft: f64,
     backend: String,
+    viewport_input: ViewportInput,
     /// The viewport's place on the page this frame.
     viewport: Option<egui::Rect>,
 }
@@ -106,6 +100,7 @@ impl Default for PreviewPanel {
             custom_replay: 2.0,
             seed_draft: DEFAULT_SEED as f64,
             backend: "GPU …".to_owned(),
+            viewport_input: ViewportInput::default(),
             viewport: None,
         }
     }
@@ -125,7 +120,7 @@ impl PreviewPanel {
         self.backend = label;
     }
 
-    /// Where the page left space for the preview when it was last laid out.
+    /// Where the page has the preview.
     pub fn viewport(&self) -> Option<egui::Rect> {
         self.viewport
     }
@@ -148,7 +143,9 @@ impl PreviewPanel {
         });
 
         ui.class("joyfx-viewport").id("viewport").element("div", |ui| {
-            self.viewport = page::slot(ui, VIEWPORT_SLOT);
+            let actions = self.viewport_input.build(ui, fields, VIEWPORT);
+            self.viewport = actions.rect;
+            self.apply_viewport_actions(&actions, lab);
             ui.class("joyfx-viewport-hint wide").text("DRAG TO ORBIT · SHIFT + DRAG TO PAN · SCROLL TO ZOOM");
             ui.class("joyfx-viewport-hint narrow").text("DRAG TO ORBIT · SCROLL TO ZOOM");
             if let Some(message) = context.render_error {
@@ -169,39 +166,25 @@ impl PreviewPanel {
         });
     }
 
-    /// Read camera input over the viewport and outline it while it has the keyboard.
-    pub fn show_viewport(&self, context: &egui::Context, lab: &mut JoyfxEditor) {
-        let Some(rect) = self.viewport.filter(egui::Rect::is_positive) else {
-            return;
-        };
-        in_slot(context, "joyfx-editor-preview", rect, |ui| {
-            let actions = viewport_input(ui, rect, egui::Id::new("joyfx-editor-viewport"));
-            if let Some((gesture, delta)) = actions.drag {
-                let gesture = if gesture == ViewportGesture::Pan { CameraGesture::Pan } else { CameraGesture::Orbit };
-                lab.viewport.drag(gesture, Vec2::new(delta.x, delta.y), rect.height());
+    /// Move the camera as the author's gestures ask.
+    fn apply_viewport_actions(&self, actions: &ViewportActions, lab: &mut JoyfxEditor) {
+        if let (Some((gesture, delta)), Some(rect)) = (actions.drag, actions.rect) {
+            let gesture = if gesture == ViewportGesture::Pan { CameraGesture::Pan } else { CameraGesture::Orbit };
+            lab.viewport.drag(gesture, Vec2::new(delta.x, delta.y), rect.height());
+        }
+        if actions.zoom != 0.0 {
+            lab.viewport.zoom(actions.zoom);
+        }
+        for shortcut in &actions.shortcuts {
+            match shortcut {
+                ViewportShortcut::Frame => self.frame_effect(lab),
+                ViewportShortcut::Reset => lab.viewport.reset_camera(),
+                ViewportShortcut::Left => lab.viewport.nudge(-1.0, 0.0),
+                ViewportShortcut::Right => lab.viewport.nudge(1.0, 0.0),
+                ViewportShortcut::Up => lab.viewport.nudge(0.0, 1.0),
+                ViewportShortcut::Down => lab.viewport.nudge(0.0, -1.0),
             }
-            if actions.zoom != 0.0 {
-                lab.viewport.zoom(actions.zoom);
-            }
-            for shortcut in actions.shortcuts {
-                match shortcut {
-                    ViewportShortcut::Frame => self.frame_effect(lab),
-                    ViewportShortcut::Reset => lab.viewport.reset_camera(),
-                    ViewportShortcut::Left => lab.viewport.nudge(-1.0, 0.0),
-                    ViewportShortcut::Right => lab.viewport.nudge(1.0, 0.0),
-                    ViewportShortcut::Up => lab.viewport.nudge(0.0, 1.0),
-                    ViewportShortcut::Down => lab.viewport.nudge(0.0, -1.0),
-                }
-            }
-            if actions.response.has_focus() {
-                ui.painter().rect_stroke(
-                    rect.shrink(1.0),
-                    egui::CornerRadius::ZERO,
-                    egui::Stroke::new(layout::BORDER_FOCUS, colors::accent()),
-                    egui::StrokeKind::Inside,
-                );
-            }
-        });
+        }
     }
 
     fn frame_effect(&self, lab: &mut JoyfxEditor) {

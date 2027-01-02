@@ -262,7 +262,7 @@ fn the_first_session_shows_an_example_built_and_lit() {
 
     // The preview draws under the panels: a lit ball, not the background on its own.
     let pixels = harness.shell.capture().unwrap();
-    let view = harness.expect_rect("preview-slot");
+    let view = harness.expect_rect("preview-viewport");
     let at = |point: Pos2| {
         let index = ((point.y as u32 * WIDTH + point.x as u32) * 4) as usize;
         [pixels[index], pixels[index + 1], pixels[index + 2]]
