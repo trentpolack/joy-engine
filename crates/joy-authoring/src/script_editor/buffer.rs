@@ -25,6 +25,7 @@ use super::history::{
     History,
     Selection,
 };
+use crate::page::shortcut_letter;
 use crate::script_language_tools::{
     self as tools,
     CompletionItem,
@@ -504,14 +505,4 @@ pub(super) fn byte_at(text: &str, index: usize) -> usize {
 /// How many characters come before `byte`.
 pub(super) fn character_at(text: &str, byte: usize) -> usize {
     text[..text.floor_char_boundary(byte)].chars().count()
-}
-
-/// The Latin letter of a shortcut, from the key's place on layouts that type another script.
-fn shortcut_letter(key: &PageKeyEvent<'_>) -> Option<char> {
-    let single = |text: &str| {
-        let mut characters = text.chars();
-        characters.next().filter(|letter| letter.is_ascii_alphabetic() && characters.next().is_none())
-    };
-    let letter = single(key.key).or_else(|| key.code.strip_prefix("Key").and_then(single))?;
-    Some(letter.to_ascii_lowercase())
 }

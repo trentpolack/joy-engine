@@ -10,7 +10,6 @@ use joy_engine::development::page::{
     Action,
     PageUi,
 };
-use joy_engine::egui::os::OperatingSystem;
 use joy_engine::node_graph::GraphIssue;
 
 /// What an import changed: where the document came from, and each place the result can differ.
@@ -44,11 +43,11 @@ impl MaterialEditor {
     }
 
     /// The keys and gestures, while asked for.
-    pub(super) fn build_shortcuts_dialog(&mut self, ui: &mut PageUi<'_>, system: OperatingSystem) {
+    pub(super) fn build_shortcuts_dialog(&mut self, ui: &mut PageUi<'_>) {
         if !self.show_shortcuts {
             return;
         }
-        let pan = pan_modifier_label(system);
+        let pan = pan_modifier_label();
         let pan_and_zoom = format!("Middle- or right-drag, Space-drag, or {pan}-drag · wheel or pinch");
         let rows: [(&str, &str); 13] = [
             ("Start quickly", "Pick an example, or add a Surface (Bricks, Planks, Metal…) and stack Layers on it"),

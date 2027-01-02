@@ -64,8 +64,7 @@ pub fn panel_frame() -> egui::Frame {
 }
 
 /// Semantic text styles the editor and tool editors share, registered by [`apply_editor`]. Use them through
-/// `RichText::new(text).text_style(text_styles::caption())` (or the shared `joy_authoring::components`) instead of
-/// literal sizes, so global type changes reach every tool.
+/// `RichText::new(text).text_style(text_styles::caption())` instead of literal sizes, so global type changes reach every tool.
 pub mod text_styles {
     use egui::{
         FontFamily,

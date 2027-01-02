@@ -3,7 +3,7 @@
 
 //! [`MaterialEditor`]: one material and the workbench around it, wherever it is drawn: the node library on the left, the
 //! graph in the middle, the preview over the inspector on the right, a status bar along the bottom, and the dialogs.
-//! Each frame its panes and dialogs are built into the page, and then [`MaterialEditor::draw`] fills the slots they left.
+//! Each frame its panes and dialogs are built into the page, and then [`MaterialEditor::draw`] fills the preview's slot.
 //!
 //! It owns the document, its evaluation on a device of its own, and the file dialogs its own controls open (images and
 //! exports). Opening and saving the document belong to the tool: [`MaterialEditor::poll`] hands it those answers.
@@ -73,19 +73,13 @@ use joy_engine::egui::{
     self,
     KeyboardShortcut,
     Modifiers,
-    Rect,
     Ui,
-};
-use joy_engine::game_ui::{
-    PageEvent,
-    PageEventKind,
 };
 use joy_engine::node_graph::{
     GraphIssue,
     node_title,
     repair_notice,
 };
-use joy_engine::runtime::ui_layout::show_region;
 use joy_engine::runtime::{
     RenderTarget,
     StartContext,
@@ -107,9 +101,6 @@ const PREVIEW_STORAGE_KEY: &str = "joy.material-lab.preview.v1";
 /// The preview's share of the side column's height, and how far it can be dragged.
 const PREVIEW_SHARE: f32 = 0.5;
 const PREVIEW_SHARE_RANGE: RangeInclusive<f32> = 0.2..=0.8;
-
-/// The page's slot for the graph.
-pub const GRAPH_SLOT: &str = "graph-slot";
 
 /// The scrolling part of the inspector.
 const INSPECTOR_BODY: &str = "inspector-body";
@@ -177,8 +168,6 @@ pub struct MaterialEditor {
     /// Where the document being loaded comes from, for that report.
     loading_from: Option<OpenedFrom>,
     splitter: Splitter,
-    /// Where the page has the graph; nothing while its pane is hidden.
-    graph_slot: Option<Rect>,
     /// The document was replaced: what was being typed belongs to the old one.
     discard_drafts: bool,
     /// Draw every thumbnail on the next build (a new document).
@@ -226,7 +215,6 @@ impl MaterialEditor {
             status: "Starting…".to_owned(),
             import_report: None,
             loading_from: None,
-            graph_slot: None,
             discard_drafts: false,
             all_thumbnails: true,
         }
@@ -345,7 +333,7 @@ impl MaterialEditor {
         match update {
             Update::Progress(message) => self.status = message,
             Update::Built(built) => {
-                self.host.gallery.update(context, &built.nodes);
+                self.host.gallery.update(&built.nodes);
                 self.status = built.summary();
             }
             Update::Preview(result) => self.preview.show(context, *result),
@@ -499,22 +487,15 @@ impl MaterialEditor {
     }
 
     /// Start building a page: forget where everything was, as panes may be hidden.
-    pub fn begin_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
-        self.graph_slot = None;
+    pub fn begin_page(&mut self, fields: &mut PageFields) {
         self.preview.hide();
         if std::mem::take(&mut self.discard_drafts) {
             fields.clear();
         }
-        // The graph's menu closes at a press anywhere else, and egui never hears of those on the page.
-        let root = ui.document().tree().root();
-        let pressed = |event: &PageEvent| matches!(event.kind, PageEventKind::Press { .. });
-        if fields.events_on(ui, root).iter().any(pressed) {
-            self.canvas.close_quick_add();
-        }
     }
 
     /// The dialogs that are open.
-    pub fn build_dialogs(&mut self, ui: &mut PageUi<'_>, context: &egui::Context) {
+    pub fn build_dialogs(&mut self, ui: &mut PageUi<'_>) {
         match self.export.build(ui) {
             Some(ExportAction::Archive) => self.start_export(ExportTarget::Archive),
             Some(ExportAction::ChooseInstance) => {
@@ -527,7 +508,7 @@ impl MaterialEditor {
         }
         self.host.script.build_reference(ui);
         self.build_import_dialog(ui);
-        self.build_shortcuts_dialog(ui, context.os());
+        self.build_shortcuts_dialog(ui);
     }
 
     /// The node library.
@@ -536,14 +517,14 @@ impl MaterialEditor {
         self.library.build(ui, fields, &mut self.session, &mut self.canvas, &self.host);
     }
 
-    /// The graph's heading, over its slot.
-    pub fn build_graph_pane(&mut self, ui: &mut PageUi<'_>) {
+    /// The graph, under its heading.
+    pub fn build_graph_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         ui.class("bar material-heading").id("graph-heading").element("div", |ui| {
             page::panel_heading(ui, Some("02"), "Graph", |ui| {
                 ui.class("material-gestures").text("Right-click to add · Drag ports to wire");
             });
         });
-        self.graph_slot = page::slot(ui, GRAPH_SLOT);
+        self.canvas.build(ui, fields, &mut self.session, &self.host);
     }
 
     /// The preview over the inspector, with a bar to drag between them.
@@ -609,11 +590,8 @@ impl MaterialEditor {
         });
     }
 
-    /// Draw what the page left room for: the graph, and the preview's picture and input.
+    /// Draw what the page left room for, the preview's picture, and read its input.
     pub fn draw(&mut self, ui: &mut Ui) {
-        if let Some(rect) = self.graph_slot.filter(Rect::is_positive) {
-            show_region(ui, GRAPH_SLOT, rect, |ui| self.canvas.ui(ui, &mut self.session, &mut self.host));
-        }
         self.preview.draw(ui);
         self.request_image();
         self.keep_workbench();

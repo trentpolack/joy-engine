@@ -9,7 +9,15 @@ use std::collections::{
     HashMap,
 };
 use std::fmt::Display;
+use std::path::Path;
 use std::rc::Rc;
+#[cfg(not(target_arch = "wasm32"))]
+use std::sync::{
+    Arc,
+    Mutex,
+    MutexGuard,
+    PoisonError,
+};
 
 use joy_core::math::Vec2;
 use joy_ui::fonts;
@@ -25,6 +33,7 @@ use ruin::document::{
     EventCursor,
     EventKind,
     FocusFrom,
+    Gesture,
     Input,
     KeyEvent,
     Modifiers as PageModifiers,
@@ -32,6 +41,7 @@ use ruin::document::{
     Pointer,
     TextRange,
     User,
+    WHEEL_LINE,
 };
 use ruin::im::{
     self,
@@ -42,6 +52,7 @@ use ruin::winit::{
     WindowInput,
     code_name,
     key_name,
+    mouse_button,
 };
 use ruin::{
     Document,
@@ -52,6 +63,7 @@ use winit::event::{
     ElementState,
     Ime,
     MouseScrollDelta,
+    TouchPhase,
     WindowEvent,
 };
 use winit::window::Window;
@@ -60,6 +72,11 @@ use crate::field_editor::{
     FieldEditors,
     SharedFieldEditor,
 };
+use crate::surface::{
+    SharedSurface,
+    SurfaceEvent,
+    Surfaces,
+};
 use crate::value::PageValue;
 
 /// Whose mouse, keyboard, and touches a page hears. Pages have one player for now.
@@ -67,6 +84,9 @@ const PLAYER: User = User::FIRST;
 
 /// The attribute holding a link's address.
 const LINK_ADDRESS: &str = "href";
+
+/// The key that pastes with Ctrl or Command.
+const PASTE_KEY: &str = "v";
 
 /// Why a page could not be opened.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -124,7 +144,10 @@ pub struct GamePage {
     layer: PageLayer,
     /// What extends fields the app builds ([`GamePage::set_field_editors`]).
     field_editors: FieldEditors,
-    /// The modifier keys held, for field editors.
+    /// Elements that read input themselves ([`GamePage::set_surfaces`]).
+    surfaces: Surfaces,
+    clipboard: PageClipboard,
+    /// The modifier keys held, for field editors and surfaces.
     modifiers: PageModifiers,
     /// An input method is composing text, so keys are its own.
     composing: bool,
@@ -190,7 +213,8 @@ impl GamePage {
         path: &str,
         read: impl FnMut(&str) -> Result<Contents, Reason>,
     ) -> Result<Self, GamePageError> {
-        let mut document = load(path, read)?;
+        let clipboard = PageClipboard::system();
+        let mut document = load(path, read, &clipboard)?;
         let bindings = PageBindings::bind(&mut document, &BTreeMap::new());
         let page = Self {
             path: path.to_owned(),
@@ -205,6 +229,8 @@ impl GamePage {
             regions: HashMap::new(),
             layer: PageLayer::default(),
             field_editors: FieldEditors::default(),
+            surfaces: Surfaces::default(),
+            clipboard,
             modifiers: PageModifiers::NONE,
             composing: false,
             #[cfg(target_arch = "wasm32")]
@@ -220,7 +246,7 @@ impl GamePage {
         &mut self,
         read: impl FnMut(&str) -> Result<Contents, Reason>,
     ) -> Result<(), GamePageError> {
-        let mut document = load(&self.path, read)?;
+        let mut document = load(&self.path, read, &self.clipboard)?;
         let bindings = PageBindings::bind(&mut document, &self.values);
         document.keep_state_from(&self.document);
 
@@ -232,6 +258,7 @@ impl GamePage {
         // Regions are built again, in the new document, by the next `build`.
         self.regions.clear();
         self.field_editors.set(Vec::new());
+        self.surfaces.set(Vec::new());
         self.log_problems();
         Ok(())
     }
@@ -308,6 +335,19 @@ impl GamePage {
         self.field_editors.set(editors);
     }
 
+    /// Let elements built from code read the pointer and keyboard themselves, each by its element, until the next call.
+    /// Call it after each [`build`](Self::build) with every surface the page then has. Give such an element a `tabindex`,
+    /// so that it can hold the page's focus, and `touch-action: none`, so that a finger on it does not scroll the page.
+    pub fn set_surfaces(&mut self, surfaces: Vec<(NodeId, SharedSurface)>) {
+        self.surfaces.set(surfaces);
+    }
+
+    /// Put `text` on the clipboard, for a surface's own copy command. Browsers allow it only soon after the key press or
+    /// click that asked for it.
+    pub fn copy_text(&mut self, text: &str) {
+        self.clipboard.write(text);
+    }
+
     /// Color stretches of the page's text that style sheets know as `::highlight(name)`, replacing the last ones. It costs
     /// no layout, so it suits code, whose words would otherwise each need an element.
     pub fn highlight(&mut self, name: &str, ranges: &[TextRange]) {
@@ -379,7 +419,7 @@ impl GamePage {
         // Pointer positions are encoded with winit's own ratio, which can differ from the drawing scale in browsers.
         let scale = window.scale_factor();
         self.window_input.scale = scale as f32;
-        if self.offer_to_field_editor(event) {
+        if self.offer_to_field_editor(event) || self.offer_to_surface(event) {
             return true;
         }
         let scrolling = predominant_scroll(event);
@@ -387,15 +427,16 @@ impl GamePage {
         if !matches!(event, WindowEvent::CursorMoved { .. }) {
             self.field_editors.edited(&mut self.document);
         }
+        if let WindowEvent::CursorMoved {
+            position,
+            ..
+        } = event
+        {
+            let position = position.to_logical::<f32>(scale);
+            self.pointer = Vec2::new(position.x, position.y);
+        }
+        let taken = self.tell_surfaces(event, taken) || taken;
         match event {
-            WindowEvent::CursorMoved {
-                position,
-                ..
-            } => {
-                let position = position.to_logical::<f32>(scale);
-                self.pointer = Vec2::new(position.x, position.y);
-                taken
-            }
             // A panel keeps scrolling that happens over it, also when it has nothing to scroll.
             WindowEvent::MouseWheel {
                 ..
@@ -438,10 +479,118 @@ impl GamePage {
         }
     }
 
+    /// Offer what a surface keeps from the rest of the page: the wheel over it, and keys while it has the focus. Returns
+    /// whether it did.
+    fn offer_to_surface(&mut self, event: &WindowEvent) -> bool {
+        match event {
+            WindowEvent::MouseWheel {
+                delta,
+                ..
+            } => {
+                let delta = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => Vec2::new(-x, -y) * WHEEL_LINE,
+                    MouseScrollDelta::PixelDelta(moved) => {
+                        Vec2::new(-moved.x as f32, -moved.y as f32) / self.window_input.scale
+                    }
+                };
+                self.surfaces.wheel(&mut self.document, self.pointer, delta, self.modifiers)
+            }
+            WindowEvent::KeyboardInput {
+                event,
+                ..
+            } if (event.state == ElementState::Pressed) && !self.composing => {
+                let (key, code) = (key_name(&event.logical_key), code_name(event.physical_key));
+                let mut press = KeyEvent::down(&key, &code);
+                press.mods = self.modifiers;
+                press.repeat = event.repeat;
+                let focused = self.surfaces.focused(&self.document);
+                self.surface_key(focused, &press)
+            }
+            _ => false,
+        }
+    }
+
+    /// Tell surfaces of input that the page heard too. Returns whether one of them has it, of what the page left (not
+    /// `page_took`).
+    fn tell_surfaces(&mut self, event: &WindowEvent, page_took: bool) -> bool {
+        let (document, pointer) = (&mut self.document, self.pointer);
+        match event {
+            WindowEvent::CursorMoved {
+                ..
+            } => return self.surfaces.pointer_move(document, pointer),
+            WindowEvent::MouseInput {
+                state,
+                button,
+                ..
+            } => {
+                let Some(button) = mouse_button(*button) else {
+                    return false;
+                };
+                return match state {
+                    ElementState::Pressed => self.surfaces.press(document, pointer, button, self.modifiers),
+                    ElementState::Released => self.surfaces.release(document, pointer, button, self.modifiers),
+                };
+            }
+            WindowEvent::Touch(touch) => {
+                let scale = self.window_input.scale;
+                let at = Vec2::new(touch.location.x as f32, touch.location.y as f32) / scale;
+                match touch.phase {
+                    TouchPhase::Started => self.surfaces.touch_start(document, touch.id, at),
+                    TouchPhase::Moved => self.surfaces.touch_move(document, touch.id, at),
+                    TouchPhase::Ended => self.surfaces.touch_end(document, touch.id, at),
+                    TouchPhase::Cancelled => self.surfaces.cancel(document),
+                }
+            }
+            WindowEvent::KeyboardInput {
+                event,
+                ..
+            } => {
+                let (key, code) = (key_name(&event.logical_key), code_name(event.physical_key));
+                if event.state == ElementState::Released {
+                    self.surfaces.key_up(document, &KeyEvent::up(&key, &code));
+                } else if !page_took && !self.composing {
+                    let mut press = KeyEvent::down(&key, &code);
+                    press.mods = self.modifiers;
+                    press.repeat = event.repeat;
+                    let hovered = self.surfaces.hovered(document, pointer);
+                    return self.surface_key(hovered, &press);
+                }
+            }
+            WindowEvent::DroppedFile(path) => self.surfaces.file_drop(document, path),
+            WindowEvent::Focused(false) => self.surfaces.cancel(document),
+            _ => {}
+        }
+        false
+    }
+
+    /// Offer a key going down to `surface`, unless a field is being typed in; returns whether it used it.
+    fn surface_key(&mut self, surface: Option<NodeId>, key: &KeyEvent<'_>) -> bool {
+        let Some(surface) = surface.filter(|_| self.document.editing(PLAYER).is_none()) else {
+            return false;
+        };
+        if key.mods.shortcut() && !key.mods.shift && key.key.eq_ignore_ascii_case(PASTE_KEY) {
+            let text = self.clipboard.read().unwrap_or_default();
+            return self.surfaces.offer(&mut self.document, surface, &SurfaceEvent::Paste(&text));
+        }
+        self.surfaces.offer(&mut self.document, surface, &SurfaceEvent::Key(key))
+    }
+
+    /// Hold `modifiers` for the input that follows. Key presses bring their own.
+    pub fn set_modifiers(&mut self, modifiers: PageModifiers) {
+        self.modifiers = modifiers;
+    }
+
+    /// Keep what is copied within this page, so that tests leave the author's clipboard alone.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn isolate_clipboard(&mut self) {
+        self.clipboard.isolate();
+    }
+
     /// Move the mouse to `position` (logical pixels); returns whether the page took it.
     pub fn pointer_move(&mut self, position: Vec2) -> bool {
         self.pointer = position;
-        self.document.input(PLAYER, Input::PointerMove(Pointer::mouse(position.x, position.y))).taken
+        let taken = self.document.input(PLAYER, Input::PointerMove(Pointer::mouse(position.x, position.y))).taken;
+        self.surfaces.pointer_move(&mut self.document, position) || taken
     }
 
     /// Press the primary button at `position` (logical pixels); returns whether the page took it.
@@ -457,39 +606,42 @@ impl GamePage {
     /// Press `button` at `position` (logical pixels); returns whether the page took it.
     pub fn button_press(&mut self, position: Vec2, button: Button) -> bool {
         let pointer = Pointer::mouse(position.x, position.y);
-        self.document
-            .input(
-                PLAYER,
-                Input::PointerDown {
-                    pointer,
-                    button,
-                },
-            )
-            .taken
+        let press = Input::PointerDown {
+            pointer,
+            button,
+        };
+        let taken = self.document.input(PLAYER, press).taken;
+        self.surfaces.press(&mut self.document, position, button, self.modifiers) || taken
     }
 
     /// Release `button` at `position` (logical pixels); returns whether the page took it.
     pub fn button_release(&mut self, position: Vec2, button: Button) -> bool {
         let pointer = Pointer::mouse(position.x, position.y);
-        self.document
-            .input(
-                PLAYER,
-                Input::PointerUp {
-                    pointer,
-                    button,
-                },
-            )
-            .taken
+        let release = Input::PointerUp {
+            pointer,
+            button,
+        };
+        let taken = self.document.input(PLAYER, release).taken;
+        self.surfaces.release(&mut self.document, position, button, self.modifiers) || taken
     }
 
     /// Turn the wheel over the pointer by `delta` logical pixels, positive scrolling down and right; returns whether the
     /// page took it. A panel keeps scrolling that happens over it, also when it has nothing to scroll.
     pub fn wheel(&mut self, delta: Vec2) -> bool {
+        if self.surfaces.wheel(&mut self.document, self.pointer, delta, self.modifiers) {
+            return true;
+        }
         let input = Input::Wheel {
             dx: delta.x,
             dy: delta.y,
         };
         self.document.input(PLAYER, input).taken || self.covers(self.pointer)
+    }
+
+    /// Pinch over the pointer, spreading the fingers by `scale` (above 1 zooms in); returns whether the page took it.
+    pub fn pinch(&mut self, scale: f32) -> bool {
+        let gesture = Gesture::at(self.pointer.x, self.pointer.y).with_scale(scale);
+        self.document.input(PLAYER, Input::Gesture(gesture)).taken
     }
 
     /// Type `text` into the focused field; returns whether the page took it.
@@ -499,12 +651,22 @@ impl GamePage {
         taken
     }
 
-    /// Put `text` over the selection of the field being typed in, as pasting does; returns whether there is one.
+    /// Put `text` over the selection of the field being typed in, as pasting does, or else give it to the surface with
+    /// the keyboard; returns whether either took it.
     pub fn paste(&mut self, text: &str) -> bool {
-        let typing = self.document.editing(PLAYER).is_some();
+        if self.document.editing(PLAYER).is_none() {
+            let surface = self.surfaces.with_keyboard(&self.document, self.pointer);
+            return surface
+                .is_some_and(|surface| self.surfaces.offer(&mut self.document, surface, &SurfaceEvent::Paste(text)));
+        }
         self.document.insert_text(PLAYER, text);
         self.field_editors.edited(&mut self.document);
-        typing
+        true
+    }
+
+    /// Drop the file at `path` on the window, which only surfaces hear of.
+    pub fn drop_file(&mut self, path: &Path) {
+        self.surfaces.file_drop(&mut self.document, path);
     }
 
     /// Press and release the key a browser calls `key` (`"Enter"`, `"Tab"`, `"a"`) with `modifiers` held; returns
@@ -522,8 +684,18 @@ impl GamePage {
         if self.field_editors.key(&mut self.document, &event) {
             return true;
         }
+        let focused = self.surfaces.focused(&self.document);
+        if down && self.surface_key(focused, &event) {
+            return true;
+        }
         let taken = self.document.input(PLAYER, Input::Key(event)).taken;
         self.field_editors.edited(&mut self.document);
+        if !down {
+            self.surfaces.key_up(&mut self.document, &event);
+        } else if !taken {
+            let hovered = self.surfaces.hovered(&self.document, self.pointer);
+            return self.surface_key(hovered, &event);
+        }
         taken
     }
 
@@ -546,7 +718,8 @@ impl GamePage {
             for text in self.pasted.take() {
                 self.paste(&text);
             }
-            self.pasted.set_typing(self.is_typing());
+            let surface = self.surfaces.with_keyboard(&self.document, self.pointer).is_some();
+            self.pasted.set_typing(self.is_typing() || surface);
         }
         let events = self.events.read(&self.document).to_vec();
         if events.is_empty() {
@@ -671,45 +844,80 @@ impl PageBindings {
     }
 }
 
-/// Let fields in `document` copy to and paste from the system.
-fn connect_clipboard(document: &mut Document) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if let Ok(clipboard) = arboard::Clipboard::new() {
-        document.set_clipboard(Some(Box::new(SystemClipboard(clipboard))));
-    }
-    #[cfg(target_arch = "wasm32")]
-    document.set_clipboard(Some(Box::new(BrowserClipboard)));
+/// The clipboard a page's fields and surfaces share: the system's, or one of the page's own where there is none.
+///
+/// Browsers only let a page write theirs; what is pasted there arrives through [`joy_ui::PasteListener`].
+#[derive(Clone, Default)]
+struct PageClipboard(#[cfg(not(target_arch = "wasm32"))] Arc<Mutex<ClipboardStore>>);
+
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Default)]
+struct ClipboardStore {
+    system: Option<arboard::Clipboard>,
+    /// What was copied last, while there is no system clipboard to ask.
+    own: Option<String>,
 }
 
-/// The browser's clipboard, for copying from a page's fields. What is pasted arrives through [`joy_ui::PasteListener`].
-#[cfg(target_arch = "wasm32")]
-struct BrowserClipboard;
+#[cfg(not(target_arch = "wasm32"))]
+impl PageClipboard {
+    fn system() -> Self {
+        Self(Arc::new(Mutex::new(ClipboardStore {
+            system: arboard::Clipboard::new().ok(),
+            own: None,
+        })))
+    }
+
+    fn store(&self) -> MutexGuard<'_, ClipboardStore> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn isolate(&self) {
+        self.store().system = None;
+    }
+
+    fn read(&self) -> Option<String> {
+        let mut store = self.store();
+        match &mut store.system {
+            Some(system) => system.get_text().ok(),
+            None => store.own.clone(),
+        }
+    }
+
+    fn write(&self, text: &str) {
+        let mut store = self.store();
+        match &mut store.system {
+            Some(system) => {
+                if let Err(error) = system.set_text(text) {
+                    log::warn!("Copying failed: {error}");
+                }
+            }
+            None => store.own = Some(text.to_owned()),
+        }
+    }
+}
 
 #[cfg(target_arch = "wasm32")]
-impl ruin::document::Clipboard for BrowserClipboard {
-    fn get_text(&mut self) -> Option<String> {
+impl PageClipboard {
+    fn system() -> Self {
+        Self::default()
+    }
+
+    fn read(&self) -> Option<String> {
         None
     }
 
-    fn set_text(&mut self, text: &str) {
+    fn write(&self, text: &str) {
         joy_ui::write_clipboard(text);
     }
 }
 
-/// The system clipboard, for copying from and pasting into a page's fields.
-#[cfg(not(target_arch = "wasm32"))]
-struct SystemClipboard(arboard::Clipboard);
-
-#[cfg(not(target_arch = "wasm32"))]
-impl ruin::document::Clipboard for SystemClipboard {
+impl ruin::document::Clipboard for PageClipboard {
     fn get_text(&mut self) -> Option<String> {
-        self.0.get_text().ok()
+        self.read()
     }
 
     fn set_text(&mut self, text: &str) {
-        if let Err(error) = self.0.set_text(text) {
-            log::warn!("Copying failed: {error}");
-        }
+        self.write(text);
     }
 }
 
@@ -722,10 +930,11 @@ pub(crate) fn page_viewport(size: Vec2) -> PageViewport {
     }
 }
 
-/// Read a page and what it links, with the engine's fonts available to it.
+/// Read a page and what it links, with the engine's fonts and the page's `clipboard` available to it.
 fn load<Contents: Into<Vec<u8>>, Reason: Display>(
     path: &str,
     mut read: impl FnMut(&str) -> Result<Contents, Reason>,
+    clipboard: &PageClipboard,
 ) -> Result<Document, GamePageError> {
     let (mut document, _) =
         PageFiles::open(path, |file| read(file).map(Into::into).map_err(|reason| reason.to_string())).map_err(
@@ -741,7 +950,7 @@ fn load<Contents: Into<Vec<u8>>, Reason: Display>(
         };
         document.add_font(face.family, face.data.to_vec(), info);
     }
-    connect_clipboard(&mut document);
+    document.set_clipboard(Some(Box::new(clipboard.clone())));
     Ok(document)
 }
 

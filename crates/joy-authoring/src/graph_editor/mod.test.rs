@@ -1,9 +1,8 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Tests for the graph editor: a small editor laid out as tools lay it out, with the library and inspector on a page and
-//! the canvas in egui, driven headlessly: quick-add, wiring, parameter edits with undo and redo, marquee and delete, and
-//! copy and paste.
+//! Tests for the graph editor: a small editor laid out on a page as tools lay it out, driven headlessly: quick-add,
+//! wiring, parameter edits with undo and redo, marquee and delete, and copy and paste.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -19,7 +18,10 @@ use egui::{
     pos2,
     vec2,
 };
-use joy_game_ui::PageModifiers;
+use joy_game_ui::{
+    PageButton,
+    PageModifiers,
+};
 use joy_node_graph::{
     CurvePoint,
     Graph,
@@ -268,7 +270,7 @@ impl Editor {
         }
     }
 
-    /// Build the library and the inspector.
+    /// Build the three panes.
     fn build(&mut self, page: &mut EditorPage) {
         self.host.refresh(&self.session);
         let column = |side: &str, width: f32| {
@@ -281,6 +283,13 @@ impl Editor {
             page::element(ui, "div", "panel", "library", |ui| {
                 self.library.build(ui, fields, &mut self.session, &mut self.canvas, &self.host);
             });
+            let canvas = WINDOW.x - LIBRARY_WIDTH - INSPECTOR_WIDTH;
+            ui.style(&format!(
+                "position: absolute; left: {LIBRARY_WIDTH}px; width: {canvas}px; height: 100%; display: flex"
+            ));
+            page::element(ui, "div", "panel", "graph", |ui| {
+                self.canvas.build(ui, fields, &mut self.session, &self.host);
+            });
             ui.style(&column("right", INSPECTOR_WIDTH));
             page::element(ui, "div", "panel", "inspector", |ui| {
                 self.inspector.build(ui, fields, &mut self.session, &mut self.host);
@@ -289,44 +298,32 @@ impl Editor {
     }
 
     fn ui(&mut self, ui: &mut egui::Ui) {
-        let canvas = Rect::from_min_max(pos2(LIBRARY_WIDTH, 0.0), pos2(WINDOW.x - INSPECTOR_WIDTH, WINDOW.y));
-        ui.scope_builder(egui::UiBuilder::new().max_rect(canvas), |ui| {
-            self.canvas.ui(ui, &mut self.session, &mut self.host);
-        });
         undo_shortcuts(ui, &mut self.session);
         self.events.extend(self.session.take_events());
     }
 }
 
-/// One widget of the accessibility tree.
-struct Widget {
-    label: String,
-    rect: Rect,
-}
-
-/// The editor in a headless egui context under its page: events queue until the next pass, and widgets are found by their
-/// label.
+/// The editor on its page, over a headless egui context that hears the keys the page leaves. Events queue until the next
+/// pass.
 struct Harness {
     page: EditorPage,
     context: egui::Context,
     editor: Editor,
     events: Vec<Event>,
     time: f64,
-    widgets: Vec<Widget>,
 }
 
 fn editor_harness(graph: Graph) -> Harness {
     let context = egui::Context::default();
     joy_ui::theme::apply_editor(&context);
-    context.enable_accesskit();
     let mut harness = Harness {
         page: EditorPage::new(&[]),
         context,
         editor: Editor::new(graph),
         events: Vec::new(),
         time: 0.0,
-        widgets: Vec::new(),
     };
+    harness.page.page().isolate_clipboard();
     harness.run_ok();
     harness
 }
@@ -360,50 +357,55 @@ impl Harness {
         let editor = &mut self.editor;
         let mut output = self.context.run_ui(input, |ui| editor.ui(ui));
         output.textures_delta.clear();
-        let Some(update) = output.platform_output.accesskit_update else { return };
-        self.widgets = update
-            .nodes
-            .iter()
-            .filter_map(|(_, node)| {
-                let bounds = node.bounds()?;
-                Some(Widget {
-                    label: node.label().or_else(|| node.value())?.to_owned(),
-                    rect: Rect::from_min_max(
-                        pos2(bounds.x0 as f32, bounds.y0 as f32),
-                        pos2(bounds.x1 as f32, bounds.y1 as f32),
-                    ),
-                })
-            })
-            .collect();
     }
 
     /// Offers `event` to the page, which is above egui, as the shell does; returns whether it keeps it.
     fn page_takes(&mut self, event: &Event) -> bool {
-        let typing = self.page.is_typing();
         let page = self.page.page();
         match event {
             Event::PointerMoved(at) => page.pointer_move(at.into_page()),
             Event::PointerButton {
                 pos,
-                button: PointerButton::Primary,
-                pressed: true,
+                button,
+                pressed,
                 ..
-            } => page.pointer_press(pos.into_page()),
-            Event::PointerButton {
-                pos,
-                button: PointerButton::Primary,
-                pressed: false,
+            } => {
+                let button = match button {
+                    PointerButton::Secondary => PageButton::Secondary,
+                    PointerButton::Middle => PageButton::Middle,
+                    _ => PageButton::Primary,
+                };
+                if *pressed {
+                    page.button_press(pos.into_page(), button)
+                } else {
+                    page.button_release(pos.into_page(), button)
+                }
+            }
+            // egui's wheel moves the content; the page's moves the view.
+            Event::MouseWheel {
+                delta,
                 ..
-            } => page.pointer_release(pos.into_page()),
-            Event::Text(text) if typing => page.type_text(text),
+            } => page.wheel((-*delta).into_page()),
+            Event::Zoom(scale) => page.pinch(*scale),
+            Event::ModifiersChanged(modifiers) => {
+                page.set_modifiers(held(*modifiers));
+                false
+            }
+            Event::Text(text) => page.type_text(text),
             Event::Key {
                 key,
-                pressed: true,
+                pressed,
                 modifiers,
                 ..
-            } if typing => {
-                let name = if *key == Key::A { "a" } else { key.name() };
-                page.press_key(name, PageModifiers::NONE.with_ctrl(modifiers.command))
+            } => {
+                let name = match key {
+                    Key::ArrowDown => "ArrowDown".to_owned(),
+                    Key::ArrowLeft => "ArrowLeft".to_owned(),
+                    Key::ArrowUp => "ArrowUp".to_owned(),
+                    _ if key.name().len() == 1 => key.name().to_lowercase(),
+                    _ => key.name().to_owned(),
+                };
+                page.key(&name, *pressed, held(*modifiers))
             }
             _ => false,
         }
@@ -452,13 +454,14 @@ impl Harness {
         }
     }
 
-    fn count(&self, label: &str) -> usize {
-        self.widgets.iter().filter(|widget| widget.label == label).count()
+    /// Where the canvas is.
+    fn canvas(&self) -> Rect {
+        self.page.rect("graph-canvas").expect("the canvas is on the page")
     }
 
-    fn rect(&self, label: &str) -> Rect {
-        let widget = self.widgets.iter().find(|widget| widget.label == label);
-        widget.unwrap_or_else(|| panic!("no widget is labeled {label:?}")).rect
+    /// Whether the quick-add menu offers a node type.
+    fn is_offered(&self, node_type: &str) -> bool {
+        self.page.rect(&format!("add:{node_type}")).is_some()
     }
 
     /// Clicks a control of the library or the inspector.
@@ -483,6 +486,15 @@ impl Harness {
     fn page_text(&mut self, name: &str) -> String {
         self.page.page().text(name).unwrap_or_else(|| panic!("no element is called {name}"))
     }
+}
+
+/// egui's modifier keys as the page's: ⌘ is a key of its own there.
+fn held(modifiers: Modifiers) -> PageModifiers {
+    PageModifiers::NONE
+        .with_shift(modifiers.shift)
+        .with_alt(modifiers.alt)
+        .with_ctrl(modifiers.command && !modifiers.mac_cmd)
+        .with_meta(modifiers.mac_cmd)
 }
 
 /// egui's points as the page's.
@@ -568,14 +580,14 @@ fn node_rect(harness: &Harness, node: &str) -> egui::Rect {
 
 /// Empty canvas: right of the graph, inside the canvas.
 fn empty_spot(harness: &Harness) -> Pos2 {
-    let rect = harness.rect("Graph");
+    let rect = harness.canvas();
     pos2(rect.right() - 60.0, rect.bottom() - 60.0)
 }
 
 #[test]
 fn quick_add_adds_a_node_where_it_opened() {
     let mut harness = editor_harness(Graph::new());
-    let at = harness.rect("Graph").center();
+    let at = harness.canvas().center();
     harness.hover_at(at);
     harness.run_ok();
     press(&mut harness, at, PointerButton::Secondary, true);
@@ -586,8 +598,7 @@ fn quick_add_adds_a_node_where_it_opened() {
     // Typing narrows the list; Enter adds the highlighted node.
     harness.text("noise");
     harness.run_ok();
-    assert_eq!(harness.count("Noise"), 1);
-    assert_eq!(harness.count("Combine"), 0);
+    assert!(harness.is_offered("toy.noise") && !harness.is_offered("toy.combine"));
     harness.key_press(Key::Enter);
     harness.run_ok();
     let editor = &harness.editor;
@@ -610,6 +621,26 @@ fn quick_add_adds_a_node_where_it_opened() {
     harness.run_ok();
     assert!(!harness.editor.canvas.is_quick_add_open());
     assert_eq!(harness.editor.session.graph().nodes.len(), 1);
+
+    // Down and Up move through the rows while the search keeps the keyboard, and Left moves in its text: "e" and then "s" before it.
+    harness.key_press(Key::Tab);
+    harness.run_ok();
+    for text in ["e", "s"] {
+        harness.text(text);
+        harness.key_press(Key::ArrowLeft);
+        harness.run_ok();
+    }
+    assert!(harness.is_offered("toy.noise") && !harness.is_offered("toy.shape"), "the search is \"se\"");
+    harness.key_press_modifiers(Modifiers::COMMAND, Key::A);
+    harness.text("generate");
+    harness.run_ok();
+    harness.key_press(Key::ArrowDown);
+    harness.key_press(Key::ArrowDown);
+    harness.key_press(Key::ArrowUp);
+    harness.run_ok();
+    harness.key_press(Key::Enter);
+    harness.run_ok();
+    assert_eq!(harness.editor.session.graph().nodes.last().unwrap().node_type, "toy.shape");
 }
 
 #[test]
@@ -664,8 +695,7 @@ fn wires_connect_between_ports_and_come_off_inputs() {
     drag(&mut harness, from, spot);
     assert!(harness.editor.canvas.is_quick_add_open());
     // Only nodes that take a height are offered (Shape has no inputs).
-    assert_eq!(harness.count("Shape"), 0);
-    assert_eq!(harness.count("Curve"), 1);
+    assert!(harness.is_offered("toy.curve") && !harness.is_offered("toy.shape"));
     harness.text("curve");
     harness.key_press(Key::Enter);
     harness.run_ok();
@@ -837,7 +867,7 @@ fn pins_frames_errors_and_assets() {
     harness.key_press(Key::F);
     harness.run_ok();
     assert_eq!(harness.editor.canvas.zoom(), 1.0);
-    let canvas = harness.rect("Graph");
+    let canvas = harness.canvas();
     assert!(canvas.contains(node_rect(&harness, "n1").center()));
 
     // A failing node shows its error in the node and the inspector.
@@ -863,6 +893,28 @@ fn pins_frames_errors_and_assets() {
     assert!(id.starts_with("image-"));
     assert_eq!(session.document().assets[&id].name, "ridge.png");
     assert!(harness.page_text("inspector").contains("ridge.png"));
+}
+
+#[test]
+fn nodes_are_drawn_where_wires_and_presses_expect_them() {
+    let mut harness = editor_harness(sample_graph());
+    harness.editor.host.failing = Some("n4".into());
+    harness.run_ok();
+    for node in ["n1", "n3", "n4", "n6"] {
+        let drawn = harness.page.rect(&format!("graph:{node}")).unwrap();
+        let expected = node_rect(&harness, node);
+        assert!(drawn.min.distance(expected.min) < 0.5 && drawn.max.distance(expected.max) < 0.5, "{node}: {drawn:?}");
+    }
+    assert!(harness.page.page().problems().is_empty(), "{:?}", harness.page.page().problems());
+
+    // A press on the page's own panels closes the quick-add menu, as one on the canvas does.
+    let at = empty_spot(&harness);
+    click(&mut harness, at);
+    harness.key_press(Key::Tab);
+    harness.run_ok();
+    assert!(harness.editor.canvas.is_quick_add_open());
+    harness.click_control("node-search");
+    assert!(!harness.editor.canvas.is_quick_add_open());
 }
 
 #[test]
@@ -909,7 +961,7 @@ fn the_view_pans_and_zooms_about_the_pointer() {
 
     // Double-clicking a node pins it.
     let at = node_rect(&harness, "n4").center();
-    assert!(harness.rect("Graph").contains(at));
+    assert!(harness.canvas().contains(at));
     harness.hover_at(at);
     harness.run_ok();
     for pressed in [true, false, true, false] {
@@ -922,16 +974,11 @@ fn the_view_pans_and_zooms_about_the_pointer() {
 
 #[test]
 fn a_modifier_drag_pans_even_over_a_node() {
-    use egui::os::OperatingSystem;
-    // ⌘ pans on macOS and Alt elsewhere; the other platform's key leaves a plain left-drag alone, so it moves the node.
-    let cases = [
-        (OperatingSystem::Mac, Modifiers::MAC_CMD | Modifiers::COMMAND, Modifiers::ALT),
-        (OperatingSystem::Windows, Modifiers::ALT, Modifiers::MAC_CMD | Modifiers::COMMAND),
-        (OperatingSystem::Nix, Modifiers::ALT, Modifiers::MAC_CMD | Modifiers::COMMAND),
-    ];
-    for (os, pan, other) in cases {
+    // ⌘ pans on Apple platforms and Alt elsewhere; the other key leaves a plain left-drag alone, so it moves the node.
+    let command = Modifiers::MAC_CMD | Modifiers::COMMAND;
+    for (apple, pan, other) in [(true, command, Modifiers::ALT), (false, Modifiers::ALT, command)] {
         let mut harness = editor_harness(sample_graph());
-        harness.context.set_os(os);
+        harness.editor.canvas.pans_with_command = apple;
         let position = |harness: &Harness| harness.editor.session.graph().node("n1").unwrap().position;
         let start = position(&harness);
         let before = node_rect(&harness, "n1");
@@ -941,15 +988,15 @@ fn a_modifier_drag_pans_even_over_a_node() {
         harness.event(Event::ModifiersChanged(Modifiers::NONE));
         harness.run_ok();
         let panned = node_rect(&harness, "n1");
-        assert!((panned.min - before.min - vec2(80.0, 40.0)).length() < 1.5, "{os:?}: {before:?} → {panned:?}");
-        assert_eq!(position(&harness), start, "{os:?}: panning doesn't move the node");
-        assert_eq!(harness.editor.session.undo_label(), None, "{os:?}: panning isn't an edit");
+        assert!((panned.min - before.min - vec2(80.0, 40.0)).length() < 1.5, "{pan:?}: {before:?} → {panned:?}");
+        assert_eq!(position(&harness), start, "{pan:?}: panning doesn't move the node");
+        assert_eq!(harness.editor.session.undo_label(), None, "{pan:?}: panning isn't an edit");
 
         harness.event(Event::ModifiersChanged(other));
         drag(&mut harness, panned.center(), panned.center() + vec2(80.0, 40.0));
         harness.event(Event::ModifiersChanged(Modifiers::NONE));
         harness.run_ok();
-        assert_ne!(position(&harness), start, "{os:?}: {other:?}-drag moves the node, it doesn't pan");
+        assert_ne!(position(&harness), start, "{pan:?}: {other:?}-drag moves the node, it doesn't pan");
     }
 }
 
@@ -1101,4 +1148,24 @@ fn dropped_images_become_image_nodes_with_their_asset() {
     assert_eq!(session.document().assets[id].mime, "image/png");
     assert_eq!(session.undo_label(), Some("Import cliffs.height.png"));
     assert!(session.is_selected(&node));
+}
+
+#[test]
+fn images_dropped_on_the_window_land_in_the_middle_of_the_canvas() {
+    let mut harness = editor_harness(Graph::new());
+    let folder = std::env::temp_dir().join(format!("joy-graph-drop-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    for (name, contents) in [("ridge.png", "pixels"), ("notes.txt", "words")] {
+        std::fs::write(folder.join(name), contents).unwrap();
+        harness.page.page().drop_file(&folder.join(name));
+    }
+    harness.page.page().drop_file(&folder.join("missing.png"));
+    harness.run_ok();
+    std::fs::remove_dir_all(&folder).unwrap();
+
+    let document = harness.editor.session.document();
+    assert_eq!(document.graph.nodes.len(), 1, "only the image that can be read becomes a node");
+    assert_eq!(document.graph.nodes[0].node_type, "toy.image");
+    assert_eq!(document.assets.values().next().unwrap().name, "ridge.png");
+    assert!(node_rect(&harness, "n1").contains(harness.canvas().center()));
 }

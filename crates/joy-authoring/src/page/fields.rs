@@ -16,10 +16,14 @@ use joy_game_ui::{
     PageUi,
     PageUser,
     SharedFieldEditor,
+    SharedSurface,
 };
 
 use super::controls::name_part;
-use super::images::PageImages;
+use super::images::{
+    PageImages,
+    PagePicture,
+};
 use crate::lab_values::{
     REPAIR_DRAFTS_MESSAGE,
     RejectedDraft,
@@ -59,6 +63,10 @@ pub struct PageFields {
     images: PageImages,
     /// The script editors on the page this frame, by their text areas.
     field_editors: Vec<(PageNode, SharedFieldEditor)>,
+    /// The elements on the page this frame that read input themselves.
+    surfaces: Vec<(PageNode, SharedSurface)>,
+    /// What to put on the clipboard once the frame is built.
+    copied: Option<String>,
     /// What those scripts color, and what the page shows colored.
     highlights: Vec<Rc<ScriptHighlights>>,
     shown_highlights: Vec<Rc<ScriptHighlights>>,
@@ -269,6 +277,22 @@ impl PageFields {
         self.images.show(ui, source, read)
     }
 
+    /// The address, for an `img` or a CSS `url()`, of a picture made of pixels. The page forgets a picture once a frame
+    /// goes by without this call.
+    pub fn picture(&mut self, ui: &mut PageUi<'_>, picture: &PagePicture) -> Option<&str> {
+        self.images.show_picture(ui, picture)
+    }
+
+    /// Put `text` on the clipboard. Browsers allow it only soon after the key press or click that asked for it.
+    pub fn copy(&mut self, text: String) {
+        self.copied = Some(text);
+    }
+
+    /// Let `surface` hear all pointer and keyboard input over the element `node` while it is on the page.
+    pub fn add_surface(&mut self, node: PageNode, surface: SharedSurface) {
+        self.surfaces.push((node, surface));
+    }
+
     /// Give the control called `name` the keyboard at the end of this frame's build.
     pub fn request_focus(&mut self, name: &str) {
         self.focus = Some(name.to_owned());
@@ -288,9 +312,14 @@ impl PageFields {
         self.highlights.push(highlights);
     }
 
-    /// Hand the page the script editors that were built, and their colors when those changed.
+    /// Hand the page the script editors and surfaces that were built, what was copied, and the scripts' colors when those
+    /// changed.
     pub(super) fn end_frame(&mut self, page: &mut GamePage) {
         page.set_field_editors(std::mem::take(&mut self.field_editors));
+        page.set_surfaces(std::mem::take(&mut self.surfaces));
+        if let Some(text) = self.copied.take() {
+            page.copy_text(&text);
+        }
         let highlights = std::mem::take(&mut self.highlights);
         let unchanged = (highlights.len() == self.shown_highlights.len())
             && highlights.iter().zip(&self.shown_highlights).all(|(new, shown)| Rc::ptr_eq(new, shown));
@@ -321,7 +350,7 @@ impl PageFields {
     }
 
     /// Whether the author pressed outside `node`, or Escape, since the last frame: what closes a popover.
-    pub(super) fn dismissed(&self, ui: &mut PageUi<'_>, node: PageNode) -> bool {
+    pub(crate) fn dismissed(&self, ui: &mut PageUi<'_>, node: PageNode) -> bool {
         let inside = self.events_on(ui, node).iter().filter(|event| is_press(event)).count();
         let presses = self.events.iter().filter(|event| is_press(event)).count();
         let escape = |event: &PageEvent| {

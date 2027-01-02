@@ -22,7 +22,6 @@ use joy_engine::egui::{
     Key,
     PointerButton,
     Pos2,
-    pos2,
     vec2,
 };
 use joy_engine::node_graph::io::read_zip;
@@ -80,8 +79,6 @@ impl Drop for Folder {
 struct Harness {
     shell: HeadlessShell,
     tool: MaterialLab,
-    /// Accessible egui widgets from the last frame, in the page's slots: name and bounds.
-    widgets: Vec<(String, egui::Rect)>,
 }
 
 impl Harness {
@@ -95,11 +92,9 @@ impl Harness {
         let mut harness = Harness {
             shell: HeadlessShell::new_or_skip(options)?,
             tool,
-            widgets: Vec::new(),
         };
         harness.tool.editor.evaluation_limit = Some(EVALUATION_LIMIT);
         harness.shell.start(&mut harness.tool).expect("the tool starts");
-        harness.shell.ui_context().enable_accesskit();
         harness.settle();
         Some(harness)
     }
@@ -116,21 +111,7 @@ impl Harness {
             events,
             ..Default::default()
         };
-        let output = self.shell.step_with_ui(&mut self.tool, input).expect("the frame runs");
-        let Some(update) = output.accesskit_update else { return };
-        self.widgets = update
-            .nodes
-            .iter()
-            .filter_map(|(_, node)| {
-                let bounds = node.bounds()?;
-                let rect = egui::Rect::from_min_max(
-                    pos2(bounds.x0 as f32, bounds.y0 as f32),
-                    pos2(bounds.x1 as f32, bounds.y1 as f32),
-                );
-                // Text reports itself as a value.
-                Some((node.label().or_else(|| node.value())?.to_owned(), rect))
-            })
-            .collect();
+        self.shell.step_with_ui(&mut self.tool, input).expect("the frame runs");
     }
 
     fn frames(&mut self, count: usize) {
@@ -151,14 +132,9 @@ impl Harness {
         self.frames(2);
     }
 
-    /// Where a page control (by its name) or an egui widget (by its label) is.
+    /// Where a page control is.
     fn rect(&self, name: &str) -> Option<egui::Rect> {
-        let on_page = self.tool.page.as_ref().and_then(|page| page.rect(name)).filter(egui::Rect::is_positive);
-        on_page.or_else(|| self.widget(name))
-    }
-
-    fn widget(&self, name: &str) -> Option<egui::Rect> {
-        self.widgets.iter().find(|(label, rect)| label == name && rect.is_positive()).map(|(_, rect)| *rect)
+        self.tool.page.as_ref().and_then(|page| page.rect(name)).filter(egui::Rect::is_positive)
     }
 
     /// The text of the page element called `name`.
@@ -172,10 +148,7 @@ impl Harness {
     }
 
     fn expect_rect(&self, name: &str) -> egui::Rect {
-        self.rect(name).unwrap_or_else(|| {
-            let names: Vec<_> = self.widgets.iter().map(|(label, _)| label.as_str()).collect();
-            panic!("no widget named {name:?}; have {names:?}")
-        })
+        self.rect(name).unwrap_or_else(|| panic!("nothing on the page is named {name:?}"))
     }
 
     fn click_named(&mut self, name: &str) {
@@ -322,9 +295,10 @@ fn layers_edit_delete_undo_and_wire_in_through_the_graph() {
     assert_eq!(harness.counts(), (6, 5));
 
     // Quick-add a Wetness layer, then wire it in between Dirt and the output.
-    let graph = harness.expect_rect("Graph");
+    let graph = harness.expect_rect("graph-canvas");
     harness.click(graph.left_top() + vec2(60.0, 90.0), PointerButton::Secondary);
     assert!(harness.tool.editor.canvas.is_quick_add_open());
+    harness.capture("quick-add");
     harness.type_text("wetness");
     harness.key(Key::Enter, Modifiers::NONE);
     assert_eq!(harness.counts(), (7, 5));
@@ -372,7 +346,7 @@ fn page_panels_add_and_edit_nodes_without_typing_into_the_graph() {
     assert_eq!(harness.counts(), (nodes, edges));
 
     // A node dragged out of the library lands where it is dropped.
-    let drop = harness.expect_rect("Graph").left_top() + vec2(120.0, 120.0);
+    let drop = harness.expect_rect("graph-canvas").left_top() + vec2(120.0, 120.0);
     harness.drag(harness.expect_rect(&format!("node:{}", node_type::CURVE)).center(), drop);
     harness.settle();
     assert_eq!(harness.counts(), (nodes + 1, edges));
@@ -391,6 +365,14 @@ fn page_panels_add_and_edit_nodes_without_typing_into_the_graph() {
     harness.key(Key::Z, Modifiers::COMMAND);
     assert_eq!(points(&harness), before);
     harness.capture("curve");
+
+    // Nor do keys reach it under a dialog.
+    let selected = harness.tool.editor.canvas.node_screen_rect(&curve).unwrap().center();
+    harness.click(selected, PointerButton::Primary);
+    harness.click_named("shortcuts");
+    harness.frame(vec![Event::PointerMoved(selected)]);
+    harness.key(Key::Delete, Modifiers::NONE);
+    assert_eq!(harness.counts(), (nodes + 1, edges));
 }
 
 #[test]

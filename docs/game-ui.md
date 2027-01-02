@@ -100,6 +100,8 @@ Input goes from the top layer down: egui, the page, then gameplay. An element un
 
 A field that needs keys of its own, such as a code editor's Tab, takes a `FieldEditor` through `GamePage::set_field_editors`. It sees each key press before the field does, and hears when the text changed. `GamePage::highlight` colors ranges of a field's text for the style sheet's `::highlight(name)` rules. Keep those rules in a sheet of their own, smaller than 2 KB: Ruin 0.222 shares larger sheets between open pages and loses their highlight names, so only the first page would have its colors.
 
+An element that is more like a canvas than a control, such as a map or a node graph, takes a `PageSurface` through `GamePage::set_surfaces`. It hears every button, hovering, the wheel, keys going down and up, pastes, and dropped files, in the order they arrive, and keeps hearing a drag that leaves it. It has the keyboard once it is pressed, and while the pointer is over it for keys that nothing else uses, but never while a field is being typed in.
+
 Links (`<a href="…">`) open in the same tab in browsers. Native builds log and ignore them.
 
 ## Editing and Testing
@@ -110,7 +112,7 @@ Tests can require `GamePage::problems()` to be empty, read elements with `text` 
 ## Current Limits
 - One page per app. Put a game's screens in one document and switch them with `data-if` or classes.
 - Gamepads do not move focus through pages yet.
-- Native builds copy and paste in page fields; in browsers, page text fields do not open the on-screen keyboard or reach the clipboard.
+- In browsers, page text fields do not open the on-screen keyboard.
 
 ## Size and Licensing
 The feature is opt-in because of its download cost: it added 11.5 MB to SPACE SCUFFLES' browser build, or 4.5 MB gzipped (4.6 to 9.0 MB). Nearly all of it is Ruin's CSS, layout, and paint code, which has no switches to leave parts out; its Inter font is about 0.3 MB of the gzipped size. Builds without the feature link none of it.

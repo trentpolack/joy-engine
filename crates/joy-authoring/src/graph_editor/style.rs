@@ -1,33 +1,15 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Drawing helpers the editor's widgets share: port colors that read on every theme, captions, and fonts.
+//! Colors the editor's parts share: port and category colors that read on every theme.
 
-use egui::{
-    Color32,
-    FontId,
-    Ui,
-};
+use egui::Color32;
 
 use joy_node_graph::{
     NodeRegistry,
     ParamColor,
 };
-use joy_ui::theme::{
-    active_palette,
-    colors,
-    layout,
-    text_styles,
-};
-
-/// Letter spacing of captions.
-const CAPTION_SPACING: f32 = 1.0;
-
-/// Opacity of hints against muted text.
-const FAINT_OPACITY: f32 = 0.75;
-
-/// Opacity of the shadow under nodes.
-const SHADOW_OPACITY: f32 = 0.35;
+use joy_ui::theme::colors;
 
 /// An opaque color from a `0xRRGGBB` number, as hosts register port colors.
 pub(crate) fn hex(rgb: u32) -> Color32 {
@@ -40,22 +22,6 @@ pub(crate) fn with_opacity(color: Color32, opacity: f32) -> Color32 {
     let [red, green, blue, alpha] = color.to_srgba_unmultiplied();
     let alpha = (f32::from(alpha) * opacity.clamp(0.0, 1.0)).round() as u8;
     Color32::from_rgba_unmultiplied(red, green, blue, alpha)
-}
-
-/// A veil over the canvas for grids and guides: white on the dark palettes, black on the light one.
-pub(crate) fn tint(opacity: f32) -> Color32 {
-    let base = if active_palette().dark { Color32::WHITE } else { Color32::BLACK };
-    with_opacity(base, opacity)
-}
-
-/// Hints and placeholders: a step quieter than muted text.
-pub(crate) fn faint() -> Color32 {
-    with_opacity(colors::muted(), FAINT_OPACITY)
-}
-
-/// The shadow under a node.
-pub(crate) fn shadow() -> Color32 {
-    with_opacity(Color32::BLACK, SHADOW_OPACITY)
 }
 
 /// The color of wires and dots for a port type: the color the host registered, adjusted until it stands out from the
@@ -151,33 +117,6 @@ fn contrast(color: Color32, background: Color32) -> f32 {
 pub(crate) fn color32(color: ParamColor) -> Color32 {
     let byte = |v: f64| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
     Color32::from_rgb(byte(color[0]), byte(color[1]), byte(color[2]))
-}
-
-/// Regular text at a size.
-pub(crate) fn body(size: f32) -> FontId {
-    FontId::proportional(size)
-}
-
-/// Emphasized text at a size, in the engine's bold face.
-pub(crate) fn strong(size: f32) -> FontId {
-    FontId::new(size, text_styles::strong_family())
-}
-
-/// A spaced uppercase caption (the quick-add popup's category headings), in `color`.
-pub(crate) fn caption(ui: &mut Ui, text: &str, color: Color32) -> egui::Response {
-    let style = text_styles::caption();
-    // Contexts that never applied the editor look (some tests) have no such style.
-    let font = ui.style().text_styles.get(&style).cloned();
-    let font_id = font.unwrap_or_else(|| FontId::proportional(layout::TYPE_SM));
-    let mut job = egui::text::LayoutJob::default();
-    let format = egui::TextFormat {
-        font_id,
-        color,
-        extra_letter_spacing: CAPTION_SPACING,
-        ..Default::default()
-    };
-    job.append(&text.to_uppercase(), 0.0, format);
-    ui.label(job)
 }
 
 #[cfg(test)]

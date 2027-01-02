@@ -1,7 +1,7 @@
 # Rust Authoring Kit
 The authoring kit is what FORM EDITOR, JOYFX EDITOR, MATERIAL LAB, and Joy Editor build their interfaces from. It is the `joy-authoring` crate (platform layer), reached through the engine's `development` module with the facade's `authoring` feature (which the editor and tools enable; games never do, so their builds carry no file dialogs or authoring widgets), and includes the [`AuthoringTool`](../crates/joy-authoring/src/authoring_tool.rs) hosting contract, so tools depend only on `joy-engine`.
 
-Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md). egui draws only what the page leaves a space for: the node graph canvas and a viewport's pointer input. New tool UI belongs on the page.
+Interfaces are HTML and CSS, drawn by the engine's [game UI](game-ui.md). egui only reads a viewport's pointer input, in a space the page leaves, and draws MATERIAL LAB's channel images and flat view. New tool UI belongs on the page.
 
 Keep tool UI in modules separate from document and model logic; the kit follows the same split (`lab_values.rs` holds the UI-free rules behind the page's number fields), so a UI technology change touches only UI modules.
 
@@ -28,10 +28,11 @@ Some(self.page.page())
 ```
 
 - **Names.** Every control takes a name, unique within the page, which becomes its element's `id`. Style sheets, `EditorPage::rect`, and tests find it by that name.
-- **Slots.** The page covers egui, so menus and dialogs draw over graphs and viewports. `page::slot` leaves a space for one and returns where it was drawn, in logical points; input there passes through the page.
+- **Slots.** The page covers egui, so menus and dialogs draw over viewports. `page::slot` leaves a space for one and returns where it was drawn, in logical points; input there passes through the page.
 - **Styles.** [`assets/editor.css`](../crates/joy-authoring/assets/editor.css) holds the shared look. Its colors are `--joy-color-<name>` properties set from the active palette, so use those in a tool's own sheet and every theme works. A host loads the sheets of all its tools together, so start a tool's class names with the tool's name.
 - **Standalone and hosted.** A tool builds its panels in `AuthoringTool::build_page` and its document actions in `build_toolbar`. Joy Editor calls both for the active tab; standalone, the tool owns the `EditorPage` and calls them itself, with its header around them.
-- **Pictures.** `PageFields::image` gives the page a picture that a document carries, such as a texture map, and drops it once the page stops showing it.
+- **Pictures.** `PageFields::image` gives the page a picture that a document carries, such as a texture map, and `PageFields::picture` one made of pixels (`PagePicture`). The page drops either once it stops showing it.
+- **Raw input.** `PageFields::add_surface` gives an element every button, the wheel, keys, and pastes as they arrive ([`PageSurface`](game-ui.md#input)), as the node graph's canvas needs. `PageFields::copy` puts text on the clipboard.
 
 ## Look
 `runtime::theme::apply_editor(ctx)` applies the editor/lab preset to an egui context, and editor pages take their colors from the same active palette. Its values come from two editable assets: [`assets/ui/theme-default.json`](../assets/ui/theme-default.json) owns game/editor palettes, syntax colors, and font choices; [`assets/ui/layout.json`](../assets/ui/layout.json) owns shared type sizes, spacing, corners, borders, and control heights. Cargo generates the Rust constants when either file changes, for native and WebAssembly builds. Edit the JSON and rebuild; no separate generation command or duplicated Rust values are needed. Invalid values stop the build with the asset and field name.

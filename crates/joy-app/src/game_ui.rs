@@ -288,6 +288,12 @@ mod enabled {
             event: &egui::Event,
         ) -> Option<Option<egui::Event>> {
             let logical = |position: egui::Pos2| joy_core::math::Vec2::new(position.x, position.y);
+            let held = |modifiers: egui::Modifiers| {
+                PageModifiers::NONE
+                    .with_shift(modifiers.shift)
+                    .with_alt(modifiers.alt)
+                    .with_ctrl(modifiers.ctrl || modifiers.command)
+            };
             match *event {
                 egui::Event::PointerMoved(position) => {
                     let beneath = self.pointer.owner() == Some(PointerLayer::Beneath);
@@ -343,11 +349,15 @@ mod enabled {
                     modifiers,
                     ..
                 } if !context.egui_wants_keyboard_input() => {
-                    let held = PageModifiers::NONE
-                        .with_shift(modifiers.shift)
-                        .with_alt(modifiers.alt)
-                        .with_ctrl(modifiers.ctrl || modifiers.command);
-                    page.key(&browser_key_name(key, modifiers.shift), pressed, held).then_some(None)
+                    page.key(&browser_key_name(key, modifiers.shift), pressed, held(modifiers)).then_some(None)
+                }
+                egui::Event::ModifiersChanged(modifiers) => {
+                    page.set_modifiers(held(modifiers));
+                    None
+                }
+                egui::Event::Zoom(scale) => {
+                    let beneath = self.pointer.owner() == Some(PointerLayer::Beneath);
+                    (!beneath && page.pinch(scale)).then_some(None)
                 }
                 _ => None,
             }

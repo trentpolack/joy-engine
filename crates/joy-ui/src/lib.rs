@@ -3,9 +3,9 @@
 
 //! Joy Engine UI: the egui layer drawn over the rendered scene on native windows and browser canvases, the Joy visual
 //! [`theme`], and the display metrics ([`Viewport`], [`display_scale`]) that layout, picking, and painting share. Game and
-//! editor interfaces are pages (`joy-game-ui`); egui draws the development tools and the node graph canvas.
+//! editor interfaces are pages (`joy-game-ui`); egui draws the development tools.
 //! Browsers translate DOM input into egui events themselves, because egui-winit's pinned release does not build for
-//! WebAssembly. [`fonts`] holds the bundled typefaces. [`ui_layout`] draws egui content in a region another layout placed.
+//! WebAssembly. [`fonts`] holds the bundled typefaces.
 
 mod display;
 mod egui_layer;
@@ -14,7 +14,6 @@ mod linear_composite;
 pub mod theme;
 #[cfg(test)]
 mod theme_build;
-pub mod ui_layout;
 #[cfg(target_arch = "wasm32")]
 mod web_input;
 #[cfg(target_arch = "wasm32")]
@@ -39,6 +38,14 @@ pub use linear_composite::{
     LinearComposite,
     clear_interface,
 };
+
+/// Whether the program runs on an Apple platform, in a browser or not, where ⌘ is the key that Ctrl is elsewhere.
+pub fn is_apple_platform() -> bool {
+    #[cfg(target_arch = "wasm32")]
+    return web_input::apple_platform();
+    #[cfg(not(target_arch = "wasm32"))]
+    return cfg!(target_vendor = "apple");
+}
 
 // The browser clipboard for the game UI layer's fields.
 #[cfg(target_arch = "wasm32")]

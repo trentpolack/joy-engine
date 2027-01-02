@@ -105,7 +105,7 @@ Move code into the engine (the engine crate that owns it) when it is stable beha
 - Always aim to build out the core engine (`crates/`) with functionality that can benefit all current and future projects.
 - Keep a consistent DPI/resolution for projects; ensure the 3D scene and HUD/UI elements have the proper scale for standard or high DPI displays. A higher resolution/DPI should not materially change how much the player can see.
 - Aim for quality rendering; stylized does not have to mean compromised fidelity or effects.
-- Games and previews render through Joy Engine. Draw game and editor interfaces as HTML and CSS pages ([Game UI](docs/game-ui.md)). egui is being phased out, so keep it to the development tools and the node graph canvas; keep web page infrastructure separate from simulation and rendering.
+- Games and previews render through Joy Engine. Draw game and editor interfaces as HTML and CSS pages ([Game UI](docs/game-ui.md)). egui is being phased out, so keep it to the development tools; keep web page infrastructure separate from simulation and rendering.
 - Browser rendering targets WebGPU with a WebGL 2 fallback. Native rendering uses the engine's wgpu backend selection.
 - Favor explicit ownership, small modules, and clear state transitions. Use object-oriented patterns when they improve clarity, but do not force them where a simpler functional or data-driven shape is clearer.
 - Keep code clear, well-formatted, and documented (in-line/commented).

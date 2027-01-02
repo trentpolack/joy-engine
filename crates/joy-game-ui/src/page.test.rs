@@ -203,3 +203,78 @@ fn regions_built_from_code_report_presses_and_survive_a_reload() {
     assert_eq!(page.text("panel").as_deref(), Some("Lamp"));
     assert_eq!(page.build("missing", |_| ()), None);
 }
+
+/// A surface that writes down what it hears and uses every key but Escape.
+#[derive(Default)]
+struct Notebook(Vec<String>);
+
+impl crate::PageSurface for Notebook {
+    fn input(&mut self, _page: &mut Document, event: &SurfaceEvent<'_>) -> bool {
+        self.0.push(match event {
+            SurfaceEvent::Move {
+                at,
+            } => format!("move {} {}", at.x, at.y),
+            SurfaceEvent::Press {
+                button,
+                modifiers,
+                ..
+            } => format!("press {button:?}{}", if modifiers.alt { " with Alt" } else { "" }),
+            SurfaceEvent::Release {
+                button,
+                ..
+            } => format!("release {button:?}"),
+            SurfaceEvent::Wheel {
+                delta,
+                ..
+            } => format!("wheel {} {}", delta.x, delta.y),
+            SurfaceEvent::Key(key) => format!("{} {}", if key.down { "down" } else { "up" }, key.key),
+            SurfaceEvent::Paste(text) => format!("paste {text}"),
+            SurfaceEvent::FileDrop(path) => format!("file {}", path.display()),
+            SurfaceEvent::Cancel => "cancel".to_owned(),
+        });
+        !matches!(event, SurfaceEvent::Key(key) if key.key == "Escape")
+    }
+}
+
+#[test]
+fn a_surface_hears_every_button_and_the_keys_nothing_else_uses() {
+    const MARKUP: &str = r#"<style>body { margin: 0 } #map { width: 200px; height: 100px }</style>
+<div id="map" tabindex="0"><i id="pin">x</i></div><input id="name"><button id="buy">BUY</button>"#;
+    let mut page = GamePage::open(PAGE_PATH, |_| Ok::<_, String>(MARKUP)).expect("the page opens");
+    page.isolate_clipboard();
+    page.layout(WINDOW);
+    let notebook = Rc::new(RefCell::new(Notebook::default()));
+    let map = page.document.element_by_id("map").expect("the map is on the page");
+    page.set_surfaces(vec![(map, notebook.clone())]);
+    let heard = || std::mem::take(&mut notebook.borrow_mut().0);
+
+    // A drag keeps going to the surface past its edge, until the last button is up.
+    page.set_modifiers(PageModifiers::NONE.with_alt(true));
+    assert!(page.button_press(Vec2::new(5.0, 5.0), Button::Secondary));
+    page.set_modifiers(PageModifiers::NONE);
+    assert!(page.pointer_move(EMPTY));
+    assert!(page.button_release(EMPTY, Button::Secondary));
+    assert!(!page.pointer_move(EMPTY) && !page.button_press(EMPTY, Button::Middle));
+    assert_eq!(heard(), ["press Secondary with Alt", "move 390 290", "release Secondary"]);
+
+    // The press gave it the keyboard, which it keeps from the page; what it leaves goes on.
+    assert!(page.press_key("Tab", PageModifiers::NONE));
+    assert_eq!(page.focused().as_deref(), Some("map"));
+    assert!(!page.press_key("Escape", PageModifiers::NONE));
+    assert_eq!(heard(), ["down Tab", "up Tab", "down Escape", "up Escape"]);
+    page.copy_text("copied");
+    assert!(page.press_key("v", PageModifiers::NONE.with_ctrl(true)));
+    assert_eq!(heard(), ["paste copied", "up v"]);
+
+    // A field being typed in has the keys, wherever the pointer is.
+    click(&mut page, "name");
+    page.pointer_move(Vec2::new(5.0, 5.0));
+    page.press_key("Delete", PageModifiers::NONE);
+    assert!(page.type_text("a") && page.paste("b"));
+    assert_eq!(heard(), ["move 5 5", "up Delete"]);
+
+    // Otherwise the pointer over a surface is enough, and the wheel there is its own.
+    page.document.focus(PLAYER, None, FocusFrom::Script);
+    assert!(page.press_key("Delete", PageModifiers::NONE) && page.wheel(Vec2::new(0.0, 12.0)));
+    assert_eq!(heard(), ["down Delete", "up Delete", "wheel 0 12"]);
+}

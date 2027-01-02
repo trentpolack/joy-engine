@@ -16,6 +16,7 @@
 mod field_editor;
 mod layer;
 mod page;
+mod surface;
 mod value;
 
 pub use field_editor::{
@@ -28,6 +29,11 @@ pub use page::{
     PageAction,
     PageLayer,
     PageRect,
+};
+pub use surface::{
+    PageSurface,
+    SharedSurface,
+    SurfaceEvent,
 };
 pub use value::PageValue;
 
@@ -49,11 +55,17 @@ pub use ruin::document::{
     User as PageUser,
 };
 
-/// A mouse button, for driving pages from tests and tools.
+/// A mouse button, for surfaces and for driving pages from tests and tools.
 pub use ruin::document::Button as PageButton;
 
-/// Modifier keys held with a key press, for driving pages from tests and tools.
+/// Modifier keys held with input, for surfaces and for driving pages from tests and tools.
 pub use ruin::document::Modifiers as PageModifiers;
+
+/// A picture a page shows from pixels rather than from a file ([`PageDocument::set_image`]).
+pub use ruin::image::Image as PageImage;
+
+/// Which of a page's text is drawn from outlines that stay sharp when they are scaled ([`PageDocument::set_text_fields`]).
+pub use ruin::text::TextFields as PageTextFields;
 
 /// The vocabulary of [`PageUi`]'s widgets: what they return and the options they take.
 pub use ruin::im::{

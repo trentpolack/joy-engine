@@ -7,7 +7,7 @@
 //! [`PageUi`] and this module's controls. The look lives in `assets/editor.css`, whose colors come from the active
 //! [`Palette`], plus a style sheet of the application's own.
 //!
-//! The page is drawn over egui. What still draws with egui or the renderer (a viewport, a node graph)
+//! The page is drawn over egui. What still draws with egui or the renderer (a viewport)
 //! goes into a [`slot`] the page leaves and reads its place with [`EditorPage::rect`]. Menus and dialogs then cover it.
 //!
 //! Every control takes a name, which becomes its element's `id`: style sheets, [`EditorPage::rect`], and tests find it by
@@ -26,7 +26,6 @@ use joy_game_ui::{
 };
 use joy_ui::theme::Palette;
 
-pub(crate) use controls::page_size;
 pub use controls::{
     Action,
     DialogChoice,
@@ -57,12 +56,17 @@ pub use controls::{
     theme_menu,
     toggle,
 };
+pub(crate) use controls::{
+    page_size,
+    shortcut_letter,
+};
 pub use fields::{
     DraftEvent,
     DraftField,
     PageFields,
     TextField,
 };
+pub use images::PagePicture;
 pub use joy_game_ui::{
     PageResponse,
     PageUi,

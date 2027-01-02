@@ -423,27 +423,27 @@ impl MaterialLab {
 
     /// Everything a window of the tool's own shows.
     fn build_window(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, context: &egui::Context) {
-        self.editor.begin_page(ui, fields);
+        self.editor.begin_page(fields);
         self.build_header(ui, fields, context);
         self.build_project_bar(ui, fields);
-        self.build_workbench(ui, fields, context);
+        self.build_workbench(ui, fields);
         self.build_unsaved_dialog(ui);
     }
 
     /// The panes, the status bar, and the editor's dialogs, wherever the tool runs.
-    fn build_workbench(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, context: &egui::Context) {
+    fn build_workbench(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         ui.class("material-lab").id("material-lab").element("div", |ui| {
             self.layout.build(
                 ui,
                 fields,
                 &mut self.editor,
                 |ui, fields, editor| editor.build_nodes_pane(ui, fields),
-                |ui, _, editor| editor.build_graph_pane(ui),
+                |ui, fields, editor| editor.build_graph_pane(ui, fields),
                 |ui, fields, editor| editor.build_side_pane(ui, fields),
             );
             let warning = self.recovery.as_ref().and_then(Recovery::warning).map(str::to_owned);
             self.editor.build_status_bar(ui, warning.as_deref());
-            self.editor.build_dialogs(ui, context);
+            self.editor.build_dialogs(ui);
         });
     }
 
@@ -644,9 +644,9 @@ impl AuthoringTool for MaterialLab {
         }
     }
 
-    fn build_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, context: &egui::Context) {
-        self.editor.begin_page(ui, fields);
-        self.build_workbench(ui, fields, context);
+    fn build_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, _context: &egui::Context) {
+        self.editor.begin_page(fields);
+        self.build_workbench(ui, fields);
     }
 
     fn preview_state(&self) -> Option<ToolPreviewState> {

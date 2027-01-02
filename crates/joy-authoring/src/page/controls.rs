@@ -7,6 +7,7 @@
 use joy_game_ui::{
     PageEventKind,
     PageKey,
+    PageKeyEvent,
     PageNode,
     PageResponse,
     PageUi,
@@ -536,4 +537,14 @@ pub(super) fn name_part(ui: &mut PageUi<'_>, node: PageNode, path: &[usize], nam
     }
     set_attribute(ui, at, "id", Some(name));
     Some(at)
+}
+
+/// The Latin letter of a shortcut, from the key's place on layouts that type another script.
+pub(crate) fn shortcut_letter(key: &PageKeyEvent<'_>) -> Option<char> {
+    let single = |text: &str| {
+        let mut characters = text.chars();
+        characters.next().filter(|letter| letter.is_ascii_alphabetic() && characters.next().is_none())
+    };
+    let letter = single(key.key).or_else(|| key.code.strip_prefix("Key").and_then(single))?;
+    Some(letter.to_ascii_lowercase())
 }

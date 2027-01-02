@@ -2,8 +2,7 @@
 // Licensed under the MIT License.
 
 //! Every node type by category, searchable. Click adds a node at the middle of the canvas; drag drops it where you let
-//! go. The canvas is egui's and never hears a drag that began on the page, so the library follows the drag itself and
-//! hands the canvas the drop.
+//! go. A drag belongs to the row it began on, so the library follows it itself and hands the canvas the drop.
 
 use super::EditorHost;
 use super::canvas::GraphCanvas;
