@@ -44,8 +44,10 @@ fn the_content_browser_opens_searches_filters_and_creates_assets() {
         return;
     };
     let workspace = sample_workspace();
+    // In full path order the trials folder splits track and yard into two groups with the same heading.
+    workspace.write("projects/demo/assets/levels/trials/loop.joylevel", &level_text("Loop"));
     let mut driver = Driver::with_shell(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
-    assert_eq!(driver.app.workspace().files().len(), 4);
+    assert_eq!(driver.app.workspace().files().len(), 5);
     assert!(driver.is_shown("open-first") && status(&driver).contains("Project opened"));
     driver.capture("workspace-empty");
 
@@ -64,6 +66,8 @@ fn the_content_browser_opens_searches_filters_and_creates_assets() {
     driver.click("filter-toggle");
     driver.click("filter:joylevel");
     assert!(driver.is_shown("row:assets/levels/yard.joylevel") && !driver.is_shown("row:assets/form/pillar.form"));
+    assert!(driver.is_shown("row:assets/levels/trials/loop.joylevel"));
+    assert_eq!(driver.text("files").matches("assets/").count(), 2, "one heading per level folder");
     driver.click("filter:form");
     assert!(driver.is_shown("row:assets/form/pillar.form") && !driver.is_shown("row:assets/effects/spark.joyfx"));
     driver.capture("workspace-filter");

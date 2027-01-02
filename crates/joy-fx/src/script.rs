@@ -24,33 +24,7 @@ use joy_core::math::deterministic;
 
 use crate::constants::ParticleValueKind;
 
-/// Writable per-particle scalar fields, in storage order.
-pub const PARTICLE_FIELDS: [&str; 24] = [
-    "x",
-    "y",
-    "z",
-    "vx",
-    "vy",
-    "vz",
-    "ax",
-    "ay",
-    "az",
-    "drag",
-    "size",
-    "rotation",
-    "spin",
-    "r",
-    "g",
-    "b",
-    "alpha",
-    "lightIntensity",
-    "lightRange",
-    "lifetime",
-    "u0",
-    "u1",
-    "u2",
-    "u3",
-];
+pub use crate::particle_effect::PARTICLE_FIELDS;
 
 /// Read-only script inputs supplied by the simulation, in storage order after [`PARTICLE_FIELDS`].
 pub const PARTICLE_INPUTS: [&str; 13] = [

@@ -33,6 +33,7 @@ This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR
 - Added `HeadlessOptions::development` and `HeadlessShell::dev_tools`, for tests and captures with the tools on, and `InputManager::was_touched` and `focused`, which games read from egui before.
 
 ### Editors
+- Joy Editor's Content Browser now groups each folder's files under one heading, fixing a duplicate widget ID warning that repeated every frame when subfolders split the list.
 - Restored the HTML and CSS look of Joy Editor, FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB, and began phasing out egui: their headers, toolbars, panels, inspectors, menus, and dialogs are now pages with shared style sheets. Nothing in an editor draws with egui anymore. See [Rust Authoring Kit](docs/rust-authoring.md).
 - **Breaking:** removed the egui widgets and layout these pages replaced, which nothing here uses anymore: from `development`, `components`, `NumberField`, `ScalarControl`, `ComponentGroup`, `ColorControl`, `NumericDrafts`, `choice_control`, `seed_control`, `toggle_control`, the `editor_shell` chrome, the egui forms of `PanelLayout`, `NodeInspector`, and `LibraryPanel`; from `runtime`, `hud_paint`, `hud_text`, and `ui_layout`. Use the `development::page` controls in editors and [Game UI](docs/game-ui.md) in games.
 - **Breaking:** `ScriptEditor` moved from egui onto the page, in every editor that has one. `ScriptEditor::new` takes only its syntax, and `show` builds the editor into a page with the page's fields and the name of its text area. Highlighting, completion, hover documentation, diagnostics, line editing, and undo work as before, except that pasting text or typing a comment no longer opens completion, so Enter starts a line there. Read-only views and `token_color`, which nothing here used, are gone.
@@ -51,6 +52,9 @@ This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR
 - Added `ScriptSyntax::form_dialect` for script languages built on FORM's syntax.
 - FORM EDITOR's studio lighting moved into `rendering` for every material preview to share, and its own copy is gone.
 - FORM exposes `form_noise`, `is_material_name`, `DEFAULT_MATERIAL_NAME`, `DOCUMENT_MATERIALS`, and `MATERIAL_NAME_LENGTH`, so tools use FORM's own rules.
+
+### Particle Effects
+- Unified JOYFX script field names and particle reads and writes in one ordered list, preserving all 24 script slots.
 
 ### Fixes
 - Fixed a crash when a tool released an egui image in the frame that drew it: the texture was destroyed before the frame reached the GPU. JOYFX EDITOR's sprite preview could hit it too.

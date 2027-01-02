@@ -53,6 +53,7 @@ use crate::server::{
     ProjectError,
     ProjectStore,
     ProjectSummary,
+    compare_paths,
 };
 
 /// The result of an operation that may need the author's confirmation.
@@ -332,7 +333,7 @@ impl Workspace {
         self.set_status("Play stopped.");
     }
 
-    /// Every supported asset in the project.
+    /// Every supported asset in the project, grouped by folder in Content Browser order.
     pub fn files(&self) -> &[AssetEntry] {
         &self.files
     }
@@ -533,7 +534,12 @@ impl Workspace {
             return;
         }
         match self.store.list_files(&self.project) {
-            Ok(files) => self.files = files,
+            Ok(mut files) => {
+                // A subfolder can split its parent's files in path order. Keep one heading per folder while
+                // preserving the store's filename order within each group.
+                files.sort_by(|left, right| compare_paths(left.folder(), right.folder()));
+                self.files = files;
+            }
             Err(error) => self.status = error.to_string(),
         }
     }

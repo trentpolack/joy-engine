@@ -34,7 +34,6 @@ use crate::profile::{
 use crate::script::{
     FIXED_SLOT_COUNT,
     INPUT_SLOT_BASE,
-    PARTICLE_FIELDS,
     ParticleScript,
     ParticleScriptError,
 };
@@ -132,65 +131,44 @@ pub struct EffectParticle {
     pub next_trail: f64,
 }
 
+// Keep script spellings and both directions of the slot mapping in one place.
+macro_rules! particle_fields {
+    ($($field:ident => $name:literal),+ $(,)?) => {
+        /// Writable per-particle scalar fields, in storage order.
+        pub const PARTICLE_FIELDS: [&str; [$($name),+].len()] = [$($name),+];
+
+        impl EffectParticle {
+            /// Script-visible fields in [`PARTICLE_FIELDS`] order.
+            pub fn fields(&self) -> [f64; PARTICLE_FIELDS.len()] {
+                [$(self.$field),+]
+            }
+
+            fn set_fields(&mut self, fields: &[f64]) {
+                let values: [f64; PARTICLE_FIELDS.len()] =
+                    std::array::from_fn(|index| fields.get(index).copied().unwrap_or(f64::NAN));
+
+                [$(self.$field),+] = values;
+            }
+        }
+    };
+}
+
+particle_fields! {
+    x => "x", y => "y", z => "z", 
+    vx => "vx", vy => "vy", vz => "vz",
+    ax => "ax", ay => "ay", az => "az",
+    drag => "drag",
+    size => "size",
+    rotation => "rotation",
+    spin => "spin",
+    r => "r", g => "g", b => "b", alpha => "alpha",
+    light_intensity => "lightIntensity",
+    light_range => "lightRange",
+    lifetime => "lifetime",
+    u0 => "u0", u1 => "u1", u2 => "u2", u3 => "u3",
+}
+
 impl EffectParticle {
-    /// Script-visible fields in [`PARTICLE_FIELDS`] order.
-    pub fn fields(&self) -> [f64; 24] {
-        [
-            self.x,
-            self.y,
-            self.z,
-            self.vx,
-            self.vy,
-            self.vz,
-            self.ax,
-            self.ay,
-            self.az,
-            self.drag,
-            self.size,
-            self.rotation,
-            self.spin,
-            self.r,
-            self.g,
-            self.b,
-            self.alpha,
-            self.light_intensity,
-            self.light_range,
-            self.lifetime,
-            self.u0,
-            self.u1,
-            self.u2,
-            self.u3,
-        ]
-    }
-
-    fn set_fields(&mut self, fields: &[f64]) {
-        let field = |index: usize| fields.get(index).copied().unwrap_or(f64::NAN);
-        self.x = field(0);
-        self.y = field(1);
-        self.z = field(2);
-        self.vx = field(3);
-        self.vy = field(4);
-        self.vz = field(5);
-        self.ax = field(6);
-        self.ay = field(7);
-        self.az = field(8);
-        self.drag = field(9);
-        self.size = field(10);
-        self.rotation = field(11);
-        self.spin = field(12);
-        self.r = field(13);
-        self.g = field(14);
-        self.b = field(15);
-        self.alpha = field(16);
-        self.light_intensity = field(17);
-        self.light_range = field(18);
-        self.lifetime = field(19);
-        self.u0 = field(20);
-        self.u1 = field(21);
-        self.u2 = field(22);
-        self.u3 = field(23);
-    }
-
     /// Whether the particle has not yet reached its lifetime.
     pub fn is_alive(&self) -> bool {
         self.age + TIME_EPSILON < self.lifetime
