@@ -78,13 +78,10 @@ fn completion_filters_and_inserts_calls_with_the_cursor_inside() {
     assert_eq!(items[matches[0]].label, "smoothstep");
     assert_eq!(filter_completions(&items, "").len(), items.len(), "explicit requests list everything");
     assert!(filter_completions(&items, "zzz").is_empty());
-    let mut text = "size = smo + 1".to_owned();
-    let (start, word) = word_before(&text, 10);
+    let (start, word) = word_before("size = smo + 1", 10);
     assert_eq!((start, word.as_str()), (7, "smo"));
     let item = &items[matches[0]];
-    let cursor = apply_completion(&mut text, start, 10, item);
-    assert_eq!(text, "size = smoothstep() + 1");
-    assert_eq!(cursor, 18, "between the parentheses");
+    assert_eq!((item.insert.as_str(), item.cursor), ("smoothstep()", 11), "the cursor lands between the parentheses");
     let keyword = items.iter().find(|item| item.label == "let").unwrap();
     assert_eq!((keyword.insert.as_str(), keyword.cursor), ("let", 3));
     assert_eq!(word_before("x = 12", 6), (6, String::new()));
@@ -96,7 +93,7 @@ fn hover_words_and_diagnostic_positions() {
     let text = "let a = sphere(1)\n  émoji😀 = box(1, 2, 3)";
     let (range, word) = word_at(text, 10).unwrap();
     assert_eq!((range, word.as_str()), (8..14, "sphere"));
-    assert_eq!(symbol_heading(find_symbol(&catalog, &word).unwrap()), "sphere(radius[, segments])");
+    assert_eq!(symbol_heading(catalog.symbol(&word).unwrap()), "sphere(radius[, segments])");
     assert!(word_at(text, 7).is_none(), "spaces and operators are not words");
     // Line 2, column 12 is `box`: columns count characters, so the emoji takes one.
     let diagnostic = ScriptDiagnostic::error(2, 12, "Unknown call");

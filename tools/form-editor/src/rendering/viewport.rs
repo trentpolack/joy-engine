@@ -15,8 +15,14 @@
 
 use joy_engine::core::LinearColor;
 use joy_engine::core::Transform;
+use joy_engine::development::{
+    OrbitControls,
+    ViewportActions,
+    ViewportShortcut,
+};
 use joy_engine::form::GeometryData;
 use joy_engine::math::{
+    Rect,
     Vec2,
     Vec3,
 };
@@ -60,22 +66,6 @@ const ORBIT_RADIANS_PER_PIXEL: f32 = 0.007;
 /// Pitch limit in radians.
 const PITCH_LIMIT: f32 = 1.5;
 
-/// A rectangle of the window in logical pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PaneRect {
-    /// Top-left corner.
-    pub min: Vec2,
-    /// Width and height.
-    pub size: Vec2,
-}
-
-impl PaneRect {
-    /// Whether a logical point lies inside.
-    pub fn contains(&self, point: Vec2) -> bool {
-        point.cmpge(self.min).all() && point.cmplt(self.min + self.size).all()
-    }
-}
-
 /// Owns the preview scene, camera, grid, studio environment, and accepted geometry.
 pub struct Viewport {
     // Scene content: the accepted mesh and its decoded maps.
@@ -103,7 +93,7 @@ pub struct Viewport {
     /// Inspection markers and selection.
     pub inspection: InspectionOverlay,
     lighting: PreviewLightingSettings,
-    pane: Option<PaneRect>,
+    pane: Option<Rect>,
     viewport: Vec2,
 }
 
@@ -241,9 +231,9 @@ impl Viewport {
         if let Some(data) = &self.data {
             self.camera.frame_positions(&positions(data));
             if let Some(pane) = self.pane
-                && pane.size.x < pane.size.y
+                && pane.width() < pane.height()
             {
-                self.camera.distance *= pane.size.y / pane.size.x.max(1.0);
+                self.camera.distance *= pane.height() / pane.width().max(1.0);
             }
         }
     }
@@ -256,54 +246,37 @@ impl Viewport {
         self.frame();
     }
 
-    /// Orbit by a pointer movement in logical pixels.
-    pub fn orbit(&mut self, delta: Vec2) {
-        self.camera.yaw -= delta.x * ORBIT_RADIANS_PER_PIXEL;
-        self.camera.pitch = (self.camera.pitch + (delta.y * ORBIT_RADIANS_PER_PIXEL)).clamp(-PITCH_LIMIT, PITCH_LIMIT);
-    }
-
-    /// Pan by a pointer movement in logical pixels; the target follows the cursor at the focus distance.
-    pub fn pan(&mut self, delta: Vec2) {
-        let basis = self.camera.basis();
-        let height = self.pane.map_or(self.viewport.y, |pane| pane.size.y);
-        let scale = self.camera.distance / height.max(100.0);
-        self.camera.target += (basis.up * delta.y * scale) - (basis.right * delta.x * scale);
-    }
-
-    /// Zoom by a wheel movement in logical pixels (positive moves away).
-    pub fn zoom(&mut self, delta: f32) {
-        let radius = self.camera.radius;
-        self.camera.distance =
-            (self.camera.distance * (delta.clamp(-200.0, 200.0) * 0.001).exp()).clamp(radius * 0.05, radius * 100.0);
-    }
-
-    /// Keyboard shortcuts while the preview has focus: `f` frames, `0` resets, and arrows orbit.
-    pub fn shortcut(&mut self, key: &str) {
-        match key {
-            "f" => self.frame(),
-            "0" => self.reset_camera(),
-            "arrowleft" => self.camera.yaw -= 0.1,
-            "arrowright" => self.camera.yaw += 0.1,
-            "arrowup" => self.camera.pitch = (self.camera.pitch + 0.1).min(PITCH_LIMIT),
-            "arrowdown" => self.camera.pitch = (self.camera.pitch - 0.1).max(-PITCH_LIMIT),
-            _ => {}
+    /// Move the camera, frame, or reset as the author's gestures ask.
+    pub fn steer(&mut self, actions: &ViewportActions) {
+        let controls = OrbitControls {
+            radians_per_pixel: ORBIT_RADIANS_PER_PIXEL,
+            pitch: -PITCH_LIMIT..=PITCH_LIMIT,
+            distance: (self.camera.radius * 0.05)..=(self.camera.radius * 100.0),
+        };
+        controls.apply(&mut self.camera, actions);
+        for shortcut in &actions.shortcuts {
+            match shortcut {
+                ViewportShortcut::Frame => self.frame(),
+                ViewportShortcut::Reset => self.reset_camera(),
+                _ => {}
+            }
         }
     }
 
     /// Set the preview rectangle within a viewport of `viewport` logical pixels; `None` when the preview is hidden.
-    pub fn set_pane(&mut self, pane: Option<PaneRect>, viewport: Vec2) {
-        self.pane = pane.filter(|pane| pane.size.x >= 1.0 && pane.size.y >= 1.0);
+    pub fn set_pane(&mut self, pane: Option<Rect>, viewport: Vec2) {
+        self.pane = pane.filter(|pane| pane.width() >= 1.0 && pane.height() >= 1.0);
         self.viewport = viewport;
     }
 
     /// The preview rectangle.
-    pub fn pane(&self) -> Option<PaneRect> {
+    pub fn pane(&self) -> Option<Rect> {
         self.pane
     }
 
     /// The camera as drawn into the pane.
     pub fn pane_camera(&self) -> Option<RegionCamera<'_, OrbitCamera>> {
-        self.pane.map(|pane| RegionCamera::new(&self.camera, self.viewport, pane.min, pane.size))
+        self.pane.map(|pane| RegionCamera::new(&self.camera, self.viewport, pane.min, pane.size()))
     }
 
     /// The inspected element nearest a logical window point, if any lies within the picking radius.
@@ -336,7 +309,7 @@ impl Viewport {
             basis,
             distance: self.camera.distance,
         };
-        let height = pane.size.y;
+        let height = pane.height();
         let mut markers = match &self.data {
             Some(data) => point_batch(data, self.mode == ViewMode::Points, &marker_camera, self.point_size, height),
             None => Vec::new(),
@@ -389,7 +362,7 @@ impl Viewport {
             }),
             ..FrameInputs::default()
         };
-        let camera = RegionCamera::new(&self.camera, viewport, pane.min, pane.size);
+        let camera = RegionCamera::new(&self.camera, viewport, pane.min, pane.size());
         target.draw(&self.scene, &camera, &inputs).map_err(|error| format!("Preview unavailable: {error}"))
     }
 }

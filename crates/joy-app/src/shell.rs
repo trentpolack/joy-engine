@@ -6,7 +6,9 @@
 //!
 //! Startup proceeds as: create the window or canvas, create the GPU device for its surface, create the renderer and UI
 //! layer, call [`App::start`], then run frames. Each frame: tick the clock, update input, run the input, simulation,
-//! and presentation phases, acquire the surface, run the render phase, paint UI, present, and run the after-frame phase.
+//! and presentation phases, acquire the surface, run the render phase, paint the app's page and then the development
+//! tools, present, and run the after-frame phase. Input goes the other way, from the top layer down: the development
+//! tools, the app's page, then gameplay.
 //! A phase error stops the loop and is shown to the player. Hiding the window resets the clock; losing focus releases
 //! held input. On HDR surfaces the shell re-reads the display's headroom about once a second (it follows the brightness
 //! slider on Apple displays), and ten times a second for the first few seconds after startup, resizes, and moves, while
@@ -15,19 +17,17 @@
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use crate::development::{
-    DevTools,
-    dock,
-};
 use joy_input::GamepadPoller;
 use joy_input::{
     InputManager,
     InputMap,
-    key,
+    KeyModifiers,
+    WHEEL_NOTCH_PIXELS,
     key_code_name,
 };
 use joy_renderer::{
     BackendPreference,
+    DisplayOutput,
     GpuContext,
     MAX_DISPLAY_HEADROOM,
     PresentationTime,
@@ -35,7 +35,6 @@ use joy_renderer::{
     Renderer,
     RendererOptions,
 };
-use joy_ui::EguiLayer;
 use joy_ui::Viewport;
 use joy_ui::display_scale;
 use web_time::Instant;
@@ -45,6 +44,7 @@ use winit::event::{
     DeviceId,
     ElementState,
     MouseButton,
+    MouseScrollDelta,
     TouchPhase,
     WindowEvent,
 };
@@ -53,7 +53,10 @@ use winit::event_loop::{
     ControlFlow,
     EventLoop,
 };
-use winit::keyboard::PhysicalKey;
+use winit::keyboard::{
+    ModifiersState,
+    PhysicalKey,
+};
 use winit::window::{
     CursorGrabMode,
     Window,
@@ -72,7 +75,9 @@ use crate::clock::{
     DEFAULT_MAXIMUM_FRAME_SECONDS,
     FrameClock,
 };
+use crate::development::DevTools;
 use crate::fixed_tick::FixedTicker;
+use crate::interface::Interface;
 use crate::surface::ConfiguredSurface;
 
 /// Seconds between reads of an HDR display's headroom and SDR white level.
@@ -193,7 +198,7 @@ enum Phase {
 
 /// Everything the frame loop owns once startup succeeds. Field order is drop order: UI and renderer before the surface.
 struct Running {
-    egui: EguiLayer,
+    interface: Interface,
     renderer: Renderer,
     surface: ConfiguredSurface,
     gpu: GpuContext,
@@ -306,7 +311,16 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
             }
             return;
         };
-        let consumed = running.egui.on_window_event(&running.window, &event);
+        if let WindowEvent::ModifiersChanged(held) = &event {
+            running.input.handle_modifiers(key_modifiers(held.state()));
+        }
+        let consumed = running.interface.offer_window_event(
+            &mut self.app,
+            &mut running.dev_tools,
+            running.input.modifiers(),
+            &running.window,
+            &event,
+        );
 
         match event {
             WindowEvent::CloseRequested if self.app.close_requested() => {
@@ -335,18 +349,8 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
                 };
                 let name = key_code_name(code);
                 let pressed = event.state == ElementState::Pressed;
-                if pressed && !event.repeat && name == key::BACKQUOTE {
-                    running.dev_tools.toggle_console();
-                }
-                // Escape closes an open development panel instead of reaching gameplay, and keys a development tool
-                // claims (such as the post-processing pause shortcut) stay with that tool.
-                let context = running.egui.context();
-                if pressed && !event.repeat && name == key::ESCAPE && dock::close_open_panel(context) {
-                    return;
-                }
-                let claimed = dock::key_claimed(context, &name);
-                // Releases always reach gameplay so no key sticks; presses only when the UI is not typing.
-                if !pressed || (!consumed && !claimed && !running.egui.wants_keyboard()) {
+                // Releases always reach gameplay so no key sticks; presses only when no page took them.
+                if !pressed || !consumed {
                     running.input.handle_key(&name, pressed);
                 }
             }
@@ -359,6 +363,20 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
                 if !pressed || !consumed {
                     running.input.handle_mouse_button(mouse_button_index(button), pressed);
                 }
+            }
+            WindowEvent::MouseWheel {
+                delta,
+                ..
+            } if !consumed => {
+                // Windowing deltas move the content; the input manager's move the view, as browsers report them.
+                let delta = match delta {
+                    MouseScrollDelta::LineDelta(x, y) => joy_core::math::Vec2::new(x, y) * WHEEL_NOTCH_PIXELS,
+                    MouseScrollDelta::PixelDelta(pixels) => {
+                        let pixels = pixels.to_logical::<f32>(running.window.scale_factor());
+                        joy_core::math::Vec2::new(pixels.x, pixels.y)
+                    }
+                };
+                running.input.handle_scroll(-delta);
             }
             WindowEvent::CursorMoved {
                 position,
@@ -374,6 +392,7 @@ impl<A: App> ApplicationHandler for WindowedShell<A> {
                 ..
             } => running.input.handle_pointer_leave(),
             WindowEvent::Touch(touch) => {
+                running.input.handle_touch_contact();
                 let scale = running.window.scale_factor();
                 let position =
                     joy_core::math::Vec2::new((touch.location.x / scale) as f32, (touch.location.y / scale) as f32);
@@ -453,7 +472,8 @@ impl<A: App> WindowedShell<A> {
         let mut renderer = Renderer::new(&gpu, surface.view_format, self.options.renderer.clone());
         renderer.resize(size.width, size.height, scale_factor);
         renderer.set_display_output(display);
-        let egui = EguiLayer::new(&gpu, &window, surface.view_format, display);
+        let mut interface = Interface::new(surface.view_format, display);
+        let mut dev_tools = DevTools::new(&self.options.title, self.options.development);
         // Before the first present, macOS reports only the headroom it grants windows without extended-range content;
         // say where it is headed so the startup line is not mistaken for the display's limit.
         match surface.potential_headroom(&gpu).filter(|potential| *potential > display.effective_headroom() + 0.05) {
@@ -480,16 +500,17 @@ impl<A: App> WindowedShell<A> {
         }
         // Compile the shading models' pipelines now, behind the loading screen, rather than in the first frames.
         renderer.warm_up_pipelines();
+        interface.warm_up(&mut self.app, &mut dev_tools, &gpu);
 
         self.phase = Phase::Running(Box::new(Running {
-            egui,
+            interface,
             renderer,
             surface,
             gpu,
             window: window.clone(),
             input: InputManager::new(self.options.input.clone()),
             gamepads: GamepadPoller::new(),
-            dev_tools: DevTools::new(&self.options.title, self.options.development),
+            dev_tools,
             clock: FrameClock::new(self.options.maximum_frame_seconds),
             ticker: FixedTicker::new(self.options.fixed_updates_per_second),
             requests: ShellRequests::default(),
@@ -526,7 +547,7 @@ impl<A: App> WindowedShell<A> {
             return Ok(());
         };
         let Running {
-            egui,
+            interface,
             renderer,
             surface,
             gpu,
@@ -565,9 +586,12 @@ impl<A: App> WindowedShell<A> {
             now_seconds: started.elapsed().as_secs_f64(),
             settling_until: *display_settling_until,
         };
-        follow_display(surface, gpu, renderer, egui, display_poll, next_display_poll);
+        if let Some(display) = follow_display(surface, gpu, renderer, display_poll, next_display_poll) {
+            interface.set_display_output(gpu, display);
+        }
+        Interface::begin_frame(app, dev_tools, time.time_seconds);
         // UI text entry suspends gameplay input, so typing into a field never drives the game.
-        input.set_typing(egui.wants_keyboard());
+        input.set_typing(Interface::is_typing(app, dev_tools));
         input.set_gamepads(gamepads.poll());
         let lock_held = *pointer_lock && pointer_lock_held(window);
         input.set_pointer_locked(lock_held);
@@ -623,18 +647,15 @@ impl<A: App> WindowedShell<A> {
             drawn: false,
         };
         app.render(&mut frame, &mut target)?;
-        if !target.drawn {
-            clear(target.encoder, &view);
-        }
+        target.finish();
         let diagnostics = renderer.diagnostics().clone();
         let profile = renderer.frame_profile().cloned();
 
-        // Immediate-mode UI over the scene.
-        let size = [surface.config.width, surface.config.height];
-        egui.paint(gpu, window, &mut encoder, &view, size, |context| {
-            app.ui(context, &mut frame);
-            frame.dev_tools.ui(context, &diagnostics, profile.as_ref(), viewport);
-        });
+        // The app's page over the scene, and the development tools over both.
+        app.ui(&mut frame);
+        frame.dev_tools.show(&diagnostics, profile.as_ref(), viewport);
+        interface.paint(app, frame.dev_tools, gpu, viewport, &mut encoder, &view);
+        interface.apply_to_window(app, frame.dev_tools, window, *pointer_lock, frame.requests.cursor_hidden);
 
         gpu.queue().submit([encoder.finish()]);
         window.pre_present_notify();
@@ -675,6 +696,16 @@ impl<A: App> WindowedShell<A> {
     }
 }
 
+/// The engine's record of winit's modifier keys.
+fn key_modifiers(held: ModifiersState) -> KeyModifiers {
+    KeyModifiers {
+        shift: held.shift_key(),
+        ctrl: held.control_key(),
+        alt: held.alt_key(),
+        meta: held.super_key(),
+    }
+}
+
 /// When a frame reads the display: now, and until when its headroom is still settling (both seconds since startup).
 #[derive(Clone, Copy, Debug)]
 struct DisplayPoll {
@@ -682,28 +713,28 @@ struct DisplayPoll {
     settling_until: f64,
 }
 
-/// Read an HDR surface's display when its poll is due and hand a changed headroom or SDR white level to the renderer
-/// and UI: every [`DISPLAY_SETTLE_POLL_SECONDS`] while the headroom settles, then every [`DISPLAY_POLL_SECONDS`].
-/// Standard surfaces never change.
+/// Read an HDR surface's display when its poll is due and hand a changed headroom or SDR white level to the renderer,
+/// returning it for the UI layers: every [`DISPLAY_SETTLE_POLL_SECONDS`] while the headroom settles, then every
+/// [`DISPLAY_POLL_SECONDS`]. Standard surfaces never change.
 fn follow_display(
     surface: &ConfiguredSurface,
     gpu: &GpuContext,
     renderer: &mut Renderer,
-    egui: &mut EguiLayer,
     poll: DisplayPoll,
     next_poll: &mut f64,
-) {
+) -> Option<DisplayOutput> {
     if !surface.encoding.is_extended() || poll.now_seconds < *next_poll {
-        return;
+        return None;
     }
     let interval =
         if poll.now_seconds < poll.settling_until { DISPLAY_SETTLE_POLL_SECONDS } else { DISPLAY_POLL_SECONDS };
     *next_poll = poll.now_seconds + interval;
     let display = surface.display_output(gpu);
-    if display != renderer.display_output() {
-        renderer.set_display_output(display);
-        egui.set_display_output(gpu, display);
+    if display == renderer.display_output() {
+        return None;
     }
+    renderer.set_display_output(display);
+    Some(display)
 }
 
 /// Create the GPU device for a window's surface.
@@ -805,23 +836,6 @@ fn mouse_button_index(button: MouseButton) -> u16 {
         MouseButton::Forward => 4,
         MouseButton::Other(index) => index,
     }
-}
-
-/// Clear an undrawn frame to black.
-fn clear(encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
-    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-        label: Some("clear"),
-        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-            view,
-            resolve_target: None,
-            ops: wgpu::Operations {
-                load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                store: wgpu::StoreOp::Store,
-            },
-            depth_slice: None,
-        })],
-        ..Default::default()
-    });
 }
 
 /// Route logs to stderr (native) or the console (browser).

@@ -4,7 +4,7 @@
 //! SDF COLLISIONS: the same FORM props dropped into two bins, one colliding through signed distance fields and one
 //! through bounding boxes, to compare how the piles settle and what each costs.
 //!
-//!     cargo run --example sdf-collisions
+//!     cargo run --features game-ui --example sdf-collisions
 //!     cargo run --release --example sdf-collisions -- --bench
 //!     node scripts/rust/build-web.mjs --example sdf-collisions
 //!

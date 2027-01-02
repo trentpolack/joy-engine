@@ -1,0 +1,66 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Trent Polack. All Rights Reserved. -->
+<!-- Licensed under the MIT License. -->
+
+<!-- The lab's interface. `src/hud.rs` publishes the values read here and runs the actions. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>TERRAIN LAB</title>
+    <link rel="stylesheet" href="hud.css">
+  </head>
+  <body data-style---dock="dock + 'px'">
+    <header>
+      <small>JOY ENGINE · RENDERING EXPERIMENT</small>
+      <h1>DRAGON PIT</h1>
+      <p>Streamed quadtree terrain · synthesized detail · craters · terrain physics</p>
+    </header>
+
+    <aside>
+      <section>
+        <button id="config" class="summary" type="button" data-class-open="open == 'config'" data-on-activated="toggle('config')">CONFIG</button>
+        <div class="content" data-if="open == 'config'">
+          <label><span>Screen error <b>{{tolerance}} px</b></span><input id="tolerance" type="range" data-attr-min="tolerance_range.minimum" data-attr-max="tolerance_range.maximum" data-attr-step="tolerance_range.step" data-value="tolerance"></label>
+          <label>Visualization
+            <select id="diagnostic" data-value="diagnostic">
+              <option value="material">Landscape</option>
+              <option value="lod">LOD colors</option>
+              <option value="grid">LOD + grid</option>
+            </select>
+          </label>
+          <label class="toggle"><input id="detail" type="checkbox" data-checked="detail"> Synthesized detail below the authored spacing</label>
+          <label class="toggle"><input id="pin" type="checkbox" data-checked="pin"> Stable detail near test target</label>
+          <label class="toggle"><input id="tour" type="checkbox" data-checked="tour"> Camera tour</label>
+          <div class="buttons">
+            <button id="ground" type="button" data-on-activated="ground()">Near ground <kbd>G</kbd></button>
+            <button id="overview" class="primary" type="button" data-on-activated="overview()">Overview <kbd>O</kbd></button>
+            <button id="crater" type="button" data-on-activated="crater()">Crater at focus</button>
+            <button id="props" type="button" data-on-activated="props()">Drop props <kbd>P</kbd></button>
+          </div>
+          <p>C blasts a crater under the pointer; P drops SDF crates and spheres near the focus.</p>
+        </div>
+      </section>
+      <section>
+        <button id="editor" class="summary" type="button" data-class-open="open == 'editor'" data-on-activated="toggle('editor')">JOY-EDITOR</button>
+        <div class="content" data-if="open == 'editor'">
+          <p>Package a heightfield for streaming with <code>joy-terrain-package</code>. Terrain editing is not integrated into Joy Editor.</p>
+          <p>Launch the separate Joy Editor from the repository root with <code>npm run dev:editor</code>.</p>
+        </div>
+      </section>
+      <section>
+        <button id="source" class="summary" type="button" data-class-open="open == 'source'" data-on-activated="toggle('source')">SOURCE</button>
+        <div class="content" data-if="open == 'source'">
+          <p>Height data: Trent Polack's World Creator export, MIT License.</p>
+          <p><code>{{source_url}}</code></p>
+          <pre>{{source_license}}</pre>
+        </div>
+      </section>
+    </aside>
+
+    <footer>
+      <p>{{help}}</p>
+      <pre id="stats">{{stats}}</pre>
+      <small>{{extent}}</small>
+    </footer>
+  </body>
+</html>

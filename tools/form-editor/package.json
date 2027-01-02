@@ -1,6 +1,6 @@
 {
   "name": "@joy-games/form-editor",
-  "version": "0.7.3",
+  "version": "0.8.1",
   "private": true,
   "type": "module",
   "gameSite": {
@@ -14,7 +14,7 @@
   },
   "scripts": {
     "dev": "cargo run --package form-editor",
-    "build": "node ../../scripts/rust/build-web.mjs --package form-editor --release --title \"FORM EDITOR \u00b7 Joy Engine\" --canvas form-editor --out dist",
+    "build": "node ../../scripts/rust/build-web.mjs --package form-editor --release --title \"FORM EDITOR · Joy Engine\" --canvas form-editor --out dist",
     "preview": "node ../../scripts/preview-web.mjs",
     "check": "cargo check --package form-editor --all-targets",
     "test": "cargo test --package form-editor",

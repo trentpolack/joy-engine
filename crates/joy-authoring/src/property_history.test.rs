@@ -11,7 +11,6 @@ fn a_drag_coalesces_into_one_entry_from_its_starting_value() {
     // A drag moves through 1.1 and 1.2 without committing; only the release at 1.3 commits.
     assert!(history.commit(1.3));
     assert!(!history.commit(1.3), "an unchanged commit records nothing");
-    assert_eq!(history.undo_count(), 1);
     assert_eq!(history.undo(&1.3), Some(1.0));
     assert_eq!(history.redo(&1.0), Some(1.3));
     assert!(!history.can_redo());
@@ -23,7 +22,6 @@ fn new_edits_clear_redo_and_old_entries_drop_beyond_the_limit() {
     for value in 1..=5 {
         history.commit(value);
     }
-    assert_eq!(history.undo_count(), 3);
     assert_eq!(history.undo(&5), Some(4));
     assert!(history.can_redo());
     history.commit(9);

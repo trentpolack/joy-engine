@@ -7,18 +7,33 @@
 //! outside closes it without writing. Cancelling the platform's save dialog keeps this dialog open and writes nothing,
 //! and a failed write keeps it open with the error.
 
-use joy_engine::development::components;
-use joy_engine::egui::{
+use joy_engine::development::page::{
     self,
-    RichText,
+    Action,
+    PageFields,
+    PageUi,
+    TextField,
+    Tone,
 };
-use joy_engine::runtime::theme::layout;
 
+use crate::page_controls::{
+    guidance,
+    limit_length,
+    pressed_backdrop,
+    set_enabled,
+};
 use crate::session::{
     ArtifactFormat,
     EXPORT_FORMATS,
     SAVE_FORMATS,
 };
+
+/// Longest file name the dialog takes, in characters.
+const NAME_LIMIT: usize = 160;
+
+/// The dialog's name on the page, and its file name field's.
+const DIALOG: &str = "artifact";
+const NAME_CONTROL: &str = "artifact-name";
 
 /// Which dialog is open.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -143,75 +158,69 @@ impl ArtifactDialog {
         })
     }
 
-    /// Draw the dialog when open; returns a confirmed request. `export_note` describes the build exports use.
-    pub fn show(&mut self, context: &egui::Context, export_note: &str) -> Option<ArtifactRequest> {
-        let kind = self.kind?;
-        let mut request = None;
-        let mut close = false;
-        let modal = egui::Modal::new(egui::Id::new("form-editor-artifact-dialog")).show(context, |ui| {
-            ui.set_width(380.0);
-            ui.horizontal(|ui| {
-                ui.heading(RichText::new(kind.title()).strong());
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled(!self.writing, egui::Button::new("×")).on_hover_text("Close (Escape)").clicked() {
-                        close = true;
-                    }
-                });
-            });
-            components::field_title(ui, "Format");
+    /// Build the dialog when open; returns a confirmed request. `export_note` describes the build exports use.
+    pub fn build(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        export_note: &str,
+    ) -> Option<ArtifactRequest> {
+        // The page keeps the dialog while it is closed, so that closing it gives the keyboard back.
+        let kind = self.kind.unwrap_or(ArtifactKind::Save);
+        let mut open = self.is_open();
+        let was_open = open;
+        let writing = self.writing;
+        let mut submitted = false;
+        let mut cancelled = false;
+        page::dialog(ui, DIALOG, kind.title(), &mut open, |ui| {
             let formats = kind.formats();
-            let mut format = self.format;
-            egui::ComboBox::from_id_salt("artifact-format")
-                .selected_text(formats[format].label)
-                .width(ui.available_width())
-                .show_ui(ui, |ui| {
-                    for (index, candidate) in formats.iter().enumerate() {
-                        ui.selectable_value(&mut format, index, candidate.label);
-                    }
-                });
-            if format != self.format {
-                self.format = format;
-                self.name = with_extension(&self.name, formats[format].id);
-            }
-            components::guidance(ui, formats[self.format].description);
-            ui.add_space(layout::SPACE_SM);
-            components::field_title(ui, "File name");
-            let field = ui.add(egui::TextEdit::singleline(&mut self.name).char_limit(160).desired_width(f32::INFINITY));
-            let submitted = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
-            components::guidance(
-                ui,
-                if cfg!(target_arch = "wasm32") {
-                    "Your browser controls the download folder. In Safari, choose “Ask for each download” in Settings → \
-                     General → File download location to pick a folder each time."
-                } else {
-                    "Choose the folder and file name in the save dialog."
-                },
-            );
+            ui.class("form-field").id("format").element("div", |ui| {
+                ui.class("field-label").text("Format");
+                let options = formats.iter().map(|format| (format.id, format.label));
+                if let Some(id) = page::choice(ui, "artifact-format", formats[self.format].id, options) {
+                    self.select_format(id);
+                }
+                guidance(ui, formats[self.format].description);
+            });
+            ui.class("form-field").id("name").element("div", |ui| {
+                ui.class("field-label").text("File name");
+                submitted = TextField::live(NAME_CONTROL, &mut self.name, "", ui);
+                limit_length(ui, NAME_CONTROL, NAME_LIMIT);
+                guidance(
+                    ui,
+                    if cfg!(target_arch = "wasm32") {
+                        "Your browser controls the download folder. In Safari, choose “Ask for each download” in \
+                         Settings → General → File download location to pick a folder each time."
+                    } else {
+                        "Choose the folder and file name in the save dialog."
+                    },
+                );
+            });
             if kind == ArtifactKind::Export {
-                components::guidance(ui, export_note);
+                guidance(ui, export_note);
             }
             if let Some(error) = &self.error {
-                components::error_text(ui, error.clone());
+                page::error(ui, "artifact-error", error);
             }
-            ui.add_space(layout::SPACE_SM);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let confirm = ui.add_enabled(!self.writing, components::primary_button(kind.title())).clicked();
-                if ui.add_enabled(!self.writing, egui::Button::new("Cancel")).clicked() {
-                    close = true;
-                }
-                if confirm || submitted {
-                    request = self.confirm();
-                }
+            ui.class("dialog-actions").id("actions").element("div", |ui| {
+                cancelled = Action::new("artifact-cancel", "Cancel").enabled(!writing).clicked(ui);
+                let confirm = Action::new("artifact-confirm", kind.title()).tone(Tone::Primary).enabled(!writing);
+                submitted |= confirm.clicked(ui);
             });
         });
-        // Escape (or a click outside) cancels like the Cancel button, except while a write is underway.
-        if !self.writing && request.is_none() && modal.should_close() {
-            close = true;
+        if !was_open {
+            return None;
         }
-        if close {
+        set_enabled(ui, &format!("{DIALOG}-close"), !writing);
+
+        // Escape, ×, and a press outside cancel like the Cancel button, except while a write is underway.
+        if submitted {
+            return self.confirm();
+        }
+        if !writing && (!open || cancelled || pressed_backdrop(ui, fields, DIALOG)) {
             self.kind = None;
         }
-        request
+        None
     }
 }
 

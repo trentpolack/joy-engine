@@ -3,21 +3,19 @@
 
 //! The workbench's small dialogs: what an import changed, and the keys and gestures.
 
-use crate::workbench::editor::MaterialEditor;
-use joy_engine::development::components;
+use crate::workbench::editor::{
+    EXPORT_SHORTCUT,
+    MaterialEditor,
+};
 use joy_engine::development::graph_editor::pan_modifier_label;
-use joy_engine::egui::{
+use joy_engine::development::page::{
     self,
-    RichText,
-    Ui,
+    Action,
+    HistoryStep,
+    PageUi,
+    Shortcut,
 };
 use joy_engine::node_graph::GraphIssue;
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-};
-
-const DIALOG_WIDTH: f32 = 560.0;
 
 /// What an import changed: where the document came from, and each place the result can differ.
 pub struct ImportReport {
@@ -27,41 +25,39 @@ pub struct ImportReport {
 
 impl MaterialEditor {
     /// The import report, while there is one.
-    pub(super) fn import_dialog(&mut self, context: &egui::Context) {
+    pub(super) fn build_import_dialog(&mut self, ui: &mut PageUi<'_>) {
         let Some(report) = &self.import_report else { return };
-        let modal = egui::Modal::new(self.id.with("import-report")).show(context, |ui| {
-            ui.set_width(DIALOG_WIDTH);
-            ui.heading(RichText::new(format!("Imported from {}", report.source)).strong());
-            components::guidance(
-                ui,
-                format!(
-                    "Every node was converted to its closest Material Lab node. These are the places the result can \
-                     differ from {}'s:",
-                    report.source
-                ),
-            );
-            ui.add_space(layout::SPACE_SM);
-            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
-                for issue in &report.issues {
-                    ui.horizontal_top(|ui| {
-                        ui.label(RichText::new("•").color(colors::accent()));
-                        ui.add(egui::Label::new(RichText::new(&issue.message).size(layout::TYPE_SM)).wrap());
-                    });
+        let title = format!("Imported from {}", report.source);
+        let mut open = true;
+        let closed = page::dialog(ui, "material-import", &title, &mut open, |ui| {
+            ui.class("hint").text(format!(
+                "Every node was converted to its closest Material Lab node. These are the places the result can differ \
+                 from {}'s:",
+                report.source
+            ));
+            ui.class("scroll material-issues").id("issues").element("ul", |ui| {
+                for (index, issue) in report.issues.iter().enumerate() {
+                    ui.id(index).element("li", |ui| ui.text(&issue.message));
                 }
             });
-            close_button(ui)
+            close_row(ui, "close-import")
         });
-        if modal.inner || modal.should_close() {
+        if !open || (closed == Some(true)) {
             self.import_report = None;
         }
     }
 
     /// The keys and gestures, while asked for.
-    pub(super) fn shortcuts_dialog(&mut self, context: &egui::Context) {
+    pub(super) fn build_shortcuts_dialog(&mut self, ui: &mut PageUi<'_>) {
         if !self.show_shortcuts {
             return;
         }
-        let pan = pan_modifier_label(context.os());
+        let pan = pan_modifier_label();
+        let keys = |shortcuts: &[Shortcut]| shortcuts.iter().map(Shortcut::to_string).collect::<Vec<_>>().join(" · ");
+        let clipboard = keys(&["d", "c", "v"].map(Shortcut::command));
+        let history = keys(&[HistoryStep::Undo, HistoryStep::Redo].map(HistoryStep::shortcut));
+        let files = keys(&[Shortcut::SAVE, Shortcut::OPEN, EXPORT_SHORTCUT]);
+        let scripts = format!("{} applies now; edits apply after a pause when they compile", Shortcut::RUN);
         let pan_and_zoom = format!("Middle- or right-drag, Space-drag, or {pan}-drag · wheel or pinch");
         let rows: [(&str, &str); 13] = [
             ("Start quickly", "Pick an example, or add a Surface (Bricks, Planks, Metal…) and stack Layers on it"),
@@ -71,35 +67,32 @@ impl MaterialEditor {
             ("Select", "Click, Shift-click, or drag a box"),
             ("Pan · zoom the graph", &pan_and_zoom),
             ("Preview a node", "Select it (Follow selection), or P to pin it"),
-            ("Duplicate · copy · paste", "Ctrl/Cmd+D · Ctrl/Cmd+C · Ctrl/Cmd+V"),
+            ("Duplicate · copy · paste", &clipboard),
             ("Delete", "Delete or Backspace"),
-            ("Undo · redo", "Ctrl/Cmd+Z · Shift+Ctrl/Cmd+Z"),
-            ("Save · open · export", "Ctrl/Cmd+S · Ctrl/Cmd+O · Ctrl/Cmd+E"),
+            ("Undo · redo", &history),
+            ("Save · open · export", &files),
             ("Preview", "Drag to orbit, Shift-drag to turn the lighting, scroll to zoom, double-click or 0 to reset"),
-            ("Scripts", "Ctrl/Cmd+Enter applies now; edits apply after a pause when they compile"),
+            ("Scripts", &scripts),
         ];
-        let modal = egui::Modal::new(self.id.with("shortcuts")).show(context, |ui| {
-            ui.set_width(DIALOG_WIDTH);
-            ui.heading(RichText::new("Shortcuts").strong());
-            ui.add_space(layout::SPACE_SM);
-            egui::Grid::new("shortcuts").num_columns(2).spacing([16.0, 8.0]).show(ui, |ui| {
+        let mut open = true;
+        let closed = page::dialog(ui, "material-shortcuts", "Shortcuts", &mut open, |ui| {
+            ui.class("material-shortcuts").id("keys").element("div", |ui| {
                 for (action, keys) in rows {
-                    ui.label(RichText::new(action).color(colors::text()).size(layout::TYPE_SM));
-                    components::guidance(ui, keys);
-                    ui.end_row();
+                    ui.scope(action, |ui| {
+                        ui.class("material-shortcut").text(action);
+                        ui.class("hint").text(keys);
+                    });
                 }
             });
-            close_button(ui)
+            close_row(ui, "close-shortcuts")
         });
-        if modal.inner || modal.should_close() {
-            self.show_shortcuts = false;
-        }
+        self.show_shortcuts = open && (closed != Some(true));
     }
 }
 
-/// A Close button at the dialog's bottom right; whether it was clicked.
-fn close_button(ui: &mut Ui) -> bool {
-    ui.add_space(layout::SPACE_SM);
-    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| ui.add(components::button("Close")).clicked())
-        .inner
+/// A dialog's last row: a Close button called `name`; whether it was pressed.
+pub(super) fn close_row(ui: &mut PageUi<'_>, name: &str) -> bool {
+    let (_, closed) =
+        ui.class("dialog-actions").id("close-row").element("div", |ui| Action::new(name, "Close").clicked(ui));
+    closed
 }

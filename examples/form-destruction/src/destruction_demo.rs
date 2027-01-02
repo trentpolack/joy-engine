@@ -14,6 +14,7 @@
 
 use std::collections::HashSet;
 
+use joy_engine::game_ui::GamePage;
 use joy_engine::physics::{
     ChunkDamageState,
     ChunkStressState,
@@ -42,7 +43,7 @@ use super::destruction_debris::{
 };
 use super::ground::CraterGround;
 use super::hud::{
-    self,
+    Hud,
     HudCommand,
     HudSettings,
     HudState,
@@ -157,6 +158,7 @@ pub struct FormDestructionDemo {
     query_samples: Vec<f64>,
 
     hud: HudState,
+    interface: Hud,
 }
 
 impl FormDestructionDemo {
@@ -199,6 +201,7 @@ impl FormDestructionDemo {
             view: if INTEGRITY.enabled { StructureView::Integrity } else { StructureView::Material },
             tool: Tool::Strike,
             config_open: false,
+            interface: Hud::new()?,
             detached_chunks: Vec::new(),
             overloaded_chunks: Vec::new(),
             reset_history: false,
@@ -551,28 +554,12 @@ impl FormDestructionDemo {
 
     fn apply(&mut self, command: HudCommand) -> AppResult {
         match command {
-            HudCommand::ToggleIntegrity => {
-                let view = if self.view == StructureView::Integrity {
-                    StructureView::Material
-                } else {
-                    StructureView::Integrity
-                };
-                self.set_view(view)?;
-            }
-            HudCommand::ToggleSupport => {
-                let view =
-                    if self.view == StructureView::Support { StructureView::Material } else { StructureView::Support };
-                self.set_view(view)?;
-            }
-            HudCommand::ToggleStress => {
-                let view =
-                    if self.view == StructureView::Stress { StructureView::Material } else { StructureView::Stress };
-                self.set_view(view)?;
+            HudCommand::ToggleView(view) => {
+                self.set_view(if self.view == view { StructureView::Material } else { view })?;
             }
             HudCommand::SelectTool(tool) => self.set_tool(tool),
             HudCommand::ToggleConfig => self.config_open = !self.config_open,
-            HudCommand::CloseConfig => self.config_open = false,
-            HudCommand::Radius(radius) => self.damage_radius = radius,
+            HudCommand::Radius(radius) => self.set_damage(radius, self.damage_per_hit),
             HudCommand::Damage(damage) => self.set_damage(self.damage_radius, damage),
             HudCommand::ImpactDebug(enabled) => self.set_impact_debug(enabled),
             HudCommand::Reset => self.reset()?,
@@ -636,7 +623,32 @@ impl App for FormDestructionDemo {
         if frame.input.pressed(TOOL_ACTION) {
             self.set_tool(if self.tool == Tool::Strike { Tool::Charge } else { Tool::Strike });
         }
+        for command in self.interface.take_commands() {
+            if let Err(error) = self.apply(command) {
+                self.hud.notice = error.to_string();
+            }
+        }
+
+        // Scrolling over panels stays with them.
+        let scroll = frame.input.scroll().y;
+        let distance = self.camera.distance * (scroll * VIEW.zoom_sensitivity).exp();
+        self.camera.distance = distance.clamp(VIEW.minimum_distance, VIEW.maximum_distance);
         self.handle_pointer(frame)
+    }
+
+    fn presentation(&mut self, frame: &mut Frame<'_>) -> AppResult {
+        let settings = HudSettings {
+            view: self.view,
+            tool: self.tool,
+            config_open: self.config_open,
+            damage_radius: self.damage_radius,
+            damage_per_hit: self.damage_per_hit,
+            impact_debug: self.impact_debug.enabled(),
+        };
+        self.interface.poll_reload(f64::from(frame.time.elapsed_seconds));
+        frame.dev_tools.set_bottom_inset(FOOTER_HEIGHT);
+        self.interface.publish(&self.hud, settings, frame.dev_tools.dock_height());
+        Ok(())
     }
 
     fn simulation(&mut self, frame: &mut Frame<'_>) -> AppResult {
@@ -681,29 +693,13 @@ impl App for FormDestructionDemo {
         Ok(())
     }
 
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        let settings = HudSettings {
-            view: self.view,
-            tool: self.tool,
-            config_open: self.config_open,
-            damage_radius: self.damage_radius,
-            damage_per_hit: self.damage_per_hit,
-            impact_debug: self.impact_debug.enabled(),
-        };
-        for command in hud::draw(context, &self.hud, settings) {
-            if let Err(error) = self.apply(command) {
-                self.hud.notice = error.to_string();
-            }
-        }
-
-        // Wheel zoom belongs to the canvas, not to panels.
-        let scroll = context.input(|input| input.smooth_scroll_delta.y);
-        if scroll != 0.0 && !context.is_pointer_over_egui() {
-            let distance = self.camera.distance * (-scroll * VIEW.zoom_sensitivity).exp();
-            self.camera.distance = distance.clamp(VIEW.minimum_distance, VIEW.maximum_distance);
-        }
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        Some(self.interface.page_mut())
     }
 }
+
+/// Height of the page's footer bar in logical pixels, which the development dock sits above.
+const FOOTER_HEIGHT: f32 = 48.0;
 
 /// Kilograms per tonne, for load readouts.
 const KILOGRAMS_PER_TONNE: f64 = 1000.0;

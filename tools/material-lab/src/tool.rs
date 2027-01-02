@@ -1,9 +1,9 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! [`MaterialLab`]: the tool around one [`MaterialEditor`]. It is an [`App`] with a header, project bar, files, and
+//! [`MaterialLab`]: the tool around one [`MaterialEditor`]. It is an [`App`] with a page, header, project bar, files, and
 //! recovery when it runs in a window of its own, and an [`AuthoringTool`] for Joy Editor tabs, where the editor owns the
-//! files and the toolbar.
+//! page, the files, and the toolbar.
 
 use crate::constants::MATERIAL_EXTENSION;
 use crate::document::{
@@ -28,42 +28,44 @@ use crate::presets::{
     Example,
 };
 use crate::recovery::Recovery;
-use crate::workbench::Notice;
 use crate::workbench::editor::{
     DocumentFile,
     EXPORT_SHORTCUT,
     LabSession,
     MaterialEditor,
 };
-use joy_engine::development::graph_editor::undo_buttons;
+use crate::workbench::{
+    NAME_FIELD,
+    Notice,
+};
+use joy_engine::development::page::{
+    self,
+    Action,
+    EditorPage,
+    PageFields,
+    PageUi,
+    Shortcut,
+    Tone,
+};
 use joy_engine::development::{
     AuthoringTool,
     FileFilter,
+    MaximizeMode,
     OpenRequest,
+    PaneLimits,
+    PanelLayout,
+    PanelLayoutOptions,
     SaveRequest,
     ToolDocument,
     ToolHosting,
     ToolPreviewState,
-    components,
     editor_shell,
 };
-use joy_engine::egui::{
-    self,
-    KeyboardShortcut,
-    Margin,
-    Modifiers,
-    RichText,
-    Ui,
-    UiBuilder,
-};
+use joy_engine::game_ui::GamePage;
+use joy_engine::math::Rect;
 use joy_engine::node_graph::GraphIssue;
 use joy_engine::node_graph::io::write_file;
 use joy_engine::rendering::PostProcessSettings;
-use joy_engine::runtime::theme::{
-    self,
-    colors,
-    layout,
-};
 use joy_engine::runtime::{
     App,
     AppResult,
@@ -77,10 +79,6 @@ use std::path::{
     PathBuf,
 };
 use std::sync::Arc;
-use std::sync::atomic::{
-    AtomicU64,
-    Ordering,
-};
 
 /// The tool's name, in its header and on the host's tab.
 const TOOL_NAME: &str = "MATERIAL LAB";
@@ -94,17 +92,14 @@ const STORAGE_APPLICATION: &str = "material-lab";
 /// Largest document opened, in bytes: a graph is small, but images are embedded in it.
 const MAXIMUM_DOCUMENT_BYTES: usize = 64 * 1024 * 1024;
 
-const SAVE_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, egui::Key::S);
-const SAVE_AS_SHORTCUT: KeyboardShortcut =
-    KeyboardShortcut::new(Modifiers::COMMAND.plus(Modifiers::SHIFT), egui::Key::S);
-const OPEN_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, egui::Key::O);
+/// Asks where to save.
+const SAVE_AS_SHORTCUT: Shortcut = Shortcut::SAVE.with_shift();
 
-/// Header and project bar heights, in points, as in the other tool editors.
-const HEADER_HEIGHT: f32 = 58.0;
-const PROJECT_BAR_HEIGHT: f32 = 46.0;
+/// The tool's part of the page's style sheet.
+const STYLES: &str = include_str!("../assets/material-lab.css");
 
-/// Tells tools apart, so each tab keeps its own widget state.
-static NEXT_TOOL: AtomicU64 = AtomicU64::new(0);
+/// Storage key of the pane widths. Stable, so saved layouts keep loading.
+const PANEL_STORAGE_KEY: &str = "joy-editor-panels-material-v1";
 
 /// Something that replaces the document, or closes it.
 #[derive(Clone, Debug, PartialEq)]
@@ -128,8 +123,11 @@ enum Answer {
 /// MATERIAL LAB: one material, its preview, and the workbench around them.
 pub struct MaterialLab {
     editor: MaterialEditor,
+    /// The panes' widths and visibility.
+    layout: PanelLayout,
+    /// The tool's own page (standalone only); a host builds its panels into the host's.
+    page: Option<EditorPage>,
     hosting: ToolHosting,
-    id: egui::Id,
     storage: Option<Storage>,
     /// Unsaved work kept between sessions (standalone only).
     recovery: Option<Recovery>,
@@ -143,7 +141,6 @@ pub struct MaterialLab {
     saving: Option<String>,
     /// The author is done: the window closes.
     exiting: bool,
-    themed: bool,
 }
 
 impl MaterialLab {
@@ -155,7 +152,7 @@ impl MaterialLab {
     /// The tool for Joy Editor: no recovery (the editor owns the files); layout preferences persist.
     pub fn hosted() -> Self {
         let hosting = ToolHosting::Hosted {
-            area: egui::Rect::NOTHING,
+            area: Rect::NOTHING,
         };
         Self::with_storage(hosting, Some(Storage::new(STORAGE_APPLICATION)))
     }
@@ -174,16 +171,16 @@ impl MaterialLab {
             None if standalone => (first_example(&registry), Vec::new()),
             None => (create_starter_document(&registry, UNTITLED), Vec::new()),
         };
-        let id = egui::Id::new("material-lab").with(NEXT_TOOL.fetch_add(1, Ordering::Relaxed));
-        let mut editor = MaterialEditor::new(id, registry, document, issues, storage.clone());
+        let mut editor = MaterialEditor::new(registry, document, issues, storage.clone());
         if has_recovered {
             editor.session.mark_dirty();
             editor.notice = Some(Notice::info("Recovered unsaved work from the last session."));
         }
         MaterialLab {
             editor,
+            layout: create_layout(storage.clone()),
+            page: standalone.then(|| EditorPage::new(&[STYLES])),
             hosting,
-            id,
             storage,
             recovery,
             file: None,
@@ -191,7 +188,6 @@ impl MaterialLab {
             after_save: None,
             saving: None,
             exiting: false,
-            themed: false,
         }
     }
 
@@ -334,23 +330,18 @@ impl MaterialLab {
     }
 
     /// Dropping a document opens it; the graph takes dropped images itself.
-    fn take_dropped_files(&mut self, context: &egui::Context) {
-        let dropped = context.input(|input| {
-            input.raw.dropped_files.iter().map(|file| file.path().to_path_buf()).find(|path| is_document(path))
-        });
-        if let Some(path) = dropped {
+    fn take_dropped_files(&mut self, page: &mut EditorPage) {
+        if let Some(path) = page.page().take_dropped_files().into_iter().find(|path| is_document(path)) {
             self.request(Replacement::Open(path));
         }
     }
 
-    fn file_shortcuts(&mut self, context: &egui::Context) {
-        let consume = |shortcut: &KeyboardShortcut| context.input_mut(|input| input.consume_shortcut(shortcut));
-        // Save As first: egui matches Save with an extra Shift too.
-        if consume(&SAVE_AS_SHORTCUT) {
+    fn file_shortcuts(&mut self, page: &mut EditorPage) {
+        if page.take_shortcut(SAVE_AS_SHORTCUT) {
             self.save_as();
-        } else if consume(&SAVE_SHORTCUT) {
+        } else if page.take_shortcut(Shortcut::SAVE) {
             self.save();
-        } else if consume(&OPEN_SHORTCUT) {
+        } else if page.take_shortcut(Shortcut::OPEN) {
             self.request(Replacement::Choose);
         }
     }
@@ -359,45 +350,20 @@ impl MaterialLab {
     // Drawing
     // -----------------------------------------------------------------------------------------------------------------
 
-    /// Draw the whole tool inside `area` (logical points).
-    fn draw(&mut self, context: &egui::Context, area: egui::Rect) {
-        let standalone = self.hosting == ToolHosting::Standalone;
-        if !self.themed {
-            // A hosting editor owns the theme; standalone, the saved choice applies.
-            if standalone {
-                editor_shell::restore_theme(context, self.storage.as_ref());
-            } else {
-                theme::apply_editor(context);
-            }
-            self.themed = true;
-        }
-        if let Some(file) = self.editor.poll(context) {
+    /// Keep the tool current: take in answers and keys, and build the page if it is the tool's own.
+    fn run_frame(&mut self) {
+        if let Some(file) = self.editor.poll() {
             self.take_file(file);
         }
-        let blocked = context.memory(|memory| memory.top_modal_layer().is_some());
-        if standalone && !blocked {
-            self.file_shortcuts(context);
-            self.take_dropped_files(context);
+        if let Some(mut page) = self.page.take() {
+            if !self.is_blocked() {
+                self.file_shortcuts(&mut page);
+                self.take_dropped_files(&mut page);
+            }
+            page.build(|ui, fields| self.build_window(ui, fields));
+            self.page = Some(page);
         }
-        egui::Area::new(self.id).fixed_pos(area.min).order(egui::Order::Background).fade_in(false).show(
-            context,
-            |ui| {
-                ui.set_clip_rect(area);
-                ui.scope_builder(UiBuilder::new().max_rect(area), |ui| {
-                    if !blocked {
-                        self.editor.shortcuts(ui);
-                    }
-                    if standalone {
-                        self.header(ui);
-                        self.project_bar(ui);
-                    }
-                    let warning = self.recovery.as_ref().and_then(Recovery::warning).map(str::to_owned);
-                    self.editor.panes(ui, warning.as_deref());
-                });
-            },
-        );
-        self.editor.dialogs(context);
-        self.unsaved_dialog(context);
+        self.editor.finish_frame();
 
         let changed = self.editor.take_changes();
         if let Some(recovery) = &mut self.recovery {
@@ -408,96 +374,101 @@ impl MaterialLab {
         }
     }
 
-    fn header(&mut self, ui: &mut Ui) {
-        let frame = egui::Frame::new().fill(colors::panel()).inner_margin(Margin::symmetric(16, 8));
-        let shown = egui::Panel::top(self.id.with("header")).exact_size(HEADER_HEIGHT).frame(frame).show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                components::app_title(ui, TOOL_NAME, VERSION);
-                ui.add_space(layout::SPACE_LG);
-                ui.menu_button("VIEW", |ui| {
-                    ui.set_min_width(150.0);
-                    self.editor.layout_mut().visibility_controls(ui);
-                });
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| self.header_actions(ui));
-            });
-        });
-        components::header_rule(ui, shown.response.rect);
+    /// Whether a question or a dialog waits for the author, so the tool's keys should too.
+    fn is_blocked(&self) -> bool {
+        self.unsaved.is_some() || self.editor.is_dialog_open()
     }
 
-    /// The header's actions, right to left.
-    fn header_actions(&mut self, ui: &mut Ui) {
-        editor_shell::theme_menu(ui, self.storage.as_ref());
-        let keys = |ui: &Ui, shortcut: &KeyboardShortcut| ui.ctx().format_shortcut(shortcut);
-        if ui.add(components::button("SHORTCUTS")).on_hover_text("Keys and gestures").clicked() {
-            self.editor.show_shortcuts = true;
+    /// Everything a window of the tool's own shows.
+    fn build_window(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        self.editor.begin_page(fields);
+        self.build_header(ui, fields);
+        self.build_project_bar(ui, fields);
+        self.build_workbench(ui, fields);
+        self.build_unsaved_dialog(ui);
+    }
+
+    /// The panes, the status bar, and the editor's dialogs, wherever the tool runs.
+    fn build_workbench(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        ui.class("material-lab").id("material-lab").element("div", |ui| {
+            self.layout.build(
+                ui,
+                fields,
+                &mut self.editor,
+                |ui, fields, editor| editor.build_nodes_pane(ui, fields),
+                |ui, fields, editor| editor.build_graph_pane(ui, fields),
+                |ui, fields, editor| editor.build_side_pane(ui, fields),
+            );
+            let warning = self.recovery.as_ref().and_then(Recovery::warning).map(str::to_owned);
+            self.editor.build_status_bar(ui, warning.as_deref());
+            self.editor.build_dialogs(ui);
+        });
+        if !self.is_blocked() {
+            self.editor.shortcuts(fields);
         }
-        ui.add_space(layout::SPACE_LG);
-        let help = format!("Joy Engine, FORM EDITOR, PNG maps, and MaterialX ({})", keys(ui, &EXPORT_SHORTCUT));
-        if ui.add(components::button("EXPORT")).on_hover_text(help).clicked() {
-            self.editor.open_export();
-        }
-        let help = format!("Save ({}; {} to save as)", keys(ui, &SAVE_SHORTCUT), keys(ui, &SAVE_AS_SHORTCUT));
-        if ui.add(components::button("SAVE")).on_hover_text(help).clicked() {
-            self.save();
-        }
-        let help = format!("Open a .{MATERIAL_EXTENSION} file ({})", keys(ui, &OPEN_SHORTCUT));
-        if ui.add(components::button("OPEN")).on_hover_text(help).clicked() {
-            self.request(Replacement::Choose);
-        }
-        if ui.add(components::button("NEW")).on_hover_text("One Basic surface into the output").clicked() {
-            self.request(Replacement::New);
-        }
-        ui.add_space(layout::SPACE_LG);
-        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            undo_buttons(ui, &mut self.editor.session);
+    }
+
+    fn build_header(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        page::tool_header(ui, TOOL_NAME, VERSION, |ui| {
+            self.build_toolbar(ui, fields);
+            ui.class("spread").id("space").element("i", |_| {});
+            if Action::new("new", "New").tip("One Basic surface into the output").clicked(ui) {
+                self.request(Replacement::New);
+            }
+            let tip = format!("Open a .{MATERIAL_EXTENSION} file ({})", Shortcut::OPEN);
+            if Action::new("open", "Open").tip(&tip).clicked(ui) {
+                self.request(Replacement::Choose);
+            }
+            let tip = format!("Save ({}; {} to save as)", Shortcut::SAVE, SAVE_AS_SHORTCUT);
+            if Action::new("save", "Save").tip(&tip).clicked(ui) {
+                self.save();
+            }
+            page::theme_menu(ui, "theme", self.storage.as_ref());
         });
     }
 
-    fn project_bar(&mut self, ui: &mut Ui) {
-        let frame = egui::Frame::new().fill(colors::surface()).inner_margin(Margin::symmetric(16, 6));
-        egui::Panel::top(self.id.with("project")).exact_size(PROJECT_BAR_HEIGHT).frame(frame).show(ui, |ui| {
-            ui.horizontal_centered(|ui| {
-                components::project_marker(ui);
-                self.editor.name_field(ui, 260.0, "Material name");
-                if self.editor.session.is_dirty() {
-                    // An unsaved-edits dot, as editor tabs show it.
-                    let (dot, response) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), egui::Sense::hover());
-                    ui.painter().circle_filled(dot.center(), 3.0, colors::accent());
-                    response.on_hover_text("Unsaved edits");
-                }
-                let kind = format!("MATERIAL / .{}", MATERIAL_EXTENSION.to_uppercase());
-                ui.label(RichText::new(kind).color(colors::muted()).size(layout::TYPE_XS));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if let Some(example) = examples_menu(ui) {
-                        self.request(Replacement::Example(example));
-                    }
-                });
-            });
+    fn build_project_bar(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        page::project_bar(ui, |ui| {
+            page::project_marker(ui);
+            self.editor.name_field(ui, fields, NAME_FIELD);
+            if self.editor.session.is_dirty() {
+                page::unsaved_dot(ui);
+            }
+            ui.class("code").text(format!("MATERIAL / .{}", MATERIAL_EXTENSION.to_uppercase()));
+            ui.class("spread").id("space").element("i", |_| {});
+            ui.class("caption").text("Examples");
+            let names: Vec<String> = EXAMPLES.iter().map(Example::name).collect();
+            let options = names.iter().map(|name| (name.as_str(), name.as_str()));
+            let chosen = page::choice(ui, "examples", "Choose an example", options);
+            if let Some(example) = chosen.and_then(|name| EXAMPLES.iter().find(|example| example.name() == name)) {
+                self.request(Replacement::Example(example));
+            }
         });
     }
 
     /// Ask before unsaved changes are replaced.
-    fn unsaved_dialog(&mut self, context: &egui::Context) {
+    fn build_unsaved_dialog(&mut self, ui: &mut PageUi<'_>) {
         let Some(replacement) = self.unsaved.clone() else { return };
-        let mut answer = None;
-        let modal = egui::Modal::new(self.id.with("unsaved")).show(context, |ui| {
-            ui.set_width(380.0);
-            ui.heading(RichText::new(format!("Save changes to {}?", self.editor.name())).strong());
-            components::guidance(ui, "Your changes will be lost if you don't save them.");
-            ui.add_space(layout::SPACE_SM);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add(components::primary_button("Save")).clicked() {
-                    answer = Some(Answer::Save);
+        let mut open = true;
+        let title = format!("Save changes to {}?", self.editor.name());
+        let answer = page::dialog(ui, "unsaved", &title, &mut open, |ui| {
+            ui.class("hint").text("Your changes will be lost if you don't save them.");
+            let (_, answer) = ui.class("dialog-actions").id("answers").element("div", |ui| {
+                let mut answer = None;
+                for (name, label, tone, choice) in [
+                    ("unsaved-discard", "Don't save", Tone::Danger, Answer::Discard),
+                    ("unsaved-cancel", "Cancel", Tone::Normal, Answer::Cancel),
+                    ("unsaved-save", "Save", Tone::Primary, Answer::Save),
+                ] {
+                    if Action::new(name, label).tone(tone).clicked(ui) {
+                        answer = Some(choice);
+                    }
                 }
-                if ui.add(components::button("Cancel")).clicked() {
-                    answer = Some(Answer::Cancel);
-                }
-                if ui.add(components::danger_button("Don't save")).clicked() {
-                    answer = Some(Answer::Discard);
-                }
+                answer
             });
+            answer
         });
-        match answer.or_else(|| modal.should_close().then_some(Answer::Cancel)) {
+        match answer.flatten().or_else(|| (!open).then_some(Answer::Cancel)) {
             Some(Answer::Save) => {
                 self.unsaved = None;
                 self.after_save = Some(replacement);
@@ -521,6 +492,10 @@ impl Default for MaterialLab {
 
 impl App for MaterialLab {
     fn start(&mut self, context: &mut StartContext<'_>) -> AppResult {
+        // A hosting editor owns the theme; standalone, the saved choice applies.
+        if self.hosting == ToolHosting::Standalone {
+            editor_shell::restore_theme(self.storage.as_ref());
+        }
         self.editor.start(context);
         Ok(())
     }
@@ -530,14 +505,12 @@ impl App for MaterialLab {
         Ok(())
     }
 
-    fn ui(&mut self, context: &egui::Context, frame: &mut Frame<'_>) {
-        let area = match self.hosting {
-            ToolHosting::Hosted {
-                area,
-            } if area.is_positive() => area,
-            _ => context.content_rect(),
-        };
-        self.draw(context, area);
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        self.page.as_mut().map(EditorPage::page)
+    }
+
+    fn ui(&mut self, frame: &mut Frame<'_>) {
+        self.run_frame();
         if self.exiting {
             frame.request_exit();
         }
@@ -592,34 +565,41 @@ impl AuthoringTool for MaterialLab {
     fn set_hosting(&mut self, hosting: ToolHosting) {
         if matches!(hosting, ToolHosting::Hosted { .. }) {
             self.recovery = None;
+            self.page = None;
         }
         self.hosting = hosting;
     }
 
-    fn toolbar_actions(&mut self, ui: &mut Ui) {
+    fn page_styles(&self) -> &'static str {
+        STYLES
+    }
+
+    fn build_toolbar(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let session = &mut self.editor.session;
-        for (label, step, apply) in [
-            ("Undo", session.undo_label().map(str::to_owned), LabSession::undo as fn(&mut LabSession) -> bool),
-            ("Redo", session.redo_label().map(str::to_owned), LabSession::redo),
+        for (name, label, step, apply) in [
+            ("undo", "Undo", session.undo_label().map(str::to_owned), LabSession::undo as fn(&mut LabSession) -> bool),
+            ("redo", "Redo", session.redo_label().map(str::to_owned), LabSession::redo),
         ] {
-            let button = ui.add_enabled_ui(step.is_some(), |ui| editor_shell::quiet_button(ui, label)).inner;
-            let help = step.map_or_else(|| label.to_owned(), |step| format!("{label} {step}"));
-            if button.on_hover_text(help).clicked() {
+            let tip = step.as_ref().map_or_else(|| format!("Nothing to {name}"), |step| format!("{label} {step}"));
+            if Action::new(name, label).enabled(step.is_some()).tip(&tip).clicked(ui) {
                 apply(session);
             }
         }
-        let export = editor_shell::quiet_button(ui, "Export");
-        if export.on_hover_text("Engine material, FORM instance, PNG maps, and MaterialX").clicked() {
+        let tip = format!("Engine material, FORM instance, PNG maps, and MaterialX ({EXPORT_SHORTCUT})");
+        if Action::new("export", "Export").tip(&tip).clicked(ui) {
             self.editor.open_export();
         }
-        let view = editor_shell::quiet_menu_button(ui, "Panes").on_hover_text("Show and hide the tool's panes");
-        egui::Popup::menu(&view).show(|ui| {
-            ui.set_min_width(150.0);
-            self.editor.layout_mut().visibility_controls(ui);
+        page::popover(ui, fields, Action::new("panes-menu", "Panes"), |ui, _| {
+            self.layout.build_visibility(ui);
         });
-        if editor_shell::quiet_button(ui, "Shortcuts").clicked() {
+        if Action::new("shortcuts", "Shortcuts").tip("Keys and gestures").clicked(ui) {
             self.editor.show_shortcuts = true;
         }
+    }
+
+    fn build_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        self.editor.begin_page(fields);
+        self.build_workbench(ui, fields);
     }
 
     fn preview_state(&self) -> Option<ToolPreviewState> {
@@ -663,19 +643,28 @@ fn is_document(path: &Path) -> bool {
         .is_some_and(|found| found.eq_ignore_ascii_case(MATERIAL_EXTENSION) || found.eq_ignore_ascii_case(imported))
 }
 
-/// The Examples menu; the example chosen this frame.
-fn examples_menu(ui: &mut Ui) -> Option<&'static Example> {
-    let mut chosen = None;
-    let menu = egui::ComboBox::from_id_salt("material-lab-examples").selected_text("Choose an example").width(210.0);
-    menu.show_ui(ui, |ui| {
-        for example in &EXAMPLES {
-            if ui.selectable_label(false, example.name()).clicked() {
-                chosen = Some(example);
-            }
-        }
-    });
-    ui.label(RichText::new("EXAMPLES").color(colors::text()).size(layout::TYPE_SM));
-    chosen
+/// The panes: the node library, the graph, and the preview over the inspector.
+fn create_layout(storage: Option<Storage>) -> PanelLayout {
+    PanelLayout::new(
+        PanelLayoutOptions {
+            storage_key: PANEL_STORAGE_KEY.to_owned(),
+            left: PaneLimits {
+                default_width: 200.0,
+                minimum: 170.0,
+                maximum: 320.0,
+            },
+            right: PaneLimits {
+                default_width: 420.0,
+                minimum: 320.0,
+                maximum: 900.0,
+            },
+            center_collapsible: true,
+            labels: ["Nodes", "Graph", "Preview and inspector"],
+            maximize_mode: MaximizeMode::None,
+            ..PanelLayoutOptions::default()
+        },
+        storage,
+    )
 }
 
 #[cfg(test)]

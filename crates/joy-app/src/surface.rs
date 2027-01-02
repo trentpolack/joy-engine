@@ -3,7 +3,7 @@
 
 //! Presentation surface configuration.
 //!
-//! The renderer's presentation pass encodes sRGB itself and egui paints gamma-space colors, so both write the encoded
+//! The renderer's presentation pass encodes sRGB itself and pages paint gamma-space colors, so both write the encoded
 //! bytes a display expects through a non-sRGB view. When a platform only offers sRGB swapchain formats, the surface
 //! keeps the sRGB format and exposes a non-sRGB view format of the same texture.
 //!

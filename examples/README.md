@@ -23,7 +23,9 @@ From the standalone engine repository, use the workspace command, for example `n
 All six examples provide `dev`, `build`, `preview`, `check`, `test`, and `capture` workspace scripts. Use `npm run <script> --workspace @joy-engine/example-<name>` for any of them. SDF Collisions also provides `bench`, with the JoyGames shortcut `npm run bench:example:sdf-collisions`.
 
 ## Rust Entry Points
-Examples use `main.rs` composition roots with Rust modules under `src/`, registered as Cargo examples in the engine manifest. Run `cargo run --example scene-effects` from the engine root, or use the example's canonical npm `dev` script. Workspace `build` scripts emit browser releases into their `dist/`. `tests/integration/` contains headless example behavior and rendering scenarios.
+Examples use `main.rs` composition roots with Rust modules under `src/`, registered as Cargo examples in the engine manifest. Run `cargo run --features game-ui --example scene-effects` from the engine root, or use the example's canonical npm `dev` script, which passes its features. Workspace `build` scripts emit browser releases into their `dist/`. `tests/integration/` contains headless example behavior and rendering scenarios.
+
+An example's interface is an HTML and CSS page, `assets/ui/hud.html` and `hud.css`, drawn by the engine's [game UI](../docs/game-ui.md); its `src/hud.rs` (`src/viewer.rs` in FORM Viewer) publishes the page's values and turns its controls into commands. Native development builds show edits to either file without restarting.
 
 ## Hosting and adding examples
 Add examples under `examples/<feature>/` with a private npm package, a README, focused checks, explicit cleanup, and a browser capture command. To publish one, add `gameSite` metadata with `category: "example"`, a title, description, status, start date, and optional preview filename. JoyGames discovers that metadata for both development and static export at `/examples/<feature>/`. Published examples join the host's automatic builds and release captures; examples without site metadata remain local.

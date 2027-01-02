@@ -3,20 +3,29 @@
 
 //! Rust integration tests for Joy Engine, one module per subsystem, built as a single test binary so the engine links
 //! once. Run with `cargo test`. GPU modules skip with a message when no adapter (hardware or software) is available;
-//! set `JOY_RENDER_CAPTURE_DIR` to keep their PNG captures. Tooling tests live beside this folder in `tests/tooling/`.
+//! set `JOY_CAPTURE_DIR` to keep their PNG captures. Tooling tests live beside this folder in `tests/tooling/`.
 
-// Modules that drive the authoring kit, development panels, or the console need the features that provide them.
+// Modules that drive the authoring kit, development panels, the console, or interface pages need the features that
+// provide them.
+#[cfg(feature = "devtools")]
+mod development_tools;
 #[cfg(feature = "authoring")]
-mod development_kit;
+#[cfg(feature = "game-ui")]
 mod example_form_building;
-#[cfg(feature = "devtools")]
+#[cfg(all(feature = "devtools", feature = "game-ui"))]
 mod example_form_destruction;
-#[cfg(feature = "devtools")]
+#[cfg(feature = "game-ui")]
+mod example_form_viewer;
+#[cfg(all(feature = "devtools", feature = "game-ui"))]
 mod example_scene_effects;
+#[cfg(feature = "game-ui")]
 mod example_sdf_collisions;
-#[cfg(feature = "devtools")]
+#[cfg(all(feature = "devtools", feature = "game-ui"))]
 mod example_terrain;
 mod fixed_tick;
-mod interface_textures;
 #[cfg(feature = "devtools")]
 mod rendering_scene_effects;
+
+/// Window sizes an interface is checked in, with names for its captures: a desktop and a phone.
+#[cfg(feature = "game-ui")]
+const WINDOWS: [(u32, u32, &str); 2] = [(1280, 720, "wide"), (390, 844, "phone")];

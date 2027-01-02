@@ -174,6 +174,14 @@ impl Color {
         [self.red, self.green, self.blue, self.alpha].map(quantize)
     }
 
+    /// `#rrggbb` as style sheets and color pickers write it, or `#rrggbbaa` when it is not opaque;
+    /// [`from_hex`](Self::from_hex) reads both.
+    pub fn to_hex(self) -> String {
+        let [red, green, blue, alpha] = self.to_rgba8();
+        let opaque = format!("#{red:02x}{green:02x}{blue:02x}");
+        if alpha == u8::MAX { opaque } else { format!("{opaque}{alpha:02x}") }
+    }
+
     /// `[red, green, blue, alpha]`.
     pub const fn to_array(self) -> [f32; 4] {
         [self.red, self.green, self.blue, self.alpha]

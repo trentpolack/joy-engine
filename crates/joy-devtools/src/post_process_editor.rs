@@ -4,21 +4,36 @@
 //! The in-game post-processing editor: live tuning of one post-process volume's settings (by default the level's
 //! global, unbounded volume) with undo, preview modes, and saving back into the level.
 //!
-//! A game owns the editor in development builds, draws it from its UI phase, and resolves post-processing through
+//! A game owns the editor in development builds, shows it every frame, and resolves post-processing through
 //! [`preview`](PostProcessEditor::preview) instead of [`PostProcessVolumes::resolve`] while it exists. Native builds
 //! given the level's path save into the volume's `postProcess` component and pick up outside edits; browser builds have
 //! no file access, so Export copies the settings to the clipboard instead.
 
 use std::path::PathBuf;
 
-use egui::{
-    Context,
-    RichText,
-};
 use joy_core::math::Vec3;
 use joy_gameplay::component_type;
+use joy_page_controls::lab_values::{
+    EditPhase,
+    SliderScale,
+};
+use joy_page_controls::{
+    Action,
+    HistoryStep,
+    PageEdit,
+    PageFields,
+    PageNumber,
+    PageUi,
+    StatusTone,
+    Tone,
+    choice,
+    element,
+    label,
+    status,
+};
 use joy_renderer::post_process::{
     POST_PROCESS_CONTROLS,
+    PostProcessControl,
     PostProcessControlDefault,
 };
 use joy_renderer::{
@@ -31,6 +46,11 @@ use joy_scene::{
 };
 use serde_json::Value;
 
+use crate::dev_tools::DevTools;
+use crate::dock::{
+    DockTool,
+    Launcher,
+};
 use crate::post_process_session::{
     PostProcessSession,
     PostProcessValue,
@@ -40,10 +60,17 @@ use crate::volume_file::{
     SaveError,
     VolumeFile,
 };
-use crate::{
-    dock,
-    dock::DockTool,
-};
+
+/// The launcher's name.
+const LAUNCHER_LABEL: &str = "JOY-ENGINE";
+
+/// Key of the setting that picks the display transform, its AgX value, and the setting only AgX has.
+const TONE_MAPPER: &str = "toneMapper";
+const AGX: &str = "agx";
+const AGX_LOOK: &str = "agxLook";
+
+/// Why Save is missing where it cannot work.
+const SAVE_UNAVAILABLE: &str = "Saving needs a native development build with the level's file path.";
 
 /// Largest settings record accepted by Import.
 const MAXIMUM_IMPORT_BYTES: usize = 16 * 1024;
@@ -93,9 +120,10 @@ pub enum PostProcessEditorError {
     },
 }
 
-/// One user request from the panel, applied after drawing.
-enum Action {
-    Set(&'static str, PostProcessValue),
+/// One user request from the panel, applied after it is built.
+enum Request {
+    Number(&'static str, f64, PageEdit),
+    Choice(&'static str, String),
     Reset(&'static str),
     Undo,
     Redo,
@@ -225,280 +253,281 @@ impl PostProcessEditor {
         }
     }
 
-    /// Draw the launcher and, when open, the panel; then apply the requested edits.
-    pub fn ui(&mut self, context: &Context) {
+    /// Show the launcher and, when open, the panel; then apply the requested edits. Call it once a frame.
+    pub fn show(&mut self, tools: &mut DevTools) {
         self.poll_file();
-        if self.pause_shortcut {
-            dock::claim_key(context, joy_input::key::KEY_P);
-            let pressed = context.input(|input| input.key_pressed(egui::Key::P) && input.modifiers.is_none());
-            if pressed && !context.egui_wants_keyboard_input() {
-                self.toggle_paused();
-            }
+        if self.pause_shortcut && tools.claim_key(joy_input::key::KEY_P) {
+            self.toggle_paused();
         }
 
-        let label = if self.session.dirty() { "JOY-ENGINE •" } else { "JOY-ENGINE" };
-        dock::launcher(context, DockTool::PostProcessing, RichText::new(label));
-        let mut actions = Vec::new();
-        dock::panel(context, DockTool::PostProcessing, "POST-PROCESSING", |ui| self.panel(ui, &mut actions));
-        for action in actions {
-            self.perform(context, action);
+        let launcher = Launcher {
+            label: LAUNCHER_LABEL.to_owned(),
+            unsaved: self.session.dirty(),
+            ..Launcher::default()
+        };
+        let requests = tools.tool(DockTool::PostProcessing, launcher, "Post-Processing", |ui, fields, shortcuts| {
+            let mut requests: Vec<Request> = shortcuts
+                .iter()
+                .map(|shortcut| match shortcut {
+                    HistoryStep::Undo => Request::Undo,
+                    HistoryStep::Redo => Request::Redo,
+                })
+                .collect();
+            self.build(ui, fields, &mut requests);
+            requests
+        });
+        let Some(requests) = requests else {
+            self.session.end_edit();
+            return;
+        };
+        for request in requests {
+            if let Some(text) = self.perform(request) {
+                tools.copy_text(&text);
+            }
         }
     }
 
-    fn panel(&mut self, ui: &mut egui::Ui, actions: &mut Vec<Action>) {
+    fn build(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, requests: &mut Vec<Request>) {
+        ui.class("dev-bar").element("div", |ui| self.build_state(ui, requests));
+        element(ui, "div", "scroll dev-body", "post-body", |ui| {
+            let record = self.session.settings().to_record();
+            let agx = record.get(TONE_MAPPER).and_then(Value::as_str) == Some(AGX);
+            let mut group = "";
+            for control in POST_PROCESS_CONTROLS {
+                if control.key == AGX_LOOK && !agx {
+                    continue;
+                }
+                if control.group != group {
+                    group = control.group;
+                    ui.class("dev-group").id(("group", group)).text(group);
+                }
+                self.build_control(ui, fields, control, record.get(control.key), requests);
+            }
+        });
+        ui.class("dev-footer").element("footer", |ui| self.build_exchange(ui, requests));
+    }
+
+    /// The volume, whether it is saved, and what the view shows of it.
+    fn build_state(&self, ui: &mut PageUi<'_>, requests: &mut Vec<Request>) {
         let session = &self.session;
-        ui.label(RichText::new(&self.title).color(dock::MUTED));
-        ui.label(RichText::new(format!("Volume · {}", self.entity)).color(dock::MUTED));
-        let status = if !self.error.is_empty() {
-            RichText::new(&self.error).color(dock::ERROR)
-        } else {
-            let state = if session.saving() {
-                "Saving…"
-            } else if session.dirty() {
-                "Unsaved Changes"
-            } else {
-                "Saved"
-            };
-            let preview = if self.bypassed {
-                " · Effects Bypassed"
-            } else if self.compare_saved {
-                " · Showing Saved"
-            } else {
-                ""
+        label(ui, "hint", "post-volume", &format!("{} · volume {}", self.title, self.entity));
+        if self.error.is_empty() {
+            let (tone, state) = match (session.saving(), session.dirty()) {
+                (true, _) => (StatusTone::Pending, "Saving…"),
+                (false, true) => (StatusTone::Pending, "Unsaved changes"),
+                (false, false) => (StatusTone::Good, "Saved"),
             };
             let notice = if self.notice.is_empty() { String::new() } else { format!(" · {}", self.notice) };
-            RichText::new(format!("{state}{preview}{notice}")).color(dock::TEXT)
-        };
-        ui.label(status);
+            status(ui, "post-state", &format!("{state}{notice}"), tone);
+        } else {
+            label(ui, "error-text", "post-state", &self.error);
+        }
 
-        ui.horizontal_wrapped(|ui| {
+        ui.class("dev-actions").id("edits").element("div", |ui| {
             let can_save = self.can_save() && session.dirty() && session.conflict().is_none() && !session.saving();
-            let save = ui.add_enabled(can_save, egui::Button::new("Save to Level"));
-            let save = if self.can_save() {
-                save
-            } else {
-                save.on_disabled_hover_text("Saving needs a native development build with the level's file path.")
-            };
-            if save.clicked() {
-                actions.push(Action::Save);
+            let save = Action::new("post-save", "Save to Level").tone(Tone::Primary).enabled(can_save);
+            let save = if self.can_save() { save } else { save.tip(SAVE_UNAVAILABLE) };
+            if save.clicked(ui) {
+                requests.push(Request::Save);
             }
-            if ui.add_enabled(session.dirty(), egui::Button::new("Revert")).clicked() {
-                actions.push(Action::Revert);
+            if Action::new("post-undo", "Undo").enabled(session.can_undo()).clicked(ui) {
+                requests.push(Request::Undo);
             }
-            if ui.add_enabled(session.can_undo(), egui::Button::new("Undo")).clicked() {
-                actions.push(Action::Undo);
+            if Action::new("post-redo", "Redo").enabled(session.can_redo()).clicked(ui) {
+                requests.push(Request::Redo);
             }
-            if ui.add_enabled(session.can_redo(), egui::Button::new("Redo")).clicked() {
-                actions.push(Action::Redo);
+            if Action::new("post-revert", "Revert").enabled(session.dirty()).clicked(ui) {
+                requests.push(Request::Revert);
             }
         });
 
         if session.conflict().is_some() {
-            ui.group(|ui| {
-                ui.label("The level changed while you had local edits.");
-                ui.horizontal(|ui| {
-                    if ui.button("Use Disk").clicked() {
-                        actions.push(Action::UseDisk);
+            element(ui, "div", "dev-conflict", "post-conflict", |ui| {
+                ui.text("The level changed while you had local edits.");
+                ui.class("dev-actions").element("div", |ui| {
+                    if Action::new("post-use-disk", "Use Disk").clicked(ui) {
+                        requests.push(Request::UseDisk);
                     }
-                    if ui.button("Keep Local").clicked() {
-                        actions.push(Action::KeepLocal);
+                    if Action::new("post-keep-local", "Keep Local").clicked(ui) {
+                        requests.push(Request::KeepLocal);
                     }
                 });
             });
         }
 
-        ui.horizontal_wrapped(|ui| {
-            let mut paused = self.paused;
-            if ui.checkbox(&mut paused, "Pause Simulation").changed() {
-                actions.push(Action::Paused(paused));
+        // Preview modes are never saved.
+        ui.class("dev-actions").id("views").element("div", |ui| {
+            let pause = Action::new("post-pause", "Pause").pressed(self.paused).tip("Hold the simulation still");
+            if pause.clicked(ui) {
+                requests.push(Request::Paused(!self.paused));
             }
-            let mut compare = self.compare_saved;
-            if ui.checkbox(&mut compare, "Compare Saved").changed() {
-                actions.push(Action::CompareSaved(compare));
+            let compare = Action::new("post-compare", "Show Saved").pressed(self.compare_saved);
+            if compare.tip("Show the saved settings instead of the edited ones").clicked(ui) {
+                requests.push(Request::CompareSaved(!self.compare_saved));
             }
-            let mut bypass = self.bypassed;
-            if ui.checkbox(&mut bypass, "Bypass Effects").changed() {
-                actions.push(Action::Bypass(bypass));
+            let bypass = Action::new("post-bypass", "Bypass").pressed(self.bypassed);
+            if bypass.tip("Show the scene without post-processing, only resolved to the display").clicked(ui) {
+                requests.push(Request::Bypass(!self.bypassed));
             }
         });
-        dock::note(ui, "Bypass keeps a neutral display resolve. Preview modes are never saved.");
+    }
 
-        let record = session.settings().to_record();
-        let agx = record.get("toneMapper").and_then(Value::as_str) == Some("agx");
-        let mut group = "";
-        ui.spacing_mut().slider_width = 150.0;
-        for control in POST_PROCESS_CONTROLS {
-            if control.key == "agxLook" && !agx {
-                continue;
-            }
-            if control.group != group {
-                group = control.group;
-                dock::heading(ui, group);
-            }
-            let overridden = session.draft().contains(control.key);
-            ui.horizontal(|ui| {
-                ui.label(control.label).on_hover_text(control.description);
-                let source = if overridden { "Volume Setting" } else { "Inherited" };
-                ui.label(RichText::new(source).small().color(dock::MUTED));
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled(overridden, egui::Button::new("Reset").small()).clicked() {
-                        actions.push(Action::Reset(control.key));
+    /// One setting: its name, the value, and what it does.
+    fn build_control(
+        &self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        control: &'static PostProcessControl,
+        current: Option<&Value>,
+        requests: &mut Vec<Request>,
+    ) {
+        let overridden = self.session.draft().contains(control.key);
+        let name = format!("post:{}", control.key);
+        ui.class("dev-field").id(control.key).element("div", |ui| {
+            ui.class("dev-field-heading").element("div", |ui| {
+                ui.class("dev-field-name").text(control.label);
+                // Settings the volume leaves alone come from the volumes beneath it, or the engine's defaults.
+                if overridden {
+                    let clear_name = format!("{name}:clear");
+                    let clear = Action::new(&clear_name, "Clear").tone(Tone::Quiet);
+                    if clear.tip("Remove this volume's setting, so it inherits").clicked(ui) {
+                        fields.discard(&name);
+                        requests.push(Request::Reset(control.key));
                     }
-                });
+                } else {
+                    ui.class("dev-tag").text("Inherited");
+                }
             });
             match control.default {
                 PostProcessControlDefault::Choice(_) => {
-                    let current = record.get(control.key).and_then(Value::as_str).unwrap_or_default().to_owned();
-                    let mut selected = current.clone();
-                    egui::ComboBox::from_id_salt(("joy-post", control.key))
-                        .selected_text(current.to_uppercase())
-                        .show_ui(ui, |ui| {
-                            for choice in control.choices {
-                                ui.selectable_value(&mut selected, (*choice).to_owned(), choice.to_uppercase());
-                            }
-                        })
-                        .response
-                        .on_hover_text(control.description);
-                    if selected != current {
-                        actions.push(Action::Set(control.key, PostProcessValue::Choice(selected)));
+                    let shown = current.and_then(Value::as_str).unwrap_or_default();
+                    let names: Vec<String> = control.choices.iter().map(|choice| choice_name(choice)).collect();
+                    let options = control.choices.iter().copied().zip(names.iter().map(String::as_str));
+                    if let Some(chosen) =
+                        ui.class("dev-choice").element("div", |ui| choice(ui, &name, shown, options)).1
+                    {
+                        requests.push(Request::Choice(control.key, chosen.to_owned()));
                     }
                 }
                 PostProcessControlDefault::Number(_) => {
-                    let current = record.get(control.key).and_then(Value::as_f64).unwrap_or_default();
-                    let step = control.step.unwrap_or(0.01);
-                    let minimum = match control.minimum {
-                        Some(_) if control.exclusive_minimum => step,
-                        Some(minimum) => minimum,
-                        None => 0.0,
-                    };
-                    let slider_maximum =
-                        control.slider_maximum.or(control.maximum).unwrap_or(minimum + 1.0).max(minimum);
-                    let maximum = control.maximum.unwrap_or(f64::MAX);
-                    let mut value = current;
-                    ui.horizontal(|ui| {
-                        let mut slider_value = value.min(slider_maximum);
-                        let slider = egui::Slider::new(&mut slider_value, minimum..=slider_maximum)
-                            .step_by(step)
-                            .show_value(false);
-                        if ui.add(slider).on_hover_text(control.description).changed() {
-                            value = slider_value;
-                        }
-                        let decimals = dock::step_decimals(step);
-                        ui.add(
-                            egui::DragValue::new(&mut value)
-                                .speed(step)
-                                .range(minimum..=maximum)
-                                .fixed_decimals(decimals),
-                        );
-                    });
-                    // Settings are f32, so compare at the control's precision: widgets that round 0.3499999940 to
-                    // 0.35 are not edits.
-                    let edited = dock::round_to_step(value, step);
-                    if edited != dock::round_to_step(current, step) {
-                        actions.push(Action::Set(control.key, PostProcessValue::Number(edited)));
+                    let current = current.and_then(Value::as_f64).unwrap_or_default();
+                    if let Some((value, edit)) = number_control(ui, fields, &name, control, current) {
+                        requests.push(Request::Number(control.key, value, edit));
                     }
                 }
             }
-        }
+            ui.class("hint").text(control.description);
+        });
+    }
 
-        ui.add_space(8.0);
-        ui.separator();
-        ui.horizontal_wrapped(|ui| {
-            if ui.button("Export Settings").clicked() {
-                actions.push(Action::Export);
+    /// Copying the settings out, and pasting others in.
+    fn build_exchange(&mut self, ui: &mut PageUi<'_>, requests: &mut Vec<Request>) {
+        if self.import_open {
+            element(ui, "div", "dev-import", "post-import-text", |ui| {
+                ui.input_text_multiline("##text", &mut self.import_text);
+            });
+            ui.class("hint").text("Paste a postProcess record's JSON. Save to Level commits it.");
+        }
+        ui.class("dev-actions").element("div", |ui| {
+            if self.import_open {
+                let ready = !self.import_text.trim().is_empty();
+                if Action::new("post-import", "Preview Import").tone(Tone::Accent).enabled(ready).clicked(ui) {
+                    requests.push(Request::Import);
+                }
+            } else if Action::new("post-export", "Copy Settings").tip("Copy the volume's settings as JSON").clicked(ui)
+            {
+                requests.push(Request::Export);
             }
-            if ui.button(if self.import_open { "Cancel Import" } else { "Import Settings" }).clicked() {
+            if Action::new("post-import-open", if self.import_open { "Cancel" } else { "Paste Settings" }).clicked(ui) {
                 self.import_open = !self.import_open;
                 self.import_text.clear();
             }
         });
-        if self.import_open {
-            ui.add(
-                egui::TextEdit::multiline(&mut self.import_text)
-                    .hint_text("Paste a postProcess record's JSON")
-                    .desired_rows(4)
-                    .desired_width(f32::INFINITY),
-            );
-            if ui.add_enabled(!self.import_text.trim().is_empty(), egui::Button::new("Preview Import")).clicked() {
-                actions.push(Action::Import);
-            }
-        }
-        dock::note(
-            ui,
-            "Export copies the volume's settings to the clipboard. Import previews a pasted postProcess record's settings; Save to Level commits them.",
-        );
     }
 
-    fn perform(&mut self, context: &Context, action: Action) {
+    /// Carry out `request`; returns text to put on the clipboard, when it asked for that.
+    fn perform(&mut self, request: Request) -> Option<String> {
         self.notice.clear();
-        match action {
-            Action::Set(key, value) => self.change(|session| session.set_value(key, value)),
-            Action::Reset(key) => self.change(|session| {
+        match request {
+            Request::Number(key, value, edit) => {
+                if edit.phase == EditPhase::Continuing {
+                    self.session.begin_edit();
+                }
+                if edit.changed {
+                    self.change(|session| session.set_value(key, PostProcessValue::Number(value)));
+                }
+                if edit.committed() {
+                    self.session.end_edit();
+                }
+            }
+            Request::Choice(key, choice) => {
+                self.change(|session| session.set_value(key, PostProcessValue::Choice(choice)));
+            }
+            Request::Reset(key) => self.change(|session| {
                 session.reset_value(key);
                 Ok(())
             }),
-            Action::Undo => self.change(|session| {
+            Request::Undo => self.change(|session| {
                 session.undo();
                 Ok(())
             }),
-            Action::Redo => self.change(|session| {
+            Request::Redo => self.change(|session| {
                 session.redo();
                 Ok(())
             }),
-            Action::Revert => self.change(|session| {
+            Request::Revert => self.change(|session| {
                 session.revert();
                 Ok(())
             }),
-            Action::UseDisk => self.change(|session| {
+            Request::UseDisk => self.change(|session| {
                 session.use_disk();
                 Ok(())
             }),
-            Action::KeepLocal => self.change(|session| {
+            Request::KeepLocal => self.change(|session| {
                 session.keep_local();
                 Ok(())
             }),
-            Action::Save => self.save(),
-            Action::Export => match serde_json::to_string_pretty(self.session.draft()) {
+            Request::Save => self.save(),
+            Request::Export => match serde_json::to_string_pretty(self.session.draft()) {
                 Ok(text) => {
-                    context.copy_text(format!("{text}\n"));
-                    self.notice = "Settings copied to the clipboard".to_owned();
+                    self.notice = "Copied to the clipboard".to_owned();
+                    return Some(format!("{text}\n"));
                 }
                 Err(error) => self.error = error.to_string(),
             },
-            Action::Import => {
-                let text = std::mem::take(&mut self.import_text);
-                if text.len() > MAXIMUM_IMPORT_BYTES {
-                    self.error = "Settings must be at most 16 KiB.".to_owned();
-                    return;
-                }
-                match serde_json::from_str::<Value>(&text) {
-                    Ok(Value::Object(record)) => {
-                        // A whole postProcess record imports its settings; its volume fields stay with this volume.
-                        let component = PostProcessComponent::read(&record);
-                        match component {
-                            Ok(component) => {
-                                self.change(|session| session.replace(component.overrides.record()));
-                                self.import_open = false;
-                            }
-                            Err(error) => {
-                                self.error = error.to_string();
-                                self.import_text = text;
-                            }
-                        }
-                    }
-                    Ok(_) => {
-                        self.error = "Paste a postProcess record (a JSON object).".to_owned();
-                        self.import_text = text;
-                    }
-                    Err(error) => {
-                        self.error = format!("Settings are not valid JSON: {error}");
-                        self.import_text = text;
-                    }
-                }
+            Request::Import => self.import(),
+            Request::Paused(paused) => self.paused = paused,
+            Request::CompareSaved(compare) => self.compare_saved = compare,
+            Request::Bypass(bypass) => self.bypassed = bypass,
+        }
+        None
+    }
+
+    /// Replace the draft with the pasted record's settings; text that is not one stays in the field.
+    fn import(&mut self) {
+        if self.import_text.len() > MAXIMUM_IMPORT_BYTES {
+            self.error = "Settings must be at most 16 KiB.".to_owned();
+            return;
+        }
+        let record = match serde_json::from_str::<Value>(&self.import_text) {
+            Ok(Value::Object(record)) => record,
+            Ok(_) => {
+                self.error = "Paste a postProcess record (a JSON object).".to_owned();
+                return;
             }
-            Action::Paused(paused) => self.paused = paused,
-            Action::CompareSaved(compare) => self.compare_saved = compare,
-            Action::Bypass(bypass) => self.bypassed = bypass,
+            Err(error) => {
+                self.error = format!("Settings are not valid JSON: {error}");
+                return;
+            }
+        };
+        // A whole postProcess record imports its settings; its volume fields stay with this volume.
+        match PostProcessComponent::read(&record) {
+            Ok(component) => {
+                self.change(|session| session.replace(component.overrides.record()));
+                self.import_open = false;
+                self.import_text.clear();
+            }
+            Err(error) => self.error = error.to_string(),
         }
     }
 
@@ -551,6 +580,45 @@ impl PostProcessEditor {
             }
         }
     }
+}
+
+/// How a setting's choice reads in the panel: `filmic` as Filmic.
+fn choice_name(choice: &str) -> String {
+    if choice == AGX {
+        return "AgX".to_owned();
+    }
+    let mut letters = choice.chars();
+    letters.next().map_or_else(String::new, |first| first.to_uppercase().chain(letters).collect())
+}
+
+/// A numeric setting's slider and exact field; returns the value and the edit once someone uses either.
+fn number_control(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    name: &str,
+    control: &PostProcessControl,
+    current: f64,
+) -> Option<(f64, PageEdit)> {
+    let step = control.step.unwrap_or(0.01);
+    let minimum = match control.minimum {
+        Some(_) if control.exclusive_minimum => step,
+        Some(minimum) => minimum,
+        None => 0.0,
+    };
+    let slider_maximum = control.slider_maximum.or(control.maximum).unwrap_or(minimum + 1.0).max(minimum);
+    // Settings are f32: show 0.35, not the 0.3499999940395355 it widens to.
+    let mut value = (current as f32).to_string().parse().unwrap_or(current);
+    let mut number = PageNumber::new(name, &mut value).minimum(minimum).step(step).slider_scale(SliderScale {
+        low: minimum,
+        high: slider_maximum,
+        step: Some(step),
+        logarithmic: false,
+    });
+    if let Some(maximum) = control.maximum {
+        number = number.range(minimum, maximum);
+    }
+    let edit = number.show(ui, fields);
+    (edit.phase != EditPhase::Idle).then_some((value, edit))
 }
 
 /// The volume to edit in a level document: the named entity's, or the first enabled unbounded one.

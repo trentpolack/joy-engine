@@ -1,0 +1,171 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+/* FORM EDITOR's panels, over the authoring kit's shared editor look (crates/joy-authoring/assets/editor.css). Colors come
+   from the active palette, and every class starts with "form-", because Joy Editor loads each hosted tool's sheet. */
+
+/* The View menu: a mark beside each panel that shows. */
+.form-view-menu { display: flex; flex-direction: column; }
+.form-view-menu .joy-button { justify-content: flex-start; border-color: transparent; background: transparent; gap: 10px; font-size: 12px; font-weight: 600; text-transform: none; }
+.form-view-menu .joy-button.selected { border-color: transparent; background: transparent; color: var(--joy-color-text); }
+.form-view-menu .joy-button:hover { background: var(--joy-color-surface); }
+.form-view-menu .joy-button::before { content: ""; width: 9px; height: 9px; border: 1px solid var(--joy-color-border); background: var(--joy-color-field); }
+.form-view-menu .joy-button.selected::before { border-color: var(--joy-color-accent); background: var(--joy-color-accent); }
+
+/* The open file and the Examples. */
+.form-editor { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.form-file-name { flex: 0 1 auto; min-width: 48px; overflow: hidden; color: var(--joy-color-text); font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.form-document-kind { flex: none; color: var(--joy-color-muted); font: 10px/1 var(--joy-type-code); letter-spacing: 0.5px; white-space: nowrap; }
+.form-save-state { flex: 0 1 auto; min-width: 0; overflow: hidden; color: var(--joy-color-muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.form-examples-label { flex: none; font-size: 12px; font-weight: 500; }
+.form-examples { flex: 0 1 190px; min-width: 120px; }
+.form-examples .ru-pick { font-weight: 600; }
+
+/* Panes. */
+.form-editor .divider { flex-basis: 5px; }
+.form-editor .panel-heading { min-height: 50px; padding: 6px 12px; background: var(--joy-color-surface); pointer-events: auto; }
+.form-editor .panel-title { gap: 10px; font-size: 12px; line-height: 1.25; letter-spacing: 1.3px; }
+.form-editor .panel-actions { gap: 8px; }
+.form-mono { flex: none; color: var(--joy-color-muted); font: 10px/1.4 var(--joy-type-code); white-space: nowrap; }
+
+.form-status { display: flex; align-items: center; gap: 9px; flex: none; min-height: 34px; padding: 4px 12px; border-top: 1px solid var(--joy-color-line); background: color-mix(in srgb, var(--joy-color-success) 9%, var(--joy-color-panel)); color: var(--joy-color-success); }
+.form-status::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.form-status.pending { background: color-mix(in srgb, var(--joy-color-accent) 10%, var(--joy-color-panel)); color: var(--joy-color-accent-hover); }
+.form-status.problem { background: color-mix(in srgb, var(--joy-color-danger) 18%, var(--joy-color-panel)); color: var(--joy-color-danger); }
+.form-status-message { flex: 1; min-width: 0; overflow: hidden; font-size: 11px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; }
+.form-status .joy-button { min-height: 24px; padding: 2px 8px; font-size: 10px; }
+
+/* The preview: its heading and toolbars, what is drawn over it, and the readouts below. */
+.form-editor .form-preview-heading { flex-wrap: wrap; gap: 6px 12px; }
+.form-preview-title { display: flex; flex-direction: column; gap: 2px; flex: 1 1 150px; min-width: 0; }
+.form-preview-title .panel-title { flex: none; }
+.form-preview-state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--joy-color-muted); font-size: 11px; line-height: 1.3; }
+.form-preview-state.good { color: var(--joy-color-success); }
+.form-preview-state.problem { color: var(--joy-color-danger); }
+.form-preview-heading .joy-button { min-height: 30px; }
+.form-preview-heading .kbd { padding: 2px 5px; background: var(--joy-color-field); color: var(--joy-color-text); font: 10px/1 var(--joy-type-code); opacity: 1; }
+.form-mode.joy-button.quiet.selected { border-color: var(--joy-color-accent); background: transparent; color: var(--joy-color-accent); }
+
+.form-toolbar { display: flex; align-items: center; gap: 10px; flex: none; min-height: 44px; padding: 6px 12px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); }
+.form-toolbar .form-choice { flex: 0 1 200px; min-width: 0; }
+.form-toolbar-note { flex: 0 1 auto; min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+.form-choice { display: flex; min-width: 0; }
+.form-choice > .joy-select { flex: 1; }
+.form-choice .ru-pick:disabled { opacity: 0.5; cursor: default; }
+
+.form-viewport-area { position: relative; display: flex; flex: 1; min-height: 0; overflow: hidden; }
+.form-title-card { position: absolute; top: 12px; left: 12px; max-width: calc(100% - 110px); border: 1px solid var(--joy-color-accent); background: color-mix(in srgb, var(--joy-color-canvas) 86%, transparent); }
+.form-title { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 30px; padding: 5px 11px 5px 9px; border: 0; background: transparent; color: var(--joy-color-accent); font: 700 12px/1.3 var(--joy-type-ui); text-align: left; cursor: pointer; }
+.form-title:hover { color: var(--joy-color-accent-hover); }
+.form-title:focus-visible { outline: 2px solid var(--joy-color-accent); outline-offset: 1px; }
+.form-title-info { padding: 0 11px 8px 25px; color: var(--joy-color-muted); font-size: 10px; letter-spacing: 0.4px; }
+.form-triangle { flex: none; width: 0; height: 0; border-top: 4px solid transparent; border-bottom: 4px solid transparent; border-left: 7px solid currentColor; }
+.open > .form-triangle { transform: rotate(90deg); }
+/* The scene is the same in every palette, so the text over it has a ground of its own. */
+.form-axes, .form-viewport-help > span { background: color-mix(in srgb, var(--joy-color-canvas) 78%, transparent); }
+.form-axes { position: absolute; top: 12px; right: 12px; display: grid; grid-template-columns: auto auto; gap: 7px 10px; padding: 7px 9px; font: 10px/1 var(--joy-type-code); pointer-events: none; }
+.form-axis-y { grid-column: 1 / -1; color: var(--joy-color-success); text-align: center; }
+.form-axis-z { color: color-mix(in srgb, var(--joy-color-slider-edge) 45%, var(--joy-color-text)); }
+.form-axis-x { color: var(--joy-color-accent); }
+.form-viewport-help { position: absolute; right: 12px; bottom: 12px; left: 12px; display: flex; justify-content: center; pointer-events: none; }
+.form-viewport-help > span { padding: 4px 9px; color: var(--joy-color-text); font: 9px/1.4 var(--joy-type-code); letter-spacing: 0.4px; text-align: center; white-space: pre-wrap; }
+.form-viewport-error { position: absolute; right: 12px; bottom: 44px; left: 12px; padding: 12px 14px; border: 1px solid var(--joy-color-danger); background: color-mix(in srgb, var(--joy-color-danger) 24%, var(--joy-color-canvas)); color: var(--joy-color-text); font-size: 12px; line-height: 1.5; overflow-wrap: anywhere; pointer-events: none; }
+
+.form-display { flex-wrap: wrap; gap: 4px 16px; min-height: 40px; padding: 5px 12px; border-top: 1px solid var(--joy-color-line); border-bottom: 0; }
+.form-display .ru-check { min-height: 24px; color: var(--joy-color-muted); font-size: 11px; }
+.form-point-size { width: 76px; margin-left: -8px; }
+.form-backend { display: flex; align-items: center; gap: 6px; margin-left: auto; color: var(--joy-color-success); font: 10px/1 var(--joy-type-code); white-space: nowrap; }
+.form-backend::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+
+.form-attributes { display: flex; flex-direction: column; flex: none; min-width: 0; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
+.form-attributes-heading { display: flex; align-items: center; justify-content: flex-start; gap: 8px; min-width: 0; min-height: 32px; padding: 0 12px; border: 0; background: transparent; color: var(--joy-color-text); cursor: pointer; }
+.form-attributes-heading:hover { background: var(--joy-color-surface); color: var(--joy-color-accent-hover); }
+.form-attributes-heading:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: -1px; }
+.form-attributes-heading > .form-mono { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.form-attributes-title { font: 700 11px/1 var(--joy-type-ui); letter-spacing: 1px; }
+.form-attribute-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 6px 12px; border-top: 1px solid var(--joy-color-line); }
+.form-attribute-controls .form-choice { flex: 0 1 130px; min-width: 84px; }
+.form-attribute-controls .joy-select .ru-pick { min-height: 26px; font-size: 11px; }
+.form-attribute-controls .joy-button { min-height: 26px; width: 28px; }
+.form-attribute-pages { display: flex; gap: 4px; }
+.form-selection { flex: 1 1 60px; min-width: 0; overflow: hidden; color: var(--joy-color-text); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+.form-table-scroll { overflow-x: auto; overflow-y: hidden; border-top: 1px solid var(--joy-color-line); }
+.form-table-rows { max-height: min(146px, 20vh); overflow-x: hidden; overflow-y: auto; }
+.form-table { width: 100%; border-collapse: collapse; table-layout: fixed; font: 10px/1.4 var(--joy-type-code); white-space: nowrap; }
+.form-table th, .form-table td { overflow: hidden; text-align: left; text-overflow: ellipsis; }
+.form-table th { padding: 6px 10px; background: var(--joy-color-surface); color: var(--joy-color-muted); font-weight: 500; }
+.form-table td { padding: 3px 10px; border-bottom: 1px solid var(--joy-color-line); color: var(--joy-color-text); }
+.form-table tr.selected td { background: var(--joy-color-selected-row); }
+.form-table tr.selected td:first-child { box-shadow: inset 3px 0 0 var(--joy-color-accent); }
+.form-table .joy-button { min-height: 18px; min-width: 30px; padding: 1px 6px; border-color: var(--joy-color-line); font: 10px/1 var(--joy-type-code); }
+.form-table .joy-button.selected { border-color: var(--joy-color-accent); color: var(--joy-color-accent); }
+
+.form-statistics { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; flex: none; min-height: 34px; padding: 6px 12px; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-surface); color: var(--joy-color-muted); font: 10px/1.4 var(--joy-type-code); }
+.form-statistic { display: inline-flex; gap: 6px; white-space: nowrap; }
+.form-statistic-value { color: var(--joy-color-text); }
+
+/* The inspector: tabs, then one scrolling list of settings separated by lines. */
+.form-tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; flex: none; padding: 6px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); }
+.form-tabs .joy-button { min-width: 0; min-height: 30px; padding: 0 2px; border-color: transparent; color: var(--joy-color-muted); font-size: 10px; }
+.form-tabs .joy-button:hover { background: var(--joy-color-surface); color: var(--joy-color-accent-hover); }
+.form-tabs .joy-button.selected { border-color: transparent; background: var(--joy-color-surface); box-shadow: inset 0 -2px 0 var(--joy-color-accent); color: var(--joy-color-accent); }
+.form-editor .pane-right { background: var(--joy-color-surface); }
+.form-inspector { display: flex; flex-direction: column; gap: 12px; padding: 12px; }
+.form-inspector > *, .form-material > * { flex: none; }
+.form-material { display: flex; flex-direction: column; gap: 12px; }
+.form-inspector > .joy-text, .form-inspector .stack > .joy-text { flex: none; }
+.form-guidance { color: var(--joy-color-text); font-size: 11px; line-height: 1.5; opacity: 0.86; }
+.form-message { color: var(--joy-color-accent-hover); font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.form-inspector .caption { color: var(--joy-color-text); }
+.form-disclosure.joy-section > * > .ru-head { min-height: 22px; color: var(--joy-color-accent); font-size: 11px; font-weight: 500; }
+.form-disclosure .ru-head .ru-label { color: var(--joy-color-accent); }
+.form-disclosure .ru-head:hover .ru-label { color: var(--joy-color-accent-hover); }
+.form-disclosure .ru-head .ru-arrow { border-left-color: var(--joy-color-accent); }
+.form-disclosure .ru-content { padding: 4px 0 0; }
+.form-inspector > .joy-button { align-self: flex-start; }
+.form-button-row { display: flex; gap: 6px; }
+.form-button-row > .joy-button { flex: 1; min-width: 0; }
+.form-group { margin-top: 4px; color: var(--joy-color-accent); font-size: 11px; font-weight: 700; letter-spacing: 1px; }
+
+.form-parameter, .form-setting { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding-bottom: 14px; border-bottom: 1px solid var(--joy-color-border); }
+.form-parameter-heading { display: flex; align-items: center; gap: 6px; min-height: 30px; }
+.form-badge { flex: none; min-width: 22px; color: var(--joy-color-muted); font: 10px/1 var(--joy-type-code); text-align: center; }
+.form-parameter-title { min-width: 0; color: var(--joy-color-text); font-size: 11px; font-weight: 700; letter-spacing: 0.6px; line-height: 1.3; text-transform: uppercase; overflow-wrap: anywhere; }
+.form-parameter-heading > .form-parameter-title { flex: 1; }
+.form-parameter-state { flex: none; color: var(--joy-color-muted); font-size: 10px; }
+.form-parameter.modified .form-parameter-state { color: var(--joy-color-accent-hover); }
+.form-reset.joy-button { width: 24px; min-height: 24px; color: var(--joy-color-accent); }
+.form-reset.joy-button:hover { background: var(--joy-color-button); color: var(--joy-color-accent-hover); }
+.form-reset.joy-button:disabled { background: transparent; color: var(--joy-color-accent); opacity: 0.35; }
+
+.form-texture { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.form-texture .joy-button { min-height: 26px; padding: 2px 8px; font-size: 10px; }
+.form-texture-state { flex: 1; min-width: 0; overflow: hidden; color: var(--joy-color-muted); font-size: 10px; text-align: right; text-overflow: ellipsis; white-space: nowrap; }
+.form-thumbnail { flex: none; width: 32px; height: 32px; margin-left: auto; border: 1px solid var(--joy-color-border); background-color: var(--joy-color-field); background-position: center; background-repeat: no-repeat; background-size: contain; }
+
+/* Dialogs: saving and exporting, and the FORM SCRIPT documentation. */
+.form-field { display: flex; flex-direction: column; gap: 6px; }
+.form-field > .field-label { color: var(--joy-color-text); font-size: 12px; font-weight: 700; }
+.form-prompt { max-width: 400px; font-size: 13px; }
+#artifact-close:hover::after, #form-reference-close:hover::after, #confirm-replace-close:hover::after { content: "Close (Escape)"; position: absolute; top: calc(100% + 4px); right: 0; padding: 5px 8px; border: 1px solid var(--joy-color-border); background: var(--joy-color-panel); color: var(--joy-color-text); font: 500 11px/1.3 var(--joy-type-ui); white-space: nowrap; pointer-events: none; }
+#artifact.joy-dialog { width: 440px; }
+#artifact .form-guidance { color: var(--joy-color-muted); opacity: 1; }
+
+#form-reference.joy-dialog { width: min(1160px, calc(100vw - 72px)); max-width: none; height: calc(100vh - 72px); max-height: none; }
+#form-reference > .ru-title { padding: 20px 60px 0 28px; color: var(--joy-color-accent); font-size: 12px; letter-spacing: 1.3px; }
+#form-reference > .ru-body { display: flex; flex-direction: column; flex: 1; min-height: 0; padding: 6px 28px 24px; gap: 18px; }
+.form-reference-heading { display: flex; align-items: flex-end; gap: 16px; flex: none; }
+.form-kicker { margin-bottom: 8px; color: var(--joy-color-muted); font-size: 11px; font-weight: 600; letter-spacing: 1px; text-transform: uppercase; }
+.form-headline { color: var(--joy-color-text); font: 400 34px/0.98 var(--joy-type-display); letter-spacing: -1px; white-space: pre-line; }
+.form-reference-body { display: flex; flex-direction: column; gap: 14px; padding-right: 10px; }
+.form-reference-body > * { flex: none; }
+.form-guide h3 { padding-top: 20px; color: var(--joy-color-accent); font-size: 12px; font-weight: 700; letter-spacing: 1px; }
+.form-guide p { max-width: 860px; padding-top: 10px; color: var(--joy-color-text); font-size: 13px; line-height: 1.65; }
+.form-guide code { padding: 1px 4px; background: var(--joy-color-script); color: var(--joy-color-script-function); font: 11px var(--joy-type-code); }
+.form-guide pre, .form-recipe pre { margin: 10px 0 0; padding: 12px 14px; border: 1px solid var(--joy-color-line); background: var(--joy-color-script); color: var(--joy-color-text); font: 11px/1.65 var(--joy-type-code); white-space: pre-wrap; overflow-wrap: anywhere; }
+.form-guide .form-limits { margin-top: 20px; padding-top: 14px; border-top: 1px solid var(--joy-color-line); color: var(--joy-color-muted); font-size: 11px; }
+.form-recipes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.form-recipe { display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 16px; border: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
+.form-recipe h3 { color: var(--joy-color-accent); font-size: 13px; font-weight: 700; letter-spacing: 0.4px; text-transform: uppercase; }
+.form-recipe pre { flex: 1; max-height: 190px; margin: 4px 0 8px; overflow: auto; font-size: 10px; }
+.form-recipe .joy-button { align-self: flex-start; }

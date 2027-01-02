@@ -5,7 +5,7 @@
 //! and keep the resulting rubble. A seeded chunk structure takes radial damage, loses unsupported overhangs, overloads
 //! where it is weakened or undermined, telegraphs, and fails in stages, releasing rigid debris that settles and stays.
 //!
-//!     cargo run --example form-destruction
+//!     cargo run --features game-ui --example form-destruction
 //!     node scripts/rust/build-web.mjs --example form-destruction
 //!
 //! Click a surface to strike it (or, after C, to blast a crater under it), drag to orbit, scroll to zoom, and press R

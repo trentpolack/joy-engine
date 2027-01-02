@@ -7,16 +7,21 @@
 //! The status line names any requested effect this device cannot run (volumetric fog needs compute shaders, which
 //! WebGL 2 lacks), so authors see the fallback instead of a silently missing effect.
 //!
-//! Games draw [`ui`](SceneEffectsControls::ui) inside a HUD panel during the UI phase and call
-//! [`apply`](SceneEffectsControls::apply) with the renderer during the render phase, which commits any change. The bloom
-//! toggle adjusts post-processing, which games set every frame, so they pass their settings through
-//! [`post_process`](SceneEffectsControls::post_process) before handing them to the renderer.
+//! Editors build the controls into a panel of their page with [`show`](SceneEffectsControls::show), and applications with
+//! a page of their own drive them from it. [`apply`](SceneEffectsControls::apply) then commits any change to the renderer
+//! in the render phase. The bloom toggle adjusts post-processing, which applications set every frame, so they pass their
+//! settings through [`with_bloom_choice`](SceneEffectsControls::with_bloom_choice) before handing them to the renderer.
 //! Labs that compare effects on purpose-built scenes supply their own per-quality settings with
 //! [`with_tuning`](SceneEffectsControls::with_tuning).
 
-use egui::RichText;
-
-use crate::dock;
+use joy_page_controls::{
+    PageUi,
+    checkbox,
+    choice,
+    collapsible,
+    field_row,
+    label,
+};
 use joy_renderer::Renderer;
 use joy_renderer::post_process::{
     BloomQuality,
@@ -34,7 +39,7 @@ use joy_renderer::scene_effects::{
 };
 
 /// Effects in display order with their labels.
-const EFFECTS: [(&str, &str); 4] = [
+pub const SCENE_EFFECTS: [(&str, &str); 4] = [
     (TAA_NAME, "Temporal antialiasing"),
     (MOTION_BLUR_NAME, "Motion blur"),
     (ADAPTIVE_EXPOSURE_NAME, "Adaptive exposure"),
@@ -50,6 +55,20 @@ pub enum EffectQuality {
     Medium,
     /// More motion-blur samples and a fine fog volume.
     High,
+}
+
+impl EffectQuality {
+    /// Every quality, cheapest first.
+    pub const ALL: [Self; 3] = [Self::Low, Self::Medium, Self::High];
+
+    /// The quality's display name.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Low => "Low",
+            Self::Medium => "Medium",
+            Self::High => "High",
+        }
+    }
 }
 
 /// Named effect selections.
@@ -68,7 +87,8 @@ pub enum EffectPreset {
 }
 
 impl EffectPreset {
-    const ALL: [(EffectPreset, &'static str); 5] = [
+    /// Every preset with its label, in display order.
+    pub const ALL: [(EffectPreset, &'static str); 5] = [
         (EffectPreset::Off, "All off"),
         (EffectPreset::Cinematic, "Cinematic"),
         (EffectPreset::Atmosphere, "Atmosphere"),
@@ -85,7 +105,8 @@ impl EffectPreset {
         }
     }
 
-    fn label(self) -> &'static str {
+    /// The preset's display name.
+    pub fn label(self) -> &'static str {
         Self::ALL.iter().find(|(preset, _)| *preset == self).map_or("Custom", |(_, label)| label)
     }
 }
@@ -159,15 +180,34 @@ impl SceneEffectsControls {
         self
     }
 
-    /// Show the controls expanded the first time they are drawn, for tools whose main purpose is comparing effects.
-    pub fn with_default_open(mut self, open: bool) -> Self {
-        self.default_open = open;
-        self
-    }
-
     /// The selected quality.
     pub fn quality(&self) -> EffectQuality {
         self.quality
+    }
+
+    /// The selected preset.
+    pub fn preset(&self) -> EffectPreset {
+        self.preset
+    }
+
+    /// Whether the effect with this options name (such as [`TAA_NAME`]) is requested.
+    pub fn is_enabled(&self, name: &str) -> bool {
+        self.enabled.contains(&name)
+    }
+
+    /// Whether HDR bloom is on.
+    pub fn bloom(&self) -> bool {
+        self.bloom
+    }
+
+    /// Whether the controls have read the renderer's settings, so choices made here can apply.
+    pub fn is_ready(&self) -> bool {
+        self.synced
+    }
+
+    /// What the renderer does with the request, and whether that is a failure.
+    pub fn status(&self) -> (&str, bool) {
+        (&self.status, self.error)
     }
 
     /// The scene effects these controls request.
@@ -197,67 +237,48 @@ impl SceneEffectsControls {
         }
     }
 
-    /// Draw the collapsible controls into a HUD panel.
-    pub fn ui(&mut self, ui: &mut egui::Ui) {
-        let count = self.enabled.len() + usize::from(self.bloom);
-        let summary = if count > 0 { format!("EFFECTS · {count} REQUESTED") } else { "EFFECTS · OFF".to_owned() };
-        egui::CollapsingHeader::new(RichText::new(summary).monospace().small())
-            .id_salt("joy-scene-effects")
-            .default_open(self.default_open)
-            .show(ui, |ui| {
-                ui.label(RichText::new("Scene effects preview").strong());
-                dock::note(ui, "Temporary viewport settings. Not saved with the level or project.");
-                ui.label(RichText::new(&self.status).small().color(if self.error { dock::ERROR } else { dock::MUTED }));
-                ui.add_enabled_ui(self.synced, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label("Preset");
-                        let mut preset = self.preset;
-                        egui::ComboBox::from_id_salt("joy-scene-effects-preset").selected_text(preset.label()).show_ui(
-                            ui,
-                            |ui| {
-                                for (option, label) in EffectPreset::ALL {
-                                    ui.selectable_value(&mut preset, option, label);
-                                }
-                            },
-                        );
-                        if preset != self.preset {
-                            self.select_preset(preset);
-                        }
-                    });
-                    ui.horizontal(|ui| {
-                        ui.label("Quality");
-                        let mut quality = self.quality;
-                        let label = |quality: EffectQuality| match quality {
-                            EffectQuality::Low => "Low",
-                            EffectQuality::Medium => "Medium",
-                            EffectQuality::High => "High",
-                        };
-                        egui::ComboBox::from_id_salt("joy-scene-effects-quality")
-                            .selected_text(label(quality))
-                            .show_ui(ui, |ui| {
-                                for option in [EffectQuality::Low, EffectQuality::Medium, EffectQuality::High] {
-                                    ui.selectable_value(&mut quality, option, label(option));
-                                }
-                            });
-                        if quality != self.quality {
-                            self.quality = quality;
-                            self.pending.effects = true;
-                            self.pending.quality = true;
-                        }
-                    });
-                    for (name, label) in EFFECTS {
-                        let mut checked = self.enabled.contains(&name);
-                        if ui.checkbox(&mut checked, label).changed() {
-                            self.toggle(name, checked);
-                        }
-                    }
-                    let mut bloom = self.bloom;
-                    if ui.checkbox(&mut bloom, "HDR bloom").changed() {
-                        self.bloom = bloom;
-                        self.pending.bloom = true;
-                    }
-                });
-            });
+    /// Build the collapsible controls: a preset, a quality, and each effect. Their names start with `effects`.
+    pub fn show(&mut self, ui: &mut PageUi<'_>) {
+        let open = self.default_open;
+        let count = SCENE_EFFECTS.iter().filter(|(name, _)| self.is_enabled(name)).count();
+        let count = count + usize::from(self.bloom());
+        let summary = if count > 0 { format!("Effects · {count} requested") } else { "Effects · off".to_owned() };
+        collapsible(ui, "effects", &format!("{summary}##effects"), open, |ui| {
+            let (status, failed) = self.status();
+            label(ui, if failed { "error-text" } else { "hint" }, "effects-status", status);
+            if !self.is_ready() {
+                return;
+            }
+
+            let preset = self.preset().label();
+            let presets = EffectPreset::ALL.map(|(_, label)| (label, label));
+            let chosen = field_row(ui, "Preset", |ui| choice(ui, "effects-preset", preset, presets));
+            if let Some((preset, _)) =
+                chosen.and_then(|chosen| EffectPreset::ALL.into_iter().find(|(_, label)| *label == chosen))
+            {
+                self.select_preset(preset);
+            }
+
+            let quality = self.quality().label();
+            let qualities = EffectQuality::ALL.map(|quality| (quality.label(), quality.label()));
+            let chosen = field_row(ui, "Quality", |ui| choice(ui, "effects-quality", quality, qualities));
+            if let Some(quality) =
+                chosen.and_then(|chosen| EffectQuality::ALL.into_iter().find(|quality| quality.label() == chosen))
+            {
+                self.select_quality(quality);
+            }
+
+            for (name, text) in SCENE_EFFECTS {
+                let mut enabled = self.is_enabled(name);
+                if checkbox(ui, &format!("effects:{name}"), text, &mut enabled) {
+                    self.toggle(name, enabled);
+                }
+            }
+            let mut bloom = self.bloom();
+            if checkbox(ui, "effects:bloom", "HDR bloom", &mut bloom) {
+                self.toggle_bloom(bloom);
+            }
+        });
     }
 
     /// Enable or disable one effect by its options name (such as [`TAA_NAME`]).
@@ -268,6 +289,21 @@ impl SceneEffectsControls {
         }
         self.preset = EffectPreset::Custom;
         self.pending.effects = true;
+    }
+
+    /// Turn HDR bloom on or off.
+    pub fn toggle_bloom(&mut self, enabled: bool) {
+        self.bloom = enabled;
+        self.pending.bloom = true;
+    }
+
+    /// Change what the enabled effects cost.
+    pub fn select_quality(&mut self, quality: EffectQuality) {
+        if quality != self.quality {
+            self.quality = quality;
+            self.pending.effects = true;
+            self.pending.quality = true;
+        }
     }
 
     /// Replace the selection with a preset; named presets also set bloom (on only for Combined).
@@ -346,7 +382,8 @@ impl SceneEffectsControls {
 
         // Requested effects this device skips, with the reason.
         for effect in report.effects.iter().filter(|effect| effect.requested && !effect.available) {
-            let label = EFFECTS.iter().find(|(name, _)| *name == effect.name).map_or(effect.name, |(_, label)| label);
+            let label =
+                SCENE_EFFECTS.iter().find(|(name, _)| *name == effect.name).map_or(effect.name, |(_, label)| label);
             let reason = effect.reason.unwrap_or("Unavailable on this device.");
             self.status.push_str(&format!(" {label}: {reason}"));
         }

@@ -3,12 +3,12 @@
 
 //! UI over extended linear (scRGB) presentation targets.
 //!
-//! egui paints premultiplied sRGB-encoded colors into an ordinary UNORM intermediate. [`LinearComposite`] unpremultiplies
-//! them, decodes to linear light, and premultiplies again before blending over the scene, scaled so UI white matches the
-//! display's SDR white. Standard and extended sRGB targets do not need it.
+//! Pages paint premultiplied sRGB-encoded colors into an ordinary UNORM intermediate.
+//! [`LinearComposite`] unpremultiplies them, decodes to linear light, and premultiplies again before blending over the
+//! scene, scaled so UI white matches the display's SDR white. Standard and extended sRGB targets do not need it.
 
-/// Store egui's encoded RGB without hardware sRGB conversion; the composite shader owns linearization.
-pub(crate) const INTERFACE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// Store the UI's encoded RGB without hardware sRGB conversion; the composite shader owns linearization.
+pub const INTERFACE_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 
 /// The composite pass.
 const COMPOSITE_SOURCE: &str = include_str!("shaders/ui-composite.wgsl");
@@ -17,7 +17,7 @@ const COMPOSITE_SOURCE: &str = include_str!("shaders/ui-composite.wgsl");
 const UNIFORM_SIZE: u64 = 16;
 
 /// Owns the UI intermediate and the pass that blends it over a linear presentation target.
-pub(crate) struct LinearComposite {
+pub struct LinearComposite {
     pipeline: wgpu::RenderPipeline,
     layout: wgpu::BindGroupLayout,
     uniforms: wgpu::Buffer,
@@ -25,7 +25,7 @@ pub(crate) struct LinearComposite {
     target: Option<InterfaceTarget>,
 }
 
-/// The intermediate texture egui paints into, and the composite's bindings for it.
+/// The intermediate texture the UI paints into, and the composite's bindings for it.
 struct InterfaceTarget {
     size: [u32; 2],
     view: wgpu::TextureView,
@@ -34,7 +34,7 @@ struct InterfaceTarget {
 
 impl LinearComposite {
     /// Create the composite pass for presentation views of `output_format`, with SDR white at `sdr_white_level`.
-    pub(crate) fn new(
+    pub fn new(
         device: &wgpu::Device,
         queue: &wgpu::Queue,
         output_format: wgpu::TextureFormat,
@@ -118,14 +118,14 @@ impl LinearComposite {
     }
 
     /// Scale UI light so its white lands on `sdr_white_level` from the next composite.
-    pub(crate) fn set_sdr_white_level(&self, queue: &wgpu::Queue, sdr_white_level: f32) {
+    pub fn set_sdr_white_level(&self, queue: &wgpu::Queue, sdr_white_level: f32) {
         let values = [sdr_white_level, 0.0, 0.0, 0.0];
         let bytes: Vec<u8> = values.iter().flat_map(|value| value.to_ne_bytes()).collect();
         queue.write_buffer(&self.uniforms, 0, &bytes);
     }
 
     /// The intermediate for a `size` (pixels) presentation target, cleared by the caller's first pass each frame.
-    pub(crate) fn interface_view(&mut self, device: &wgpu::Device, size: [u32; 2]) -> &wgpu::TextureView {
+    pub fn interface_view(&mut self, device: &wgpu::Device, size: [u32; 2]) -> &wgpu::TextureView {
         let size = [size[0].max(1), size[1].max(1)];
         if self.target.as_ref().is_none_or(|target| target.size != size) {
             self.target = Some(self.create_target(device, size));
@@ -134,7 +134,7 @@ impl LinearComposite {
     }
 
     /// Blend the intermediate over `output`.
-    pub(crate) fn composite(&self, encoder: &mut wgpu::CommandEncoder, output: &wgpu::TextureView) {
+    pub fn composite(&self, encoder: &mut wgpu::CommandEncoder, output: &wgpu::TextureView) {
         let Some(target) = &self.target else {
             return;
         };
@@ -193,6 +193,23 @@ impl LinearComposite {
             bind_group,
         }
     }
+}
+
+/// Clear the UI intermediate to transparent before a layer paints into it.
+pub fn clear_interface(encoder: &mut wgpu::CommandEncoder, interface: &wgpu::TextureView) {
+    encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        label: Some("ui clear"),
+        color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+            view: interface,
+            resolve_target: None,
+            ops: wgpu::Operations {
+                load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                store: wgpu::StoreOp::Store,
+            },
+            depth_slice: None,
+        })],
+        ..Default::default()
+    });
 }
 
 #[cfg(test)]

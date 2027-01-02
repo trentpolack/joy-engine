@@ -16,6 +16,12 @@ use joy_app::{
     App,
     StartContext,
 };
+use joy_core::math::Rect;
+
+use crate::page::{
+    PageFields,
+    PageUi,
+};
 
 /// A text document a tool opens or saves: a file name with its extension and the file's contents.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -44,7 +50,7 @@ pub enum ToolHosting {
     /// its chrome over the rest of the window.
     Hosted {
         /// The tab's content area in logical points.
-        area: egui::Rect,
+        area: Rect,
     },
 }
 
@@ -111,10 +117,20 @@ pub trait AuthoringTool: App {
     /// activation; [`App::start`] has already run once.
     fn activated(&mut self, _context: &mut StartContext<'_>) {}
 
-    /// Draw the document actions a host shows in its toolbar beside the tool's name, such as Apply or Run and Live.
-    /// Hosts call this during their UI pass while the tab is active; a hosted tool that draws actions here leaves them
-    /// out of its own layout. Draws nothing by default.
-    fn toolbar_actions(&mut self, _ui: &mut egui::Ui) {}
+    /// The style sheet of the tool's page, added to the shared editor styles. A host loads every tool's, so its class
+    /// names start with the tool's name.
+    fn page_styles(&self) -> &'static str {
+        ""
+    }
+
+    /// Build the document actions a host shows in its toolbar beside the tool's name, such as Apply or Run and Live. A
+    /// hosted tool leaves them out of [`build_page`](Self::build_page). Builds nothing by default.
+    fn build_toolbar(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields) {}
+
+    /// Build the tool's panels into its tab of the host's page, before [`App::ui`] in the same frame, with a
+    /// [`ViewportInput`](crate::ViewportInput) where its preview shows, and act on the tool's own shortcuts
+    /// ([`PageFields::take_shortcut`]). Builds nothing by default.
+    fn build_page(&mut self, _ui: &mut PageUi<'_>, _fields: &mut PageFields) {}
 
     /// Where the tool's preview stands, for the host toolbar; `None` (the default) shows no preview state.
     fn preview_state(&self) -> Option<ToolPreviewState> {

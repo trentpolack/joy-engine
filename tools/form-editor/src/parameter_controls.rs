@@ -12,40 +12,49 @@ use std::collections::{
     HashSet,
 };
 
-use joy_engine::development::components;
-use joy_engine::development::{
-    ColorControl,
-    ComponentGroup,
-    ControlResponse,
-    NumericDrafts,
-    ScalarControl,
-    choice_control,
-    seed_control,
-    toggle_control,
-};
-use joy_engine::egui::{
+use joy_engine::development::EditPhase;
+use joy_engine::development::page::{
     self,
-    RichText,
-    Ui,
+    Action,
+    DraftField,
+    PageColor,
+    PageComponents,
+    PageEdit,
+    PageFields,
+    PageNumber,
+    PageSeed,
+    PageUi,
+    TextField,
+    Tone,
+    icons,
 };
 use joy_engine::form::ParameterControl;
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-};
 use joy_engine::serde_json::Value as Json;
 
+use crate::page_controls::{
+    guidance,
+    limit_length,
+};
 use crate::parameter_values::{
     NumericParameter,
     Parameter,
     ParameterKind,
+    ParameterText,
     TextParameter,
     parameter_title,
 };
-use crate::resource_parameter_controls::resource_group;
+use crate::resource_parameter_controls::resource_controls;
 
 /// Text beside a boolean parameter's checkbox.
 const TOGGLE_LABEL: &str = "Enabled";
+
+/// Longest text a text parameter holds, in characters (FORM's text parameter limit).
+const TEXT_PARAMETER_LIMIT: usize = 128;
+
+/// The names of the Parameters tab's own controls.
+const SEARCH_CONTROL: &str = "parameter-search";
+const UNDO_CONTROL: &str = "property-undo";
+const REDO_CONTROL: &str = "property-redo";
 
 /// What the author did in the Parameters inspector this frame.
 #[derive(Clone, Debug, PartialEq)]
@@ -76,6 +85,21 @@ pub enum ParameterAction {
     Redo,
 }
 
+/// What the Parameters tab shows of the session, besides the parameters it edits.
+#[derive(Clone, Debug, Default)]
+pub struct ParameterContext {
+    /// The declarations the controls belong to; drafts are dropped when it changes.
+    pub signature: String,
+    /// The parameters with an override.
+    pub overridden: HashSet<String>,
+    /// Whether a property edit can be undone.
+    pub can_undo: bool,
+    /// Whether an undone property edit can be redone.
+    pub can_redo: bool,
+    /// What saving keeps of the overrides.
+    pub guidance: &'static str,
+}
+
 /// Inspector state that survives builds: the search text and resource status lines.
 #[derive(Clone, Debug, Default)]
 pub struct ParameterControls {
@@ -84,80 +108,72 @@ pub struct ParameterControls {
     /// Per-parameter status lines (GLB import progress and errors).
     pub messages: HashMap<String, String>,
     signature: String,
-    rects: HashMap<String, egui::Rect>,
+}
+
+/// The name of a parameter's main control on the page. Script names are the author's own, so they get a prefix.
+pub fn parameter_control_name(parameter: &str) -> String {
+    format!("param:{parameter}")
+}
+
+/// The name of a parameter's whole group on the page.
+fn parameter_group_name(parameter: &str) -> String {
+    format!("parameter:{parameter}")
+}
+
+/// The names of the controls `name` may mean: a parameter, or the tab's `search`, `undo`, or `redo`. The first one drawn
+/// is meant; a vector or color has no single main control, so its group stands for it.
+pub fn parameter_targets(name: &str) -> Vec<String> {
+    match name {
+        "search" => vec![SEARCH_CONTROL.to_owned()],
+        "undo" => vec![UNDO_CONTROL.to_owned()],
+        "redo" => vec![REDO_CONTROL.to_owned()],
+        _ => vec![parameter_control_name(name), parameter_group_name(name)],
+    }
 }
 
 impl ParameterControls {
-    /// Forget search, messages, and drafts (a new document).
-    pub fn clear(&mut self, drafts: &mut NumericDrafts) {
+    /// Forget search and messages (a new document).
+    pub fn clear(&mut self) {
         self.search.clear();
         self.messages.clear();
         self.signature.clear();
-        drafts.clear();
     }
 
-    /// Where a parameter's main control (or `undo`, `redo`, `search`) was drawn last frame.
-    pub fn control_rect(&self, name: &str) -> Option<egui::Rect> {
-        self.rects.get(name).copied()
-    }
-
-    /// Draw the Parameters tab and return the author's actions.
-    #[allow(clippy::too_many_arguments)]
-    pub fn show(
+    /// Build the Parameters tab and return the author's actions.
+    pub fn build(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
         parameters: &mut [Parameter],
-        signature: String,
-        overridden: &HashSet<String>,
-        drafts: &mut NumericDrafts,
-        can_undo: bool,
-        can_redo: bool,
-        guidance: &str,
+        context: ParameterContext,
     ) -> Vec<ParameterAction> {
         let mut actions = Vec::new();
-        if signature != self.signature {
+        if context.signature != self.signature {
             // Controls rebuild when declarations change, discarding drafts of fields that no longer exist.
-            self.signature = signature;
-            drafts.clear();
+            self.signature = context.signature;
+            fields.clear();
         }
-        self.rects.clear();
-        let search = ui.add(
-            egui::TextEdit::singleline(&mut self.search)
-                .hint_text("Find a parameter…")
-                .desired_width(f32::INFINITY)
-                .margin(egui::vec2(9.0, 7.0)),
-        );
-        self.rects.insert("search".into(), search.rect);
-        ui.add_space(layout::SPACE_SM);
-        components::guidance(ui, guidance);
-        ui.add_space(layout::SPACE_SM);
-        ui.horizontal(|ui| {
-            let undo = ui.add_enabled(can_undo, egui::Button::new("Undo property"));
-            self.rects.insert("undo".into(), undo.rect);
-            if undo.clicked() {
+        TextField::live(SEARCH_CONTROL, &mut self.search, "Find a parameter…", ui);
+        guidance(ui, context.guidance);
+        ui.class("row").id("property-history").element("div", |ui| {
+            if Action::new(UNDO_CONTROL, "Undo property").enabled(context.can_undo).clicked(ui) {
                 actions.push(ParameterAction::Undo);
             }
-            let redo = ui.add_enabled(can_redo, egui::Button::new("Redo property"));
-            self.rects.insert("redo".into(), redo.rect);
-            if redo.clicked() {
+            if Action::new(REDO_CONTROL, "Redo property").enabled(context.can_redo).clicked(ui) {
                 actions.push(ParameterAction::Redo);
             }
         });
-        egui::CollapsingHeader::new(
-            RichText::new("Tuning keys & defaults").color(colors::accent()).size(layout::TYPE_SM),
-        )
-        .id_salt("form-editor-tuning-help")
-        .show(ui, |ui| {
-            components::guidance(
+        ui.class("form-disclosure");
+        page::collapsible(ui, "tuning-help", "Tuning keys & defaults", false, |ui| {
+            guidance(
                 ui,
                 "Type a value · Shift + arrows fine · Alt + arrows coarse. Reset returns to the script default; \
-                     source has separate editor undo. Color channels are linear RGBA; A controls opacity.",
+                 source has separate editor undo. Color channels are linear RGBA; A controls opacity.",
             );
         });
-        ui.add_space(layout::SPACE_SM);
 
         if parameters.is_empty() {
-            components::guidance(ui, "Add a param declaration to give your script a control.");
+            page::empty(ui, "Add a param declaration to give your script a control.");
             return actions;
         }
         let query = self.search.trim().to_lowercase().replace('_', " ");
@@ -172,233 +188,232 @@ impl ParameterControls {
             matches += 1;
 
             // A heading starts each run of parameters that share a script `group`.
-            if text.group.is_some() && text.group != current_group {
-                ui.add_space(layout::SPACE_SM);
-                components::field_title(ui, text.group.clone().unwrap_or_default().to_uppercase());
+            if let Some(group) = text.group.as_ref().filter(|_| text.group != current_group) {
+                ui.class("form-group")
+                    .id(("group", parameter.name()))
+                    .element("h3", |ui| ui.text(group.to_uppercase()));
             }
             current_group = text.group.clone();
-            if matches > 1 {
-                ui.separator();
-            }
-            let title = text.title.clone();
-            let overridden = overridden.contains(parameter.name());
-            let name = parameter.name().to_owned();
-            let group = ui.push_id(("form-editor-parameter", name.clone()), |ui| match parameter {
-                Parameter::Numeric(numeric) => {
-                    Some(numeric_group(ui, numeric, &title, overridden, drafts, &mut actions))
-                }
-                Parameter::Resource(resource) => {
-                    let message = self.messages.get(&resource.name).cloned();
-                    resource_group(ui, resource, &title, overridden, message.as_deref(), drafts, &mut actions);
-                    None
-                }
-                Parameter::Text(text) => Some(text_group(ui, text, &title, overridden, &mut actions)),
-            });
-            self.rects.insert(name, group.inner.unwrap_or(group.response.rect));
-            ui.add_space(layout::SPACE_XS);
+
+            let overridden = context.overridden.contains(parameter.name());
+            let message = self.messages.get(parameter.name()).map(String::as_str);
+            parameter_group(ui, fields, parameter, overridden, message, &mut actions);
         }
         if matches == 0 {
-            ui.label(RichText::new("No matching parameters.").color(colors::muted()));
+            page::empty(ui, "No matching parameters.");
         }
         actions
     }
 }
 
-/// One scalar, vector, or color group.
-fn numeric_group(
-    ui: &mut Ui,
-    parameter: &mut NumericParameter,
-    title: &str,
+/// One parameter: its heading and the controls for its type.
+fn parameter_group(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    parameter: &mut Parameter,
     overridden: bool,
-    drafts: &mut NumericDrafts,
+    message: Option<&str>,
     actions: &mut Vec<ParameterAction>,
-) -> egui::Rect {
-    let modified = parameter.modified();
-    let mut response: Option<ControlResponse> = None;
-    let minimums = vec![parameter.minimum; parameter.value.len()];
-    let maximums = vec![parameter.maximum; parameter.value.len()];
-    ui.horizontal(|ui| {
-        ui.set_min_height(32.0);
-        ui.add_sized(
-            egui::vec2(28.0, 30.0),
-            egui::Label::new(RichText::new(parameter.kind.badge()).color(colors::muted()).size(layout::TYPE_XS)),
-        )
-        .on_hover_text(format!("{} parameter", parameter.kind.name()));
-        let title_label = ui.label(
-            RichText::new(title).color(colors::text()).text_style(egui::TextStyle::Button).size(layout::TYPE_SM),
-        );
-        if let Some(info) = &parameter.text.info {
-            title_label.on_hover_text(info.as_str());
-        }
-        joy_engine::development::modified_marker(ui, modified);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let defaults: Vec<String> =
-                parameter.default_value.iter().map(|value| joy_engine::core::format_number(*value)).collect();
-            let reset = reset_override_button(ui, overridden, &parameter.name);
-            if reset.clicked() && overridden {
-                actions.push(ParameterAction::Reset(parameter.name.clone()));
+) {
+    let modified = match &*parameter {
+        Parameter::Numeric(numeric) => numeric.modified(),
+        Parameter::Resource(_) => overridden,
+        Parameter::Text(text) => text.value != text.default_value,
+    };
+    let name = parameter.name().to_owned();
+    let classes = if modified { "form-parameter modified" } else { "form-parameter" };
+    page::element(ui, "section", classes, &parameter_group_name(&name), |ui| match parameter {
+        Parameter::Numeric(numeric) => numeric_controls(ui, fields, numeric, overridden, actions),
+        Parameter::Resource(resource) => resource_controls(ui, fields, resource, overridden, message, actions),
+        Parameter::Text(text) => text_controls(ui, fields, text, overridden, actions),
+    });
+}
+
+/// A parameter's heading: what it is, and where its value stands.
+pub struct ParameterHeading<'a> {
+    /// Script name.
+    pub name: &'a str,
+    /// The declared type.
+    pub kind: ParameterKind,
+    /// Title and help.
+    pub text: &'a ParameterText,
+    /// Whether the value differs from the script default.
+    pub modified: bool,
+    /// Whether the parameter has an override.
+    pub overridden: bool,
+    /// The script default as text, where it has a short form.
+    pub default_text: Option<String>,
+}
+
+impl ParameterHeading<'_> {
+    /// Build the heading with `swatch` beside the state, and ask for a reset when the author presses its button.
+    pub fn build(&self, ui: &mut PageUi<'_>, actions: &mut Vec<ParameterAction>, swatch: impl FnOnce(&mut PageUi<'_>)) {
+        ui.class("form-parameter-heading").id("heading").element("header", |ui| {
+            let badge = ui.class("form-badge").id("badge").text(self.kind.badge());
+            ui.tooltip(&badge, &format!("{} parameter", self.kind.name()));
+            let title = ui.class("form-parameter-title").id("title").text(&self.text.title);
+            if let Some(info) = &self.text.info {
+                ui.tooltip(&title, info);
             }
-            let state = if modified {
-                "Modified"
-            } else if overridden {
-                "Override"
-            } else {
-                "Default"
+            swatch(ui);
+            let state = match (self.modified, self.overridden) {
+                (true, _) => "Modified",
+                (false, true) => "Override",
+                (false, false) => "Default",
             };
-            ui.label(
-                RichText::new(state)
-                    .color(if modified { colors::accent() } else { colors::muted() })
-                    .size(layout::TYPE_SM),
-            )
-            .on_hover_text(format!("Script default: {}", defaults.join(", ")));
-            if parameter.kind == ParameterKind::Color {
-                let picked = ColorControl::new("picker", &mut parameter.value, &minimums, &maximums).show(ui, drafts);
-                if picked.changed || picked.phase != joy_engine::development::EditPhase::Idle {
-                    response = Some(picked);
-                }
+            let state = ui.class("form-parameter-state").id("state").text(state);
+            if let Some(default) = &self.default_text {
+                ui.tooltip(&state, &format!("Script default: {default}"));
+            }
+            ui.class("form-reset");
+            let reset = Action::new(&format!("{}:reset", parameter_group_name(self.name)), "")
+                .icon(icons::REFRESH)
+                .tone(Tone::Quiet)
+                .enabled(self.overridden)
+                .tip(&format!("Reset {} to script default", self.name))
+                .clicked(ui);
+            if reset {
+                actions.push(ParameterAction::Reset(self.name.to_owned()));
             }
         });
-    });
-    let edited = match parameter.kind {
-        ParameterKind::Scalar => {
-            let mut value = parameter.value.first().copied().unwrap_or_default();
-            let edited = match &parameter.control {
-                ParameterControl::Toggle => toggle_control(ui, "value", &mut value, TOGGLE_LABEL),
-                ParameterControl::Choice(options) => choice_control(ui, "value", &mut value, options),
-                ParameterControl::Seed => {
-                    seed_control(ui, "value", &mut value, parameter.minimum, parameter.maximum, drafts)
-                }
-                ParameterControl::Integer => ScalarControl::new("value", &mut value)
-                    .range(parameter.minimum, parameter.maximum)
-                    .integer()
-                    .step(step_or_default(parameter.step).max(1.0))
-                    .slider_step(step_or_default(parameter.step).max(1.0))
-                    .show(ui, drafts),
-                // Text parameters have their own group; numeric parameters never ask for a text field.
-                ParameterControl::Continuous | ParameterControl::Text => ScalarControl::new("value", &mut value)
-                    .range(parameter.minimum, parameter.maximum)
-                    .step(step_or_default(parameter.step))
-                    .show(ui, drafts),
-            };
-            if let Some(slot) = parameter.value.first_mut() {
-                *slot = value;
-            }
-            edited
+    }
+}
+
+/// A scalar, vector, or color.
+fn numeric_controls(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    parameter: &mut NumericParameter,
+    overridden: bool,
+    actions: &mut Vec<ParameterAction>,
+) {
+    let minimums = vec![parameter.minimum; parameter.value.len()];
+    let maximums = vec![parameter.maximum; parameter.value.len()];
+    let defaults: Vec<String> =
+        parameter.default_value.iter().map(|value| joy_engine::core::format_number(*value)).collect();
+    let heading = ParameterHeading {
+        name: &parameter.name,
+        kind: parameter.kind,
+        text: &parameter.text,
+        modified: parameter.modified(),
+        overridden,
+        default_text: Some(defaults.join(", ")),
+    };
+    let name = parameter_control_name(&parameter.name);
+    let step = step_or_default(parameter.step);
+    let value = &mut parameter.value;
+    let mut edit = PageEdit::default();
+    heading.build(ui, actions, |ui| {
+        if parameter.kind == ParameterKind::Color {
+            edit = PageColor::new(&format!("{name}:picker"), value, &minimums, &maximums).show(ui, fields);
         }
-        ParameterKind::Vector => ComponentGroup::xyz("components", &mut parameter.value)
-            .bounds(&minimums, &maximums)
-            .step(step_or_default(parameter.step))
-            .show(ui, drafts),
-        _ => ComponentGroup::rgba("components", &mut parameter.value)
-            .bounds(&minimums, &maximums)
-            .step(step_or_default(parameter.step))
-            .show(ui, drafts),
-    };
-    let control_rect = edited.response.rect;
-    let response = match response {
-        Some(picked) => picked,
-        None => edited,
-    };
-    if response.changed || response.committed() {
+    });
+    edit = edit.merge(match parameter.kind {
+        ParameterKind::Scalar => match value.first_mut() {
+            Some(value) => {
+                let bounds = (parameter.minimum, parameter.maximum);
+                scalar_control(ui, fields, &name, &parameter.control, value, bounds, step)
+            }
+            None => PageEdit::default(),
+        },
+        ParameterKind::Vector => {
+            PageComponents::xyz(&name, value).bounds(&minimums, &maximums).step(step).show(ui, fields)
+        }
+        _ => PageComponents::rgba(&name, value).bounds(&minimums, &maximums).step(step).show(ui, fields),
+    });
+    if edit.changed || edit.committed() {
         actions.push(ParameterAction::Set {
             name: parameter.name.clone(),
             value: parameter.override_value(&parameter.value),
-            commit: response.committed(),
+            commit: edit.committed(),
         });
     }
-    control_rect
 }
 
-/// A free text parameter: title, state, reset, and a one-line text field. Each edit rebuilds; leaving the field or
-/// pressing Enter records property history.
-fn text_group(
-    ui: &mut Ui,
+/// The control a scalar parameter asks for.
+fn scalar_control(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    name: &str,
+    control: &ParameterControl,
+    value: &mut f64,
+    (minimum, maximum): (f64, f64),
+    step: f64,
+) -> PageEdit {
+    // Toggles and choices are one change each, recorded at once.
+    let chosen = PageEdit {
+        changed: true,
+        phase: EditPhase::Committed,
+        component: None,
+    };
+    match control {
+        ParameterControl::Toggle => {
+            let mut on = *value >= 0.5;
+            if !page::checkbox(ui, name, TOGGLE_LABEL, &mut on) {
+                return PageEdit::default();
+            }
+            *value = if on { 1.0 } else { 0.0 };
+            chosen
+        }
+        ParameterControl::Choice(labels) => {
+            let Some(index) = page::choice_index(ui, name, *value, labels) else {
+                return PageEdit::default();
+            };
+            *value = index as f64;
+            chosen
+        }
+        ParameterControl::Seed => PageSeed::new(name, value, minimum, maximum).show(ui, fields),
+        ParameterControl::Integer => PageNumber::new(name, value)
+            .range(minimum, maximum)
+            .integer()
+            .step(step.max(1.0))
+            .slider_step(step.max(1.0))
+            .show(ui, fields),
+        // Text parameters have their own group; numeric parameters never ask for a text field.
+        ParameterControl::Continuous | ParameterControl::Text => {
+            PageNumber::new(name, value).range(minimum, maximum).step(step).show(ui, fields)
+        }
+    }
+}
+
+/// A free text parameter: a one-line text field. Each edit rebuilds; leaving the field or pressing Enter records property
+/// history.
+fn text_controls(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
     parameter: &mut TextParameter,
-    title: &str,
     overridden: bool,
     actions: &mut Vec<ParameterAction>,
-) -> egui::Rect {
-    let modified = parameter.value != parameter.default_value;
-    ui.horizontal(|ui| {
-        ui.add_sized(
-            egui::vec2(28.0, 30.0),
-            egui::Label::new(RichText::new(ParameterKind::Text.badge()).color(colors::muted()).size(layout::TYPE_XS)),
-        )
-        .on_hover_text("text parameter");
-        let title_label = ui.label(
-            RichText::new(title).color(colors::text()).text_style(egui::TextStyle::Button).size(layout::TYPE_SM),
-        );
-        if let Some(info) = &parameter.text.info {
-            title_label.on_hover_text(info.as_str());
-        }
-        joy_engine::development::modified_marker(ui, modified);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let reset = reset_override_button(ui, overridden, &parameter.name);
-            if reset.clicked() && overridden {
-                actions.push(ParameterAction::Reset(parameter.name.clone()));
-            }
-            let state = if modified {
-                "Modified"
-            } else if overridden {
-                "Override"
-            } else {
-                "Default"
-            };
-            ui.label(
-                RichText::new(state)
-                    .color(if modified { colors::accent() } else { colors::muted() })
-                    .size(layout::TYPE_SM),
-            )
-            .on_hover_text(format!("Script default: {}", parameter.default_value));
-        });
-    });
-    let field = ui.add(
-        egui::TextEdit::singleline(&mut parameter.value).char_limit(TEXT_PARAMETER_LIMIT).desired_width(f32::INFINITY),
-    );
-    let committed = field.lost_focus();
-    if field.changed() || committed {
+) {
+    let heading = ParameterHeading {
+        name: &parameter.name,
+        kind: ParameterKind::Text,
+        text: &parameter.text,
+        modified: parameter.value != parameter.default_value,
+        overridden,
+        default_text: Some(parameter.default_value.clone()),
+    };
+    heading.build(ui, actions, |_| {});
+    let name = parameter_control_name(&parameter.name);
+    let event = DraftField::new(&name, &parameter.value).show(ui, fields);
+    limit_length(ui, &name, TEXT_PARAMETER_LIMIT);
+
+    // Escape leaves the text as typed, since every key already applied it.
+    let commit = event.commit || event.revert;
+    let changed = event.changed.is_some();
+    if let Some(text) = event.changed {
+        parameter.value = text;
+    }
+    if changed || commit {
         actions.push(ParameterAction::Set {
             name: parameter.name.clone(),
             value: Json::String(parameter.value.clone()),
-            commit: committed,
+            commit,
         });
     }
-    field.rect
 }
-
-/// Longest text a text parameter holds, in characters (FORM's text parameter limit).
-const TEXT_PARAMETER_LIMIT: usize = 128;
 
 /// A usable control step: FORM's declared step, or a hundredth when a script declares none.
 fn step_or_default(step: f64) -> f64 {
     if step.is_finite() && step > 0.0 { step } else { 0.01 }
-}
-
-/// The per-parameter reset: a circular arrow, enabled while the parameter has an override, that removes it.
-pub fn reset_override_button(ui: &mut Ui, overridden: bool, name: &str) -> egui::Response {
-    let size = egui::Vec2::splat(30.0);
-    let sense = if overridden { egui::Sense::click() } else { egui::Sense::hover() };
-    let (rect, response) = ui.allocate_exact_size(size, sense);
-    let color = if !overridden {
-        colors::accent().gamma_multiply(0.3)
-    } else if response.hovered() {
-        colors::accent_hover()
-    } else {
-        colors::accent()
-    };
-    let painter = ui.painter();
-    let center = rect.center();
-    let radius = 6.0;
-    let stroke = egui::Stroke::new(1.5, color);
-    let points: Vec<egui::Pos2> = (0..=20)
-        .map(|step| {
-            let angle = -0.6 + (step as f32 / 20.0) * 4.9;
-            center + egui::vec2(angle.cos(), angle.sin()) * radius
-        })
-        .collect();
-    painter.add(egui::Shape::line(points, stroke));
-    let tip = center + egui::vec2((-0.6_f32).cos(), (-0.6_f32).sin()) * radius;
-    painter.line_segment([tip, tip + egui::vec2(-4.0, -1.0)], stroke);
-    painter.line_segment([tip, tip + egui::vec2(0.5, -4.0)], stroke);
-    response.on_hover_text(format!("Reset {name} to script default"))
 }

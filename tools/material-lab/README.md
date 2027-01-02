@@ -65,7 +65,7 @@ Opening a Joy Material Gen `.joymat` converts it: each node becomes its closest 
 From `tools/material-lab`, `materiallab presets` rewrites `presets/` from `src/presets/generate.rs`, and `materiallab presets --check` lists files that differ. A bundled example edited in the tool needs its code updated to match.
 
 ## Structure
-Model modules carry no UI: `document`, `import`, and `presets`; the node types in `nodes`; the script compiler in `script`; evaluation in `gpu` and `bake`; and `export`. `preview` is the scene the engine draws. `workbench` holds the panels and the evaluation thread, and `tool.rs` wraps them as an `App` and an `AuthoringTool`. The graph model, the GPU compute layer, and the graph editor are the engine's own ([Node Graphs](../../docs/node-graphs.md)).
+Model modules carry no UI: `document`, `import`, and `presets`; the node types in `nodes`; the script compiler in `script`; evaluation in `gpu` and `bake`; and `export`. `preview` is the scene the engine draws. `workbench` holds the panels and the evaluation thread, and `tool.rs` wraps them as an `App` and an `AuthoringTool`. The header, panels, and dialogs are page controls styled by `assets/material-lab.css`, built on a page of the tool's own or into its tab of Joy Editor's. The renderer draws the preview behind the page; the flat view and channel images are the page's own pictures. The graph model, the GPU compute layer, and the graph editor are the engine's own ([Node Graphs](../../docs/node-graphs.md)).
 
 Evaluation uses a device of its own on the renderer's adapter: wgpu will not reconfigure a window's surface while another thread submits to its device, and a long build should not hold up frames. Previewed maps reach the renderer through the CPU.
 

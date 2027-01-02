@@ -8,10 +8,10 @@
 
 use std::collections::HashSet;
 
-use egui::Context;
 use indexmap::IndexMap;
 
 use crate::config_panel::ConfigPanel;
+use crate::dev_tools::DevTools;
 use crate::{
     config_session::ConfigSaveAdapter,
     config_session::ConfigSession,
@@ -152,11 +152,11 @@ impl LiveTuning {
         })
     }
 
-    /// Draw the TUNE launcher and panel.
-    pub fn ui(&mut self, context: &Context) {
+    /// Show the TUNE launcher and panel. Call it once a frame.
+    pub fn show(&mut self, tools: &mut DevTools) {
         self.session();
         if let Some(session) = self.session.as_mut() {
-            self.panel.ui(context, session);
+            self.panel.show(tools, session);
         }
     }
 

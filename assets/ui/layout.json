@@ -1,34 +1,16 @@
 {
   "type": {
-    "xs": 10.0,
-    "sm": 11.0,
-    "md": 13.0,
-    "lg": 16.0,
-    "code": 12.0,
-    "display": 30.0
+    "xs": 10,
+    "sm": 11,
+    "md": 13,
+    "lg": 16
   },
   "space": {
-    "xs": 4.0,
-    "sm": 6.0,
-    "md": 10.0,
-    "lg": 16.0,
-    "xl": 24.0
+    "xs": 4,
+    "sm": 6,
+    "md": 10,
+    "lg": 16,
+    "xl": 24
   },
-  "radius": {
-    "none": 0,
-    "sm": 2
-  },
-  "border": {
-    "thin": 1.0,
-    "focus": 2.0,
-    "accent": 4.0
-  },
-  "size": {
-    "control_height": 30.0
-  },
-  "game_panel": {
-    "margin": 12,
-    "radius": 4,
-    "border": 1
-  }
+  "control_height": 30
 }

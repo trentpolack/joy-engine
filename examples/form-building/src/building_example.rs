@@ -9,26 +9,16 @@
 //! (`?mode=baked`, or `--mode=baked` natively) draws the supplied cottage record without parsing or evaluating FORM.
 //! Recipes and baked meshes save as downloads in browsers and into the working directory natively.
 
-use joy_engine::egui::{
-    Align2,
-    Color32,
-    FontId,
-    Id,
-    Margin,
-    RichText,
-    Stroke,
-    Vec2 as UiVec2,
-};
 use joy_engine::form::{
     CompiledScript,
     FormInstance,
     GeometryData,
     InstanceScript,
 };
+use joy_engine::game_ui::GamePage;
 use joy_engine::prelude::*;
 use joy_engine::render_types::MeshDocument;
 use joy_engine::rendering::ShiftedCamera;
-use joy_engine::runtime::development_dock_height;
 use joy_engine::runtime::{
     Stopwatch,
     launch_parameter,
@@ -45,6 +35,13 @@ use super::asset::{
     asset_from_document,
     asset_from_evaluation,
     document_from_evaluation,
+};
+use super::hud::{
+    BuildingCommand,
+    Hud,
+    HudView,
+    NumericParameter,
+    sidebar_width,
 };
 use super::presentation::populate_building_scene;
 
@@ -90,20 +87,6 @@ const LIGHT: PointLight = PointLight {
 /// Render timing samples kept for the statistics.
 const TIMING_SAMPLES: usize = 120;
 
-/// Sidebar width in logical pixels, and on viewports at most [`NARROW_VIEWPORT`] wide.
-const SIDEBAR_WIDTH: f32 = 330.0;
-const SIDEBAR_WIDTH_NARROW: f32 = 260.0;
-const NARROW_VIEWPORT: f32 = 760.0;
-
-// The example's palette.
-const SIDEBAR_FILL: Color32 = Color32::from_rgb(0x17, 0x24, 0x31);
-const TITLE: Color32 = Color32::from_rgb(0xf9, 0xb2, 0x5e);
-const TEXT: Color32 = Color32::from_rgb(0xe4, 0xed, 0xf4);
-const MUTED: Color32 = Color32::from_rgb(0xb0, 0xc5, 0xd4);
-const INPUT: Color32 = Color32::from_rgb(0x25, 0x3c, 0x4d);
-const INPUT_LINE: Color32 = Color32::from_rgb(0x57, 0x75, 0x8a);
-const FAILURE: Color32 = Color32::from_rgb(0xff, 0xad, 0x96);
-
 /// Where the building comes from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum BuildingMode {
@@ -111,26 +94,6 @@ pub enum BuildingMode {
     Editable,
     /// The supplied baked cottage record; nothing is evaluated.
     Baked,
-}
-
-/// One numeric FORM parameter exposed as a control, with its declared bounds.
-#[derive(Clone, Debug, PartialEq)]
-struct NumericParameter {
-    name: String,
-    value: f64,
-    minimum: f64,
-    maximum: f64,
-    step: f64,
-}
-
-/// A user request from the sidebar, applied after drawing it.
-#[derive(Clone, Debug, PartialEq)]
-enum BuildingCommand {
-    Preset(String),
-    Parameter(String, f64),
-    Frame,
-    SaveRecipe,
-    Bake,
 }
 
 /// The example: owns the parsed program, parameter snapshot, scene, camera, and timing samples.
@@ -161,6 +124,7 @@ pub struct BuildingExample {
     // Messages for the sidebar.
     failure: String,
     notice: String,
+    hud: Hud,
 }
 
 impl BuildingExample {
@@ -202,6 +166,7 @@ impl BuildingExample {
             backend: "unknown",
             failure: String::new(),
             notice: String::new(),
+            hud: Hud::new()?,
         };
         match mode {
             BuildingMode::Editable => example.set_preset(START_PRESET)?,
@@ -368,87 +333,6 @@ impl BuildingExample {
     fn view_camera(&self, viewport: Vec2) -> ShiftedCamera<'_, OrbitCamera> {
         ShiftedCamera::between_insets(&self.camera, viewport.x, 0.0, sidebar_width(viewport.x))
     }
-
-    // -----------------------------------------------------------------------------------------------------------------
-    // Interface
-    // -----------------------------------------------------------------------------------------------------------------
-
-    fn sidebar(&self, context: &egui::Context, commands: &mut Vec<BuildingCommand>) {
-        let screen = context.content_rect();
-        let width = sidebar_width(screen.width());
-        let margin: i8 = if width == SIDEBAR_WIDTH { 24 } else { 14 };
-        let reserved = development_dock_height(context);
-        egui::Area::new(Id::new("form-building-sidebar"))
-            .anchor(Align2::RIGHT_TOP, UiVec2::ZERO)
-            .constrain(false)
-            .show(context, |ui| {
-                egui::Frame::new().fill(SIDEBAR_FILL).inner_margin(Margin::same(margin)).show(ui, |ui| {
-                    let inner = UiVec2::new(width, screen.height()) - UiVec2::splat(f32::from(margin) * 2.0);
-                    ui.set_width(inner.x);
-                    ui.set_height(inner.y);
-                    style(ui);
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                        self.sidebar_contents(ui, commands);
-                        ui.add_space(reserved);
-                    });
-                });
-            });
-    }
-
-    fn sidebar_contents(&self, ui: &mut egui::Ui, commands: &mut Vec<BuildingCommand>) {
-        let editable = self.mode == BuildingMode::Editable;
-        ui.label(RichText::new("FORM / BUILDING SHELL").font(FontId::proportional(19.0)).strong().color(TITLE));
-        ui.label(RichText::new("One source. Three building types. Drag to orbit; scroll to zoom.").color(MUTED));
-        ui.add_space(6.0);
-
-        ui.add_enabled_ui(editable, |ui| {
-            row(ui, "Preset", |ui| {
-                egui::ComboBox::from_id_salt("form-building-preset").selected_text(&self.preset).show_ui(ui, |ui| {
-                    for name in self.presets.keys() {
-                        if ui.selectable_label(*name == self.preset, name).clicked() {
-                            commands.push(BuildingCommand::Preset(name.clone()));
-                        }
-                    }
-                });
-            });
-            for parameter in &self.parameters {
-                row(ui, &parameter.name.replace('_', " "), |ui| {
-                    let mut value = parameter.value;
-                    let field = egui::DragValue::new(&mut value)
-                        .range(parameter.minimum..=parameter.maximum)
-                        .speed(parameter.step.max(0.01))
-                        .max_decimals(4);
-                    if ui.add_sized([96.0, 22.0], field).changed() {
-                        commands.push(BuildingCommand::Parameter(parameter.name.clone(), value));
-                    }
-                });
-            }
-        });
-        ui.label(RichText::new("Roof shape: 0 flat, 1 gable. Windows and entrances are facade panels.").color(MUTED));
-        ui.add_space(4.0);
-
-        let full = |ui: &mut egui::Ui, label: &str, enabled: bool| {
-            ui.add_enabled(enabled, egui::Button::new(label).min_size(UiVec2::new(ui.available_width(), 28.0)))
-                .clicked()
-        };
-        if full(ui, "Frame view", true) {
-            commands.push(BuildingCommand::Frame);
-        }
-        if full(ui, "Save editable recipe", editable) {
-            commands.push(BuildingCommand::SaveRecipe);
-        }
-        if full(ui, "Bake mesh JSON", true) {
-            commands.push(BuildingCommand::Bake);
-        }
-        if !self.notice.is_empty() {
-            ui.label(RichText::new(&self.notice).small().color(MUTED));
-        }
-        let stats = serde_json::to_string_pretty(&self.snapshot()).unwrap_or_default();
-        ui.label(RichText::new(stats).monospace().size(12.0).color(TEXT));
-        if !self.failure.is_empty() {
-            ui.label(RichText::new(&self.failure).color(FAILURE));
-        }
-    }
 }
 
 impl App for BuildingExample {
@@ -458,6 +342,14 @@ impl App for BuildingExample {
     }
 
     fn input(&mut self, frame: &mut Frame<'_>) -> AppResult {
+        for command in self.hud.take_commands() {
+            self.apply(command);
+        }
+
+        // Scrolling over the sidebar stays with it.
+        let distance = self.camera.distance * (frame.input.scroll().y * ZOOM_SENSITIVITY).exp();
+        self.camera.distance = distance.clamp(CAMERA_DISTANCE_LIMITS.0, CAMERA_DISTANCE_LIMITS.1);
+
         let pointer = frame.input.pointer();
         if frame.input.action(ORBIT_ACTION).down && pointer.active {
             if let Some(previous) = self.drag {
@@ -494,25 +386,24 @@ impl App for BuildingExample {
         Ok(())
     }
 
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        let mut commands = Vec::new();
-        self.sidebar(context, &mut commands);
-        for command in commands {
-            self.apply(command);
-        }
-
-        // Wheel zoom belongs to the canvas, not to the scrolling sidebar.
-        let scroll = context.input(|input| input.smooth_scroll_delta.y);
-        if scroll != 0.0 && !context.is_pointer_over_egui() {
-            let distance = self.camera.distance * (-scroll * ZOOM_SENSITIVITY).exp();
-            self.camera.distance = distance.clamp(CAMERA_DISTANCE_LIMITS.0, CAMERA_DISTANCE_LIMITS.1);
-        }
+    fn presentation(&mut self, frame: &mut Frame<'_>) -> AppResult {
+        let view = HudView {
+            editable: self.mode == BuildingMode::Editable,
+            presets: self.presets.keys().map(String::as_str).collect(),
+            preset: &self.preset,
+            parameters: &self.parameters,
+            notice: &self.notice,
+            failure: &self.failure,
+            stats: serde_json::to_string_pretty(&self.snapshot()).unwrap_or_default(),
+        };
+        self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
+        self.hud.publish(view, frame.dev_tools.dock_height());
+        Ok(())
     }
-}
 
-/// Sidebar width for a viewport width in logical pixels.
-fn sidebar_width(viewport_width: f32) -> f32 {
-    if viewport_width <= NARROW_VIEWPORT { SIDEBAR_WIDTH_NARROW } else { SIDEBAR_WIDTH }
+    fn game_page(&mut self) -> Option<&mut GamePage> {
+        Some(self.hud.page_mut())
+    }
 }
 
 /// Scalar parameters with bounds, read from an evaluation's descriptors.
@@ -532,29 +423,6 @@ fn scalar_parameters(geometry: &GeometryData) -> Vec<NumericParameter> {
             })
         })
         .collect()
-}
-
-/// A labeled control row with the control right-aligned.
-fn row(ui: &mut egui::Ui, label: &str, add_control: impl FnOnce(&mut egui::Ui)) {
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(label).color(TEXT));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), add_control);
-    });
-}
-
-/// The sidebar's input and button look.
-fn style(ui: &mut egui::Ui) {
-    let visuals = ui.visuals_mut();
-    visuals.override_text_color = Some(TEXT);
-    visuals.extreme_bg_color = INPUT;
-    for widget in [&mut visuals.widgets.inactive, &mut visuals.widgets.hovered, &mut visuals.widgets.active] {
-        widget.weak_bg_fill = INPUT;
-        widget.bg_fill = INPUT;
-        widget.bg_stroke = Stroke::new(1.0, INPUT_LINE);
-        widget.corner_radius = 4.0.into();
-    }
-    visuals.widgets.hovered.bg_stroke = Stroke::new(1.0, TITLE);
-    ui.spacing_mut().item_spacing.y = 10.0;
 }
 
 /// Mean of a timing distribution, or zero without samples.

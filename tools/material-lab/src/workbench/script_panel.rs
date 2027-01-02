@@ -1,10 +1,10 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The script editor for Pixel and Material Script nodes: the kit's script editor over the node's FORM-flavored source,
-//! its diagnostics, and then a control for every `param` the script declares (sliders, vectors, and colors, with FORM's
-//! min, max, and step). Script values are stored as JSON in the node's `values` parameter, so changing a slider never
-//! recompiles the shader.
+//! The script editor for Pixel and Material Script nodes: the kit's script editor over the node's FORM-flavored
+//! source, its diagnostics, and then a control for every `param` the script declares (sliders, vectors, and colors, with
+//! FORM's min, max, and step). Script values are stored as JSON in the node's `values` parameter, so changing a slider
+//! never recompiles the shader.
 
 use crate::constants::{
     MATERIAL_FILE,
@@ -28,21 +28,22 @@ use crate::script::{
     serialize_script_values,
 };
 use crate::settings::MaterialSettings;
+use crate::workbench::dialogs::close_row;
 use joy_engine::development::graph_editor::{
+    PageParams,
     ParamEdit,
-    controls,
+};
+use joy_engine::development::page::{
+    self,
+    Action,
+    PageFields,
+    PageUi,
+    Shortcut,
 };
 use joy_engine::development::{
-    NumericDrafts,
     ScriptDiagnostic,
     ScriptEditor,
     ScriptSyntax,
-    components,
-};
-use joy_engine::egui::{
-    self,
-    RichText,
-    Ui,
 };
 use joy_engine::node_graph::{
     GraphFile,
@@ -51,10 +52,6 @@ use joy_engine::node_graph::{
     ParamValue,
     ParamValues,
     param,
-};
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
 };
 use joy_engine::scripting::ScriptLanguageSymbol;
 use std::time::{
@@ -65,15 +62,18 @@ use std::time::{
 /// Checking runs on every keystroke (it's cheap); applying a script that checks out waits for a pause in typing.
 const APPLY_DELAY: Duration = Duration::from_millis(350);
 
-/// The source editor's height in points.
-const SOURCE_HEIGHT: f32 = 280.0;
+/// What the source's text area is called.
+const SOURCE: &str = "script-source";
+
+/// The name of the line under the source, and what starts the names of the script's own parameters.
+const CHECK_LINE: &str = "script-check";
+const PARAMETER_PREFIX: &str = "script";
 
 /// The values of a script nobody has adjusted.
 const NO_VALUES: &str = "{}";
 
 /// The source being edited for one node, and what the last check found.
 pub struct ScriptPanel {
-    id: egui::Id,
     node: Option<String>,
     kind: ScriptKind,
     editor: ScriptEditor,
@@ -86,9 +86,11 @@ pub struct ScriptPanel {
     parameters: Vec<ScriptParameter>,
     /// The last check's error, for the line under the source.
     error: Option<ScriptError>,
-    /// Numbers typed into the parameters' fields but not acceptable yet.
-    drafts: NumericDrafts,
+    /// The parameters' controls.
+    controls: PageParams,
     show_reference: bool,
+    /// Whether the source editor had the keyboard last frame, to apply the source once the author leaves it.
+    was_focused: bool,
 }
 
 /// A parameter's new value this frame.
@@ -99,98 +101,112 @@ struct ScriptEdit {
 }
 
 impl ScriptPanel {
-    /// A panel with no script. `id` tells editors apart, so each keeps its own text cursor and undo history.
-    pub fn new(id: egui::Id) -> Self {
+    /// A panel with no script.
+    pub fn new() -> Self {
         ScriptPanel {
-            id,
             node: None,
             kind: ScriptKind::Pixel,
-            editor: script_editor(id, ScriptKind::Pixel),
+            editor: script_editor(ScriptKind::Pixel),
             source: String::new(),
             applied: String::new(),
             apply_at: None,
             parameters: Vec::new(),
             error: None,
-            drafts: NumericDrafts::default(),
+            controls: PageParams::default(),
             show_reference: false,
+            was_focused: false,
         }
     }
 
-    /// The script editor and the script's parameters; returns edits to the node's `script` and `values` parameters.
-    pub fn ui(&mut self, ui: &mut Ui, node: &GraphNode, values: &ParamValues) -> Vec<(String, ParamEdit)> {
+    /// Whether the language reference covers the page.
+    pub fn is_reference_open(&self) -> bool {
+        self.show_reference
+    }
+
+    /// The script's tools, its source, and its parameters; returns edits to the node's `script`
+    /// and `values` parameters.
+    pub fn build(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        node: &GraphNode,
+        values: &ParamValues,
+    ) -> Vec<(String, ParamEdit)> {
         self.sync(node, values);
         let mut edits = Vec::new();
         let stored = parse_script_values(values.get(VALUES).and_then(ParamValue::as_str).unwrap_or(NO_VALUES));
 
-        components::caption(ui, script_title(self.kind), colors::text());
-        ui.horizontal(|ui| {
-            let reference = ui.add(components::button("Reference"));
-            if reference.on_hover_text("Built-in functions, fields, and inputs").clicked() {
-                self.show_reference = true;
-                // The source editor keeps the keyboard otherwise, and with it the dialog's keys.
-                ui.memory_mut(|memory| memory.stop_text_input());
-            }
-            let reset = ui.add(components::button("Reset values"));
-            if reset.on_hover_text("Back to the defaults the script declares").clicked() {
-                self.drafts.clear();
+        ui.class("graph-block material-script-tools").id("script-tools").element("div", |ui| {
+            ui.class("caption spread").text(script_title(self.kind));
+            let reference = Action::new("open-reference", "Reference").tip("Built-in functions, fields, and inputs");
+            self.show_reference |= reference.clicked(ui);
+            let reset = Action::new("reset-values", "Reset values").tip("Back to the defaults the script declares");
+            if reset.clicked(ui) {
+                fields.clear();
                 edits.push((VALUES.to_owned(), ParamEdit::new(NO_VALUES, true)));
             }
         });
-        ui.add_space(layout::SPACE_XS);
 
-        edits.extend(self.source_editor(ui));
-        ui.add_space(layout::SPACE_XS);
-        self.check_line(ui);
+        let source = if self.error.is_some() { "material-source invalid" } else { "material-source" };
+        ui.class(source).id("source").element("div", |ui| {
+            let edit = self.build_source(ui, fields);
+            edits.extend(edit.map(|edit| (SCRIPT.to_owned(), edit)));
+        });
 
-        if !self.parameters.is_empty() {
-            ui.add_space(layout::SPACE_MD);
-            components::caption(ui, "Script parameters", colors::text());
-            ui.add_space(layout::SPACE_XS);
-            if let Some(edit) = self.parameter_controls(ui, &stored) {
-                let finished = edit.finished;
-                edits.push((VALUES.to_owned(), ParamEdit::new(with_value(&stored, edit), finished)));
+        ui.class("graph-block").id("script-values").element("div", |ui| {
+            self.check_line(ui);
+            if !self.parameters.is_empty() {
+                ui.class("caption material-subhead").text("Script parameters");
+                if let Some(edit) = self.parameter_controls(ui, fields, &stored) {
+                    let finished = edit.finished;
+                    edits.push((VALUES.to_owned(), ParamEdit::new(with_value(&stored, edit), finished)));
+                }
             }
-        }
-        ui.add_space(layout::SPACE_MD);
-        components::caption(ui, "Node", colors::text());
-        ui.add_space(layout::SPACE_XS);
+            ui.class("caption material-subhead").text("Node");
+        });
         edits
     }
 
-    /// The language reference: every keyword, function, and field. The editor draws it over everything, as a dialog
-    /// opened from inside the inspector's scroll area doesn't take clicks.
-    pub fn reference(&mut self, context: &egui::Context) {
+    /// The language reference, while it is open: every keyword, function, and field.
+    pub fn build_reference(&mut self, ui: &mut PageUi<'_>) {
         if !self.show_reference {
             return;
         }
         let groups = symbol_groups(&language_catalog(self.kind).symbols);
-        let modal = egui::Modal::new(self.editor.id().with("reference")).show(context, |ui| {
-            ui.set_width(620.0);
-            ui.heading(RichText::new(script_title(self.kind)).strong());
-            components::guidance(
-                ui,
+        let mut open = true;
+        let closed = page::dialog(ui, "script-reference", script_title(self.kind), &mut open, |ui| {
+            ui.class("hint").text(
                 "FORM's syntax, run once per texel: param … meta(min=, max=, step=), let, if, repeat N as i, and one \
                  wrangle pixels in <input> as p { p.field = … }. Noise built-ins tile at whole-number scales.",
             );
-            ui.add_space(layout::SPACE_SM);
-            egui::ScrollArea::vertical().max_height(420.0).show(ui, |ui| {
+            ui.class("scroll material-reference").id("symbols").element("div", |ui| {
                 for (kind, symbols) in &groups {
-                    components::caption(ui, &format!("{kind}s"), colors::accent());
-                    ui.add_space(layout::SPACE_XS);
-                    for symbol in symbols {
-                        reference_entry(ui, symbol);
+                    ui.class("material-reference-kind").text(format!("{kind}s"));
+                    for (index, symbol) in symbols.iter().enumerate() {
+                        ui.scope((kind, index), |ui| reference_entry(ui, symbol));
                     }
-                    ui.add_space(layout::SPACE_SM);
                 }
             });
-            ui.add_space(layout::SPACE_SM);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add(components::button("Close")).clicked()
-            })
-            .inner
+            close_row(ui, "close-reference")
         });
-        if modal.inner || modal.should_close() {
-            self.show_reference = false;
+        self.show_reference = open && (closed != Some(true));
+    }
+
+    /// The source editor, and the edit to the node once one applies: after a pause in typing, on leaving the editor, or on
+    /// Ctrl/Cmd+Enter.
+    fn build_source(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) -> Option<ParamEdit> {
+        let shown = self.editor.show(ui, fields, SOURCE, &mut self.source);
+        if shown.changed {
+            self.apply_at = self.check().then(|| Instant::now() + APPLY_DELAY);
+        }
+        let left = std::mem::replace(&mut self.was_focused, shown.focused) && !shown.focused;
+        let due = self.apply_at.is_some_and(|at| Instant::now() >= at);
+        if (shown.run_requested && self.check()) || left {
+            self.apply(true)
+        } else if due {
+            self.apply(false)
+        } else {
+            None
         }
     }
 
@@ -203,8 +219,9 @@ impl ScriptPanel {
         if other_node {
             self.node = Some(node.id.clone());
             self.kind = script_kind(&node.node_type);
-            self.editor = script_editor(self.id.with(&node.id), self.kind);
-            self.drafts.clear();
+            self.editor = script_editor(self.kind);
+            self.controls.clear();
+            self.was_focused = false;
         }
         if other_node || changed_elsewhere {
             self.editor.reset_history();
@@ -232,98 +249,82 @@ impl ScriptPanel {
         self.error.is_none()
     }
 
-    /// The source, and the edit to the node once one applies: after a pause in typing, on leaving the editor, or on
-    /// Ctrl/Cmd+Enter.
-    fn source_editor(&mut self, ui: &mut Ui) -> Option<(String, ParamEdit)> {
-        let size = egui::vec2(ui.available_width(), SOURCE_HEIGHT);
-        let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-        let border = if self.error.is_some() { colors::danger() } else { colors::border() };
-        let shown = joy_engine::runtime::ui_layout::show_region(ui, "script-source", rect, |ui| {
-            self.editor.show(ui, &mut self.source)
-        })
-        .inner;
-        let stroke = egui::Stroke::new(layout::BORDER_THIN, border);
-        ui.painter().rect_stroke(rect, 0.0, stroke, egui::StrokeKind::Inside);
-
-        if shown.changed {
-            self.apply_at = self.check().then(|| Instant::now() + APPLY_DELAY);
-        }
-        let due = self.apply_at.is_some_and(|at| Instant::now() >= at);
-        if (shown.run_requested && self.check()) || shown.response.lost_focus() {
-            self.apply(true)
-        } else if due {
-            self.apply(false)
-        } else {
-            None
-        }
-    }
-
     /// Write the source to the node. `finished` ends the undo step, so the next edits are another.
-    fn apply(&mut self, finished: bool) -> Option<(String, ParamEdit)> {
+    fn apply(&mut self, finished: bool) -> Option<ParamEdit> {
         self.apply_at = None;
         if (self.source == self.applied) && !finished {
             return None;
         }
         self.applied = self.source.clone();
-        Some((SCRIPT.to_owned(), ParamEdit::new(self.source.clone(), finished)))
+        Some(ParamEdit::new(self.source.clone(), finished))
     }
 
     /// What the last check found.
-    fn check_line(&self, ui: &mut Ui) {
+    fn check_line(&self, ui: &mut PageUi<'_>) {
         if let Some(error) = &self.error {
-            components::error_text(ui, error.formatted());
+            page::error(ui, CHECK_LINE, &error.formatted());
             return;
         }
         let count = self.parameters.len();
         let plural = if count == 1 { "" } else { "s" };
-        let text = format!("Compiles · {count} parameter{plural} · Ctrl/Cmd+Enter applies now");
-        ui.add(egui::Label::new(RichText::new(text).color(colors::success()).size(layout::TYPE_SM)).wrap());
+        let text = format!("Compiles · {count} parameter{plural} · {} applies now", Shortcut::RUN);
+        page::label(ui, "material-check", CHECK_LINE, &text);
     }
 
     /// One control per script parameter, showing the stored value or the declared default.
-    fn parameter_controls(&mut self, ui: &mut Ui, stored: &ScriptValues) -> Option<ScriptEdit> {
+    fn parameter_controls(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        stored: &ScriptValues,
+    ) -> Option<ScriptEdit> {
         let resolved = resolve_script_values(&self.parameters, stored);
         let mut controls = ParameterControls {
             // Script parameters have no units, presets, or assets, so an empty document answers for them.
             document: GraphFile::new(&MATERIAL_FILE, MaterialSettings::default(), Default::default()),
-            drafts: &mut self.drafts,
+            controls: &mut self.controls,
         };
         let mut change = None;
         for (parameter, value) in self.parameters.iter().zip(&resolved) {
-            ui.push_id(("script-parameter", parameter.name.as_str()), |ui| {
-                change = controls.show(ui, parameter, value).or(change.take());
-            });
+            change = controls.show(ui, fields, parameter, value).or(change);
         }
         change
     }
 }
 
-/// Draws script parameters with the graph editor's own controls.
+/// Builds script parameters with the graph editor's own controls.
 struct ParameterControls<'a> {
     document: GraphFile<MaterialSettings>,
-    drafts: &'a mut NumericDrafts,
+    controls: &'a mut PageParams,
 }
 
 impl ParameterControls<'_> {
-    fn show(&mut self, ui: &mut Ui, parameter: &ScriptParameter, value: &[f64]) -> Option<ScriptEdit> {
+    fn show(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        parameter: &ScriptParameter,
+        value: &[f64],
+    ) -> Option<ScriptEdit> {
         match parameter.kind {
-            ScriptParameterKind::Scalar => self.component(ui, parameter, value, 0, &parameter.name),
+            ScriptParameterKind::Scalar => self.component(ui, fields, parameter, value, 0, &parameter.name),
             ScriptParameterKind::Vector => {
                 let mut change = None;
                 for (component, axis) in ["x", "y", "z"].iter().enumerate() {
                     let title = format!("{}.{axis}", parameter.name);
-                    change = self.component(ui, parameter, value, component, &title).or(change);
+                    change = self.component(ui, fields, parameter, value, component, &title).or(change);
                 }
                 change
             }
-            ScriptParameterKind::Color => self.color(ui, parameter, value),
+            ScriptParameterKind::Color => self.color(ui, fields, parameter, value),
         }
     }
 
     /// A slider for one component of the parameter.
     fn component(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
         parameter: &ScriptParameter,
         value: &[f64],
         component: usize,
@@ -333,7 +334,7 @@ impl ParameterControls<'_> {
         let spec = param::float(title, minimum, maximum, parameter.default[component])
             .step(parameter.step[component])
             .title(title);
-        let edit = self.control(ui, &spec, ParamValue::Number(value[component]))?;
+        let edit = self.control(ui, fields, &spec, ParamValue::Number(value[component]))?;
         let mut next = value.to_vec();
         next[component] = edit.value.as_number()?;
         Some(ScriptEdit {
@@ -344,12 +345,18 @@ impl ParameterControls<'_> {
     }
 
     /// A color well, with an alpha slider once the color is (or defaults to) translucent.
-    fn color(&mut self, ui: &mut Ui, parameter: &ScriptParameter, value: &[f64]) -> Option<ScriptEdit> {
+    fn color(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        parameter: &ScriptParameter,
+        value: &[f64],
+    ) -> Option<ScriptEdit> {
         let default = &parameter.default;
         let spec =
             param::color(parameter.name.as_str(), [default[0], default[1], default[2]]).title(parameter.name.as_str());
         let alpha = value.get(ALPHA).copied().unwrap_or(1.0);
-        let picked = self.control(ui, &spec, ParamValue::Numbers(value[..ALPHA].to_vec()));
+        let picked = self.control(ui, fields, &spec, ParamValue::Numbers(value[..ALPHA].to_vec()));
         let mut change = picked.and_then(|edit| {
             let mut next = edit.value.as_numbers()?.to_vec();
             next.push(alpha);
@@ -361,13 +368,20 @@ impl ParameterControls<'_> {
         });
         if (default.get(ALPHA).copied().unwrap_or(1.0) < 1.0) || (alpha < 1.0) {
             let title = format!("{} alpha", parameter.name);
-            change = self.component(ui, parameter, value, ALPHA, &title).or(change);
+            change = self.component(ui, fields, parameter, value, ALPHA, &title).or(change);
         }
         change
     }
 
-    fn control(&mut self, ui: &mut Ui, spec: &ParamSpec, value: ParamValue) -> Option<ParamEdit> {
-        controls::param_control(ui, "", spec, &value, &self.document, self.drafts, &mut ())
+    fn control(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        spec: &ParamSpec,
+        value: ParamValue,
+    ) -> Option<ParamEdit> {
+        let name = format!("{PARAMETER_PREFIX}:{}", spec.id);
+        self.controls.show(ui, fields, &name, "", spec, &value, &self.document, &mut ())
     }
 }
 
@@ -386,9 +400,9 @@ fn script_title(kind: ScriptKind) -> &'static str {
 }
 
 /// The kit's editor set up for `kind`'s language. Each node has its own, so undo never crosses nodes.
-fn script_editor(id: egui::Id, kind: ScriptKind) -> ScriptEditor {
+fn script_editor(kind: ScriptKind) -> ScriptEditor {
     let catalog = language_catalog(kind);
-    ScriptEditor::new(id, ScriptSyntax::form_dialect(catalog)).with_catalog(catalog.clone())
+    ScriptEditor::new(ScriptSyntax::form_dialect(catalog)).with_catalog(catalog.clone())
 }
 
 /// The stored values with `edit` in them, as the node keeps them.
@@ -416,14 +430,13 @@ fn symbol_groups(symbols: &[ScriptLanguageSymbol]) -> Vec<(&'static str, Vec<&Sc
 }
 
 /// One symbol of the reference: its signatures, then what it is.
-fn reference_entry(ui: &mut Ui, symbol: &ScriptLanguageSymbol) {
+fn reference_entry(ui: &mut PageUi<'_>, symbol: &ScriptLanguageSymbol) {
     let signature = if symbol.signatures.is_empty() { symbol.name.clone() } else { symbol.signatures.join("\n") };
-    ui.label(RichText::new(signature).monospace().color(colors::text()).size(layout::TYPE_CODE));
+    ui.class("material-signature").text(signature);
     let detail = if symbol.documentation.is_empty() {
         symbol.detail.clone()
     } else {
         format!("{} — {}", symbol.detail, symbol.documentation)
     };
-    components::guidance(ui, detail);
-    ui.add_space(layout::SPACE_XS);
+    ui.class("hint").text(detail);
 }

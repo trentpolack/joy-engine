@@ -230,6 +230,13 @@ fn pointer_motion_accumulates_per_frame_and_stops_while_suspended() {
     input.update(FRAME_SECONDS);
     assert_eq!(input.pointer_motion(), Vec2::ZERO, "non-finite motion is rejected");
 
+    input.handle_scroll(Vec2::new(0.0, 100.0));
+    input.handle_scroll(Vec2::new(0.0, -40.0));
+    input.update(FRAME_SECONDS);
+    assert_eq!(input.scroll(), Vec2::new(0.0, 60.0), "scrolling accumulates like motion");
+    input.update(FRAME_SECONDS);
+    assert_eq!(input.scroll(), Vec2::ZERO);
+
     assert!(!input.pointer_locked());
     input.set_pointer_locked(true);
     assert!(input.pointer_locked());

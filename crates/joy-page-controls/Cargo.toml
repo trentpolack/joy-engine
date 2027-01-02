@@ -1,0 +1,33 @@
+# Copyright (c) 2026 Trent Polack. All Rights Reserved.
+# Licensed under the MIT License.
+
+# Joy Engine page controls: the buttons, fields, sliders, menus, dialogs, and style sheet shared by pages that are built
+# from code. Joy Editor and its tools build on them through `joy-authoring`, and the development tools through
+# `joy-devtools`.
+#
+#   cargo test -p joy-page-controls
+
+[package]
+name = "joy-page-controls"
+description = "Joy Engine page controls: buttons, fields, sliders, menus, dialogs, and their style sheet, for pages built from code."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+joy-core.workspace = true
+joy-game-ui.workspace = true
+# Palettes, and which platform's shortcuts to show.
+joy-ui.workspace = true
+indexmap.workspace = true
+
+# Architecture layer, enforced by `npm run check` (see `[workspace.metadata.joy]` in the workspace manifest).
+[package.metadata.joy]
+layer = "platform"
+
+[lints]
+workspace = true

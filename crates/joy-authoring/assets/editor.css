@@ -1,0 +1,154 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+/* What authoring pages add to the shared controls' style sheet (joy-page-controls): viewports, panes, the script editor,
+   and node graphs. Nested like that sheet's rules, so these outrank the widget library's too. */
+
+.workspace {
+  /* A tool's own window: its header and the open document's bar. */
+  .tool-header { display: flex; align-items: center; gap: 6px; flex: none; height: 58px; padding: 0 16px; background: var(--joy-color-header); border-bottom: 3px solid var(--joy-color-accent); }
+  .tool-title { flex: none; color: var(--joy-color-accent); font: 400 28px/1 var(--joy-type-display); letter-spacing: -1.2px; white-space: nowrap; }
+  .tool-version { flex: none; align-self: flex-start; margin: 11px 12px 0 4px; padding: 3px 5px; border: 1px solid var(--joy-color-accent); color: var(--joy-color-accent); font-size: var(--joy-type-xs); line-height: 1.2; }
+  .tool-header .joy-button, .tool-header .ru-menu-head { min-height: 32px; font-size: 12px; font-weight: 700; text-transform: uppercase; }
+  .project-bar { display: flex; align-items: center; gap: 10px; flex: none; height: 46px; padding: 0 16px; background: var(--joy-color-surface); border-bottom: 1px solid var(--joy-color-line); }
+  .project-marker { flex: none; width: 7px; height: 7px; background: var(--joy-color-accent); }
+  .unsaved-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--joy-color-accent-hover); pointer-events: auto; }
+  .rule { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--joy-color-border); }
+
+  /* Viewports take the pointer, and the renderer's picture shows through them. Text over one lets the pointer through to
+     it. */
+  .bar, .viewport { pointer-events: auto; }
+  .viewport { flex: 1; min-width: 0; min-height: 0; outline: none; user-select: none; touch-action: none; }
+  .viewport:focus { outline: 1px solid color-mix(in srgb, var(--joy-color-accent) 60%, transparent); outline-offset: -2px; }
+
+  /* Script editor. Font size, line height, and widths come from `script_editor`, which places everything by them. */
+  .joy-script { position: relative; display: flex; flex: 1; align-self: stretch; min-width: 0; min-height: 0; border: 1px solid var(--joy-color-line); background: var(--joy-color-script); pointer-events: auto; }
+  .joy-script:focus-within { border-color: var(--joy-color-border); }
+  .joy-script-view { flex: 1; min-width: 0; min-height: 0; overflow: auto; }
+  .joy-script-body { position: relative; display: flex; width: 100%; min-height: 100%; font-family: var(--joy-type-code); font-variant-ligatures: none; }
+  .joy-script-active { position: absolute; top: 0; left: 0; right: 0; height: 1lh; background: color-mix(in srgb, var(--joy-color-surface) 45%, transparent); pointer-events: none; }
+  .joy-script-text { position: relative; display: block; flex: 1; min-width: 0; height: 100%; margin: 0; border: 0; outline: 0; background: transparent; color: var(--joy-color-text); font: inherit; white-space: pre; overflow: hidden; cursor: text; }
+  .joy-script-text ruin-text { white-space: pre; }
+  .joy-script-text ruin-selection { background: color-mix(in srgb, var(--joy-color-accent) 30%, transparent); }
+  .joy-script-gutter { position: relative; z-index: 2; flex: none; background: var(--joy-color-script); color: var(--joy-color-script-gutter); font-size: 11px; text-align: right; user-select: none; cursor: default; }
+  .joy-script-numbers { padding: 0; white-space: pre; }
+  .joy-script-number { position: absolute; top: 0; left: 0; right: 0; padding: 0 10px 0 0; background: var(--joy-color-surface); color: var(--joy-color-accent); }
+  .joy-script-mark { position: absolute; left: 2px; width: 4px; background: var(--joy-color-danger); }
+  .joy-script-mark.warning { background: var(--joy-color-accent-hover); }
+  .joy-script-popups { position: absolute; width: 0; height: 0; }
+  .joy-script-completion, .joy-script-documentation { position: fixed; z-index: 45; border: 1px solid var(--joy-color-border); background: var(--joy-color-panel); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); }
+  .joy-script-completion { width: 360px; pointer-events: auto; }
+  .joy-script-options { overflow-y: auto; }
+  .joy-script-option { display: flex; align-items: center; gap: 8px; padding: 0 8px; white-space: nowrap; cursor: pointer; }
+  .joy-script-option:hover { background: color-mix(in srgb, var(--joy-color-selection) 50%, transparent); }
+  .joy-script-option.selected { background: var(--joy-color-selection); }
+  .joy-script-kind { flex: none; width: 12px; font: 10px var(--joy-type-code); text-align: center; }
+  .joy-script-kind.keyword { color: var(--joy-color-script-keyword); }
+  .joy-script-kind.function { color: var(--joy-color-script-function); }
+  .joy-script-kind.variable { color: var(--joy-color-script-parameter); }
+  .joy-script-kind.property { color: var(--joy-color-script-number); }
+  .joy-script-option-label { flex: none; font: 12px var(--joy-type-code); }
+  .joy-script-option-detail { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--joy-color-muted); font-size: var(--joy-type-xs); text-align: right; }
+  .joy-script-option-documentation { padding: 7px 8px; border-top: 1px solid var(--joy-color-line); color: var(--joy-color-muted); font-size: var(--joy-type-sm); line-height: 1.45; }
+  .joy-script-documentation { display: flex; flex-direction: column; gap: 4px; max-width: 420px; padding: 8px 10px; font-size: 12px; line-height: 1.45; pointer-events: none; }
+  .joy-script-signature { color: var(--joy-color-script-function); font: 12px/1.45 var(--joy-type-code); }
+  .joy-script-symbol-kind { color: var(--joy-color-muted); font-size: var(--joy-type-xs); }
+
+
+  /* Node graphs: the library, the inspector, and a control per kind of parameter; see src/graph_editor. */
+  .graph-library { display: flex; flex-direction: column; gap: var(--joy-space-sm); flex: 1; min-height: 0; padding: 12px 12px 0; }
+  .graph-library > .joy-text { flex: none; }
+  .graph-library > .scroll { margin: 0 -12px; padding-bottom: 12px; }
+  .graph-library .empty-note { padding: 12px; }
+  .graph-category { padding: 12px 12px 5px; color: var(--graph-category); font-size: var(--joy-type-xs); font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+  .graph-node { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 26px; padding: 0 12px 0 15px; border: 0; border-left: 3px solid transparent; background: transparent; color: var(--joy-color-text); font: 500 12px/1 var(--joy-type-ui); text-align: left; white-space: nowrap; cursor: pointer; user-select: none; }
+  .graph-node:hover, .graph-node:active { border-left-color: var(--graph-category); background: var(--joy-color-surface); }
+  .graph-node:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: -1px; }
+  .graph-node:disabled { border-left-color: transparent; background: transparent; opacity: 0.4; cursor: default; }
+  .graph-drag { position: fixed; z-index: 50; padding: 5px 8px; background: var(--joy-color-accent); color: var(--joy-color-on-accent); font-size: var(--joy-type-sm); font-weight: 600; line-height: 1; white-space: nowrap; pointer-events: none; }
+  .graph-inspector { display: flex; flex-direction: column; min-width: 0; }
+  .graph-block { display: flex; flex-direction: column; gap: var(--joy-space-sm); min-width: 0; padding: 12px 14px; }
+  .graph-header { padding-bottom: 14px; border-bottom: 1px solid var(--joy-color-line); }
+  .graph-eyebrow { font-size: var(--joy-type-xs); font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+  .graph-label .ru-input { border-color: transparent; background: transparent; padding: 0 6px; margin-left: -6px; font-size: 17px; font-weight: 700; }
+  .graph-label .ru-input:hover { border-color: var(--joy-color-border); }
+  .graph-label .ru-input:focus { border-color: var(--joy-color-accent); background: var(--joy-color-field); }
+  .graph-header .hint { font-size: var(--joy-type-sm); }
+  .graph-params { gap: 10px; }
+  .graph-params:empty { display: none; }
+  .graph-status { padding-top: 10px; border-top: 1px solid var(--joy-color-line); }
+  .graph-row { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 4px 10px; align-items: start; min-width: 0; }
+  .graph-row.wide { grid-template-columns: minmax(0, 1fr); }
+  .graph-title { justify-self: start; min-width: 0; margin-top: 7px; border-bottom: 1px dotted transparent; color: var(--joy-color-text); font-size: var(--joy-type-sm); font-weight: 600; line-height: 1.3; }
+  .graph-title.help { border-bottom-color: color-mix(in srgb, var(--joy-color-muted) 70%, transparent); cursor: help; }
+  .graph-control { display: flex; flex-direction: column; align-items: stretch; gap: 4px; min-width: 0; }
+  .graph-control > .joy-button { align-self: flex-start; }
+  .graph-control > .joy-text { flex: none; }
+  .graph-control > .ru-check { min-height: var(--joy-control); }
+  .graph-control .row > .joy-select { flex: 1; }
+  .graph-ramp-bar { height: 26px; border: 1px solid var(--joy-color-border); cursor: copy; touch-action: none; }
+  .graph-ramp-stops { position: relative; height: 16px; margin-top: -2px; cursor: ew-resize; touch-action: none; }
+  .graph-stop { position: absolute; top: 1px; width: 12px; height: 12px; margin-left: -6px; border: 2px solid var(--joy-color-muted); pointer-events: none; }
+  .graph-stop.selected { border-color: var(--joy-color-accent); outline: 1px solid var(--joy-color-text); }
+  .graph-curve { width: 100%; max-width: 240px; aspect-ratio: 1; border: 1px solid var(--joy-color-border); background: var(--joy-color-field); cursor: crosshair; touch-action: none; }
+  .graph-curve > * { width: 100%; height: 100%; pointer-events: none; }
+  .graph-curve svg { display: block; width: 100%; height: 100%; }
+  .graph-curve .grid { fill: none; stroke: var(--joy-color-line); stroke-width: 0.45; }
+  .graph-curve .line { fill: none; stroke: var(--joy-color-accent); stroke-width: 0.9; }
+  .graph-curve .point { fill: var(--joy-color-text); stroke: none; }
+  .graph-pad { position: relative; width: 100%; max-width: 150px; aspect-ratio: 1; overflow: hidden; border: 1px solid var(--joy-color-border); background: var(--joy-color-field); cursor: crosshair; touch-action: none; }
+  .graph-pad > * { position: absolute; pointer-events: none; }
+  .graph-pad-unit { border: 1px solid color-mix(in srgb, var(--joy-color-text) 35%, transparent); background: color-mix(in srgb, var(--joy-color-text) 5%, transparent); }
+  .graph-pad-handle { width: 10px; height: 10px; margin: -5px 0 0 -5px; border: 1px solid var(--joy-color-canvas); background: var(--joy-color-accent); }
+
+  /* The node graph's canvas. Nodes are in graph units, in a layer that is scaled as a whole; wires and hits are worked out
+     from the same measures, in src/graph_editor/canvas/view.rs. --graph-line is a hairline at the current zoom. */
+  .graph-view { position: relative; flex: 1; pointer-events: auto; min-width: 0; min-height: 0; overflow: hidden; }
+  .graph-canvas { position: absolute; inset: 0; overflow: hidden; outline: none; background-color: var(--joy-color-canvas); user-select: none; touch-action: none; }
+  .graph-canvas:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: -1px; }
+  .graph-canvas.unframed > * { visibility: hidden; }
+  .graph-wires { position: absolute; inset: 0; pointer-events: none; }
+  .graph-wires svg { display: block; width: 100%; height: 100%; }
+  .graph-world { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+  .graph-item { position: absolute; left: 0; top: 0; width: 148px; --graph-frame: var(--joy-color-border); background: var(--joy-color-panel); box-shadow: 0 0 0 var(--graph-line) var(--graph-frame), 0 4px 14px rgba(0, 0, 0, 0.35); cursor: grab; }
+  .graph-item.failed { --graph-frame: var(--joy-color-danger); }
+  .graph-item.selected { box-shadow: 0 0 0 calc(var(--graph-line) * 2) var(--joy-color-text), 0 4px 14px rgba(0, 0, 0, 0.35); }
+  .graph-item.selected.failed { box-shadow: 0 0 0 calc(var(--graph-line) * 2) var(--joy-color-text), 0 0 0 calc(var(--graph-line) * 3) var(--joy-color-danger), 0 4px 14px rgba(0, 0, 0, 0.35); }
+  .graph-item-heading { display: flex; align-items: center; gap: 4px; height: 24px; padding: 0 7px 0 8px; border-top: 3px solid var(--graph-category); background: var(--joy-color-surface); }
+  .graph-item-title { flex: 1; min-width: 0; overflow: hidden; padding: 0; color: var(--joy-color-text); font-size: 11px; font-weight: 700; line-height: 16px; white-space: nowrap; }
+  .graph-item-warning { flex: none; width: 13px; height: 12px; }
+  .graph-item-warning svg { display: block; width: 100%; height: 100%; }
+  .graph-item-warning .sign { fill: var(--joy-color-danger); stroke: none; }
+  .graph-item-warning .mark { fill: none; stroke: var(--joy-color-canvas); stroke-width: 1.4; }
+  .graph-item-pin { flex: none; width: 15px; height: 15px; border: 1px solid var(--joy-color-border); border-radius: 50%; cursor: pointer; }
+  .graph-item-pin.previewing { background: var(--joy-color-muted); }
+  .graph-item-pin.pinned { border-color: var(--joy-color-accent); background: var(--joy-color-accent); }
+  .graph-item-picture { position: relative; width: 146px; height: 146px; margin: 0 1px 4px; background: var(--joy-color-field); }
+  .graph-item-picture > i { position: absolute; inset: 0; background-size: 100% 100%; }
+  .graph-item-time { position: absolute; right: 5px; bottom: 4px; padding: 1px 3px; border-radius: 2px; background: color-mix(in srgb, var(--joy-color-header) 75%, transparent); color: var(--joy-color-text); font-size: 9px; font-weight: 700; line-height: 12px; }
+  .graph-item-ports { position: relative; margin-bottom: 5px; }
+  .graph-port { position: absolute; left: 0; right: 0; display: flex; align-items: center; height: 18px; color: var(--joy-color-muted); font-size: 9.5px; line-height: 18px; white-space: nowrap; }
+  .graph-port.optional .ru-text { opacity: 0.7; }
+  .graph-port > i { flex: none; width: 13px; height: 13px; border: 2px solid var(--graph-port); border-radius: 50%; background: var(--joy-color-canvas); cursor: crosshair; }
+  .graph-port.input > i { margin: 0 3.5px 0 -6.5px; }
+  .graph-port.output { flex-direction: row-reverse; }
+  .graph-port.output > i { margin: 0 -6.5px 0 3.5px; }
+  .graph-port.connected > i { background: color-mix(in srgb, var(--graph-port) 55%, var(--joy-color-canvas)); }
+  .graph-port.valid > i { background: var(--graph-port); transform: scale(1.25); }
+  .graph-port.invalid > i { border-color: var(--joy-color-danger); background: var(--joy-color-canvas); }
+  .graph-item-error { padding: 0 8px 6px; color: var(--joy-color-danger); font-size: 10px; line-height: 1.3; }
+  .graph-canvas.pannable, .graph-canvas.pannable * { cursor: grab; }
+  .graph-canvas.grabbing, .graph-canvas.grabbing * { cursor: grabbing; }
+  .graph-canvas.drawing, .graph-canvas.drawing * { cursor: crosshair; }
+  .graph-marquee { position: absolute; border: 1px solid var(--joy-color-accent); background: color-mix(in srgb, var(--joy-color-accent) 8%, transparent); pointer-events: none; }
+  .graph-hint { position: absolute; left: 0; right: 0; bottom: 11px; color: color-mix(in srgb, var(--joy-color-muted) 75%, transparent); font-size: 10.5px; text-align: center; pointer-events: none; }
+  .graph-menu { position: absolute; z-index: 20; display: flex; flex-direction: column; gap: 4px; width: 250px; max-height: 340px; padding: 6px; border: 1px solid var(--joy-color-border); background: var(--joy-color-panel); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4); }
+  .graph-menu > .joy-text { flex: none; }
+  .graph-menu .caption { padding: 8px 0 3px; }
+  .graph-menu-node { display: flex; align-items: center; justify-content: flex-start; width: 100%; height: 22px; padding: 0 8px; border: 0; border-radius: 0; background: transparent; color: var(--joy-color-text); font: 700 11.5px/1 var(--joy-type-ui); text-align: left; white-space: nowrap; cursor: pointer; user-select: none; }
+  .graph-menu-node.highlighted { background: var(--joy-color-accent); color: var(--joy-color-on-accent); }
+
+  /* Three panes side by side; see PanelLayout::build. */
+  .panes { display: flex; flex: 1; min-width: 0; min-height: 0; }
+  .pane-center { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+}

@@ -44,7 +44,7 @@ joy-test-support.workspace = true
 naga.workspace = true
 # Headless GPU tests wait on adapter and readback futures.
 pollster.workspace = true
-# Headless GPU tests write PNG captures to `JOY_RENDER_CAPTURE_DIR`.
+# Headless GPU tests write PNG captures to `JOY_CAPTURE_DIR`.
 image.workspace = true
 
 # Architecture layer, enforced by `npm run check` (see `[workspace.metadata.joy]` in the workspace manifest).

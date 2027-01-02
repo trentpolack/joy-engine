@@ -14,6 +14,7 @@
 //! the document's path, so scripts can `use` modules and instances can refer to their script by path. An instance's
 //! script edits are saved back to that script file beside the instance.
 
+use joy_engine::core::group_thousands;
 use joy_engine::development::PropertyHistory;
 use joy_engine::form::{
     Diagnostic,
@@ -881,7 +882,7 @@ impl Session {
         self.export_stale = false;
         self.error_location = None;
         self.set_status(
-            format!("Built successfully · {} vertices", group_thousands(self.statistics.vertices)),
+            format!("Built successfully · {} vertices", group_thousands(self.statistics.vertices as u64)),
             StatusState::Ready,
         );
         self.data = Some(data);
@@ -956,12 +957,12 @@ impl Session {
         self.recovery = recovery;
     }
 
-    /// Whether browser recovery is active (standalone only).
+    /// Whether recovery is active (standalone only).
     pub fn recovers(&self) -> bool {
         self.recovery.is_some()
     }
 
-    /// Write browser recovery (standalone only).
+    /// Write the recovery copy (standalone only).
     pub fn persist(&mut self) {
         let Some(storage) = &self.recovery else {
             return;
@@ -970,12 +971,12 @@ impl Session {
         let text = self.document().packed().to_json().to_string();
         self.save_state = Some(match storage.save(RECOVERY_KEY, &text) {
             Ok(()) => (
-                "Browser recovery updated".to_owned(),
-                "Recovery stays in this browser. Save a .form script, or choose .forminst to include inspector \
+                "Recovery copy updated".to_owned(),
+                "The recovery copy stays on this device. Save a .form script, or choose .forminst to include inspector \
                  overrides, materials, and variants."
                     .to_owned(),
             ),
-            Err(_) => ("Browser recovery unavailable · use Save".to_owned(), String::new()),
+            Err(_) => ("Recovery unavailable · use Save".to_owned(), String::new()),
         });
     }
 
@@ -1001,19 +1002,6 @@ impl Session {
             self.set_status("Edited · Run to update the preview.", StatusState::Busy);
         }
     }
-}
-
-/// A count with comma thousands separators, as `toLocaleString()` prints it in English.
-pub fn group_thousands(value: usize) -> String {
-    let digits = value.to_string();
-    let mut output = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            output.push(',');
-        }
-        output.push(digit);
-    }
-    output
 }
 
 fn variants_json(variants: &[ParameterVariant]) -> Vec<Json> {

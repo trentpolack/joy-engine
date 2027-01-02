@@ -1,6 +1,6 @@
 {
   "name": "@joy-games/joyfx-editor",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "module",
   "description": "Live authoring for deterministic Joy Engine particle effects.",

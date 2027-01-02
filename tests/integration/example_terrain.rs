@@ -24,6 +24,7 @@ use example::terrain_world::{
     TerrainWorld,
     terrain_view,
 };
+use joy_engine::game_ui::PageModifiers;
 use joy_engine::math::Vec3;
 use joy_engine::runtime::key;
 use joy_engine::terrain::{
@@ -36,7 +37,10 @@ use joy_engine::terrain::{
 use joy_engine::{
     HeadlessOptions,
     HeadlessShell,
+    PageDriver,
 };
+
+use super::WINDOWS;
 
 /// Settled crates move slower than this (world units per second) even when a rolling sphere nudges them.
 const NUDGED_SPEED: f32 = 1.0;
@@ -152,4 +156,33 @@ fn press(shell: &mut HeadlessShell, lab: &mut TerrainLab, code: &str) {
     shell.run_frames(lab, 1).unwrap();
     shell.input().handle_key(code, false);
     shell.run_frames(lab, 1).unwrap();
+}
+
+/// CONFIG's controls reach the lab, and one panel shows at a time.
+#[test]
+fn the_page_configures_the_lab() {
+    for (width, height, window) in WINDOWS {
+        let options = HeadlessOptions {
+            width,
+            height,
+            input: input_map(),
+            renderer: renderer_options(),
+            ..Default::default()
+        };
+        let Some(mut driver) = PageDriver::start(options, TerrainLab::new().unwrap()) else {
+            return;
+        };
+        driver.capture(&format!("page-terrain-{window}"));
+        driver.click("config");
+        driver.slide("tolerance", 0.9);
+        driver.click("diagnostic");
+        driver.press("ArrowDown", PageModifiers::NONE);
+        driver.press("Enter", PageModifiers::NONE);
+        driver.click("ground");
+        driver.capture(&format!("page-terrain-{window}-config"));
+        assert!(driver.app.snapshot().camera.distance < TERRAIN_CONFIG.orbit_distance, "the grazing view is close");
+        driver.click("source");
+        assert!(!driver.is_shown("ground"), "opening SOURCE closes CONFIG");
+        driver.capture(&format!("page-terrain-{window}-source"));
+    }
 }

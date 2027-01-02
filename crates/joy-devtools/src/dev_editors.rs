@@ -3,7 +3,7 @@
 
 //! The development editors every game attaches: the post-processing editor for the level's global volume and, when a
 //! game has tuning, the TUNE panel. Games describe what to edit once; [`DevEditors`] creates both editors the first
-//! frame development tools are on, draws them, and resolves post-processing through the editor's preview.
+//! frame development tools are on, shows them in the dock, and resolves post-processing through the editor's preview.
 //!
 //! Saves go to the game's source checkout only in native development builds ([`development_file`]); browser and
 //! release builds keep edits for the session.
@@ -22,6 +22,7 @@ use crate::config_panel::{
     ConfigEditor,
     ConfigEditorOptions,
 };
+use crate::dev_tools::DevTools;
 use crate::post_process_editor::{
     PostProcessEditor,
     PostProcessEditorOptions,
@@ -64,29 +65,30 @@ pub struct DevEditors {
 }
 
 impl DevEditors {
-    /// No editors yet; [`attach`](Self::attach) creates them.
+    /// No editors yet; the first [`show`](Self::show) creates them.
     pub fn new() -> Self {
         Self::default()
     }
 
-    /// Create the editors once, the first time `enabled` (usually `frame.dev_tools.enabled()`) is true; `options` runs
-    /// at most once. An editor that cannot start is logged and left out, so the game keeps running.
-    pub fn attach(&mut self, enabled: bool, options: impl FnOnce() -> DevEditorsOptions) {
-        if !enabled || std::mem::replace(&mut self.attempted, true) {
+    /// Show the editors' launchers and panels, and apply their edits. Call it every frame, in the app's input phase, so
+    /// that edits take effect in the same frame.
+    ///
+    /// The editors are created the first time `tools` are enabled, when `options` runs, at most once. An editor that
+    /// cannot start is logged and left out, so the game keeps running.
+    pub fn show(&mut self, tools: &mut DevTools, options: impl FnOnce() -> DevEditorsOptions) {
+        if !tools.enabled() {
             return;
         }
-        let options = options();
-        self.post = post_process_editor(&options);
-        self.config = options.tuning.and_then(|tuning| config_editor(&options.title, tuning));
-    }
-
-    /// Draw the editors' launchers and panels.
-    pub fn ui(&mut self, context: &egui::Context) {
+        if !std::mem::replace(&mut self.attempted, true) {
+            let options = options();
+            self.post = post_process_editor(&options);
+            self.config = options.tuning.and_then(|tuning| config_editor(&options.title, tuning));
+        }
         if let Some(editor) = &mut self.post {
-            editor.ui(context);
+            editor.show(tools);
         }
         if let Some(editor) = &mut self.config {
-            editor.ui(context);
+            editor.show(tools);
         }
     }
 
@@ -98,11 +100,6 @@ impl DevEditors {
     /// Whether the post-processing editor paused the preview.
     pub fn paused(&self) -> bool {
         self.post.as_ref().is_some_and(PostProcessEditor::paused)
-    }
-
-    /// The post-processing editor, once attached.
-    pub fn post_editor(&self) -> Option<&PostProcessEditor> {
-        self.post.as_ref()
     }
 
     /// The post-processing editor, mutably.

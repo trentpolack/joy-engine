@@ -1,7 +1,7 @@
 # Copyright (c) 2026 Trent Polack. All Rights Reserved.
 # Licensed under the MIT License.
 
-# Joy Engine authoring kit: the egui controls, panel layout, property history, script editor, viewport gestures, and
+# Joy Engine authoring kit: editor pages, panel layout, property history, script editor, viewport gestures, and
 # file dialogs FORM EDITOR, JOYFX EDITOR, and Joy Editor share, plus the contract that hosts tools as editor tabs.
 #
 #   cargo test -p joy-authoring
@@ -22,10 +22,12 @@ joy-app.workspace = true
 joy-core.workspace = true
 joy-form.workspace = true
 joy-fx.workspace = true
+joy-game-ui.workspace = true
 joy-node-graph.workspace = true
+joy-page-controls.workspace = true
+joy-renderer.workspace = true
 joy-storage.workspace = true
 joy-ui.workspace = true
-egui.workspace = true
 indexmap.workspace = true
 serde.workspace = true
 serde_json.workspace = true

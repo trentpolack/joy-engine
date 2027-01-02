@@ -1,0 +1,87 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+/* MATERIAL LAB: its own window's header and project bar, and the panes it shows there and in Joy Editor's tabs. */
+
+/* The project bar of the tool's own window. */
+.material-name .ru-input { font-size: 13px; font-weight: 700; }
+.project-bar .material-name { flex: 0 1 250px; }
+.project-bar > .caption { color: var(--joy-color-text); }
+.project-bar > .joy-select { width: 210px; }
+
+/* The workbench. Headings and toolbars are bars, because the panes under them leave room for the graph and the
+   preview to show through. */
+.material-lab { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+.material-lab .panel-heading { min-height: 44px; padding: 4px 12px; background: var(--joy-color-surface); }
+.material-lab .pane-center { border: solid var(--joy-color-line); border-width: 0; }
+.material-gestures { color: var(--joy-color-muted); font: 10px/1 var(--joy-type-code); letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap; }
+.pane-right:has(> .material-side) { background: transparent; pointer-events: none; }
+.material-side { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
+
+/* The preview. */
+.material-preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
+.material-preview .panel-actions { gap: 4px; }
+.material-preview .panel-actions > .joy-button { min-height: 28px; padding: 0 9px; }
+.material-toolbar { display: flex; align-items: center; gap: 6px; flex: none; padding: 6px 12px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); }
+.material-toolbar > .joy-select { flex: 3 1 0; }
+.material-toolbar > .joy-select:nth-child(2) { flex-grow: 6; }
+.material-toolbar > .joy-select:nth-child(3) { flex-grow: 2; }
+.material-displace { flex: none; }
+.material-stage { position: relative; display: flex; flex: 1; min-height: 0; }
+.material-flat, .material-flat > i { position: absolute; inset: 0; }
+.material-flat { overflow: hidden; background-color: #101722; }
+.material-flat.checkered { background-color: #26374d; background-image: conic-gradient(#6f7c8f 25%, transparent 0 50%, #6f7c8f 0 75%, transparent 0); background-size: 16px 16px; }
+.material-flat > .material-flat-tiling { inset: auto; box-shadow: 0 0 0 10000px rgba(20, 27, 37, 0.75); }
+.material-flat > .material-flat-edges { --material-edge: color-mix(in srgb, var(--joy-color-accent) 60%, transparent); background-image: linear-gradient(to right, var(--material-edge) 1px, transparent 1px), linear-gradient(var(--material-edge) 1px, transparent 1px); }
+.material-note { position: absolute; max-width: calc(100% - 20px); padding: 4px 7px; overflow: hidden; background: rgba(8, 12, 17, 0.72); color: #b7c2d0; font: 10px/1.2 var(--joy-type-code); letter-spacing: 0.3px; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
+.material-note--caption { left: 10px; top: 10px; }
+.material-note--hint { right: 10px; bottom: 10px; }
+.material-note--error { left: 10px; right: 10px; top: 45%; color: var(--joy-color-danger); text-transform: none; white-space: normal; }
+.material-stage-busy { position: absolute; right: 12px; top: 12px; }
+.material-channels { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; flex: none; padding: 8px 12px 6px; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
+.material-channel { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--joy-color-muted); font: 600 10px/1.2 var(--joy-type-ui); text-align: center; text-transform: uppercase; cursor: pointer; }
+.material-channel-image { aspect-ratio: 1; background-color: var(--joy-color-field); background-size: 100% 100%; border: 1px solid var(--joy-color-border); }
+.material-channel:hover, .material-channel.selected { color: var(--joy-color-accent-hover); }
+.material-channel:hover .material-channel-image, .material-channel.selected .material-channel-image { border: 2px solid var(--joy-color-accent); }
+.material-channel:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: 2px; }
+
+/* The inspector. */
+.material-inspector { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.material-inspector-body { background: var(--joy-color-panel); pointer-events: auto; }
+.material-eyebrow { color: var(--joy-color-accent); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+.graph-header > .material-name { flex: none; }
+.material-tile-size .lab-number { flex: 1; }
+.material-script-tools { flex-direction: row; align-items: center; }
+.material-script-tools .caption { color: var(--joy-color-text); }
+.material-source { display: flex; height: 280px; margin: 0 14px; border: 1px solid transparent; }
+.material-source.invalid { border-color: var(--joy-color-danger); }
+.material-check { color: var(--joy-color-success); font-size: 11px; line-height: 1.4; }
+.material-subhead { padding-top: 8px; color: var(--joy-color-accent); }
+
+/* The status bar. */
+.material-status { display: flex; align-items: center; gap: 10px; flex: none; height: 30px; padding: 0 12px; background: var(--joy-color-header); border-top: 1px solid var(--joy-color-line); color: var(--joy-color-muted); font-size: 11px; white-space: nowrap; }
+.material-status > * { overflow: hidden; text-overflow: ellipsis; }
+.material-state { flex: 0 1 auto; min-width: 0; }
+.material-notice { flex: 0 1 auto; min-width: 0; color: var(--joy-color-success); }
+.material-state.problem, .material-notice.problem { color: var(--joy-color-danger); }
+.material-adapter { flex: 0 1 auto; min-width: 60px; }
+.material-status .joy-button { min-height: 22px; padding: 0 8px; }
+.material-status .joy-busy { overflow: visible; }
+
+/* Dialogs. A set width lets their lists be as tall as their wrapped text needs, up to a limit. */
+.joy-dialog:has(.material-export, .material-issues, .material-reference) { width: min(680px, calc(100vw - 48px)); }
+.scroll.material-export, .scroll.material-issues, .scroll.material-reference { flex: 0 1 auto; }
+.dialog-actions > .joy-busy { align-self: center; margin-right: 4px; }
+.material-export { display: flex; flex-direction: column; gap: 8px; max-height: 52vh; padding-right: 8px; }
+.material-format { display: flex; flex-direction: column; }
+.material-format .hint { padding-left: 22px; margin-top: -4px; }
+.material-budget { display: grid; grid-template-columns: auto 1fr; gap: 3px 20px; padding: 10px; border: 1px solid var(--joy-color-line); background: var(--joy-color-panel); font-size: 11px; }
+.material-budget .code.over { color: var(--joy-color-danger); }
+.material-issues { display: flex; flex-direction: column; gap: 6px; max-height: 50vh; margin: 0; padding: 0 8px 0 0; list-style: none; }
+.material-issues li { padding-left: 12px; border-left: 2px solid var(--joy-color-accent); line-height: 1.5; }
+.material-shortcuts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 7px 20px; }
+.material-shortcuts > * { font-size: 11px; line-height: 1.5; }
+.material-shortcut { font-weight: 600; white-space: nowrap; }
+.material-reference { max-height: 52vh; padding-right: 8px; }
+.material-reference-kind { padding: 10px 0 4px; color: var(--joy-color-accent); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; text-transform: uppercase; }
+.material-signature { padding-top: 5px; color: var(--joy-color-text); font: 12px/1.5 var(--joy-type-code); white-space: pre-wrap; }

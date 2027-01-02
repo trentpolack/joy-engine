@@ -37,6 +37,14 @@ pub(crate) fn pointer_locked(window: &winit::window::Window) -> bool {
     })
 }
 
+/// Follow a link a game page activated, in this tab.
+#[cfg(feature = "game-ui")]
+pub(crate) fn open_link(address: &str) {
+    if let Some(window) = web_sys::window() {
+        let _ = window.open_with_url_and_target(address, "_self");
+    }
+}
+
 /// Find the game canvas by element ID, or create a full-window canvas with that ID.
 pub(crate) fn game_canvas(id: &str) -> Option<web_sys::HtmlCanvasElement> {
     let document = web_sys::window()?.document()?;

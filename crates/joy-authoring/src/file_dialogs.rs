@@ -11,6 +11,7 @@
 //! an event arrives. Only one request runs at a time. Hosts and tests can [`deliver`](FileDialogs::deliver) results
 //! directly.
 
+use joy_core::group_thousands;
 use std::collections::VecDeque;
 
 /// Default largest file [`FileDialogs::open`] reads.
@@ -342,20 +343,7 @@ pub fn decode_contents(name: &str, bytes: Vec<u8>, binary: bool) -> Result<FileC
 
 /// The message for files over the size limit.
 pub fn too_large_message(name: &str, maximum_bytes: usize) -> String {
-    format!("{name} is larger than {} bytes.", group_thousands(maximum_bytes))
-}
-
-/// `6000000` as `6,000,000`.
-fn group_thousands(value: usize) -> String {
-    let digits = value.to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped
+    format!("{name} is larger than {} bytes.", group_thousands(maximum_bytes as u64))
 }
 
 #[cfg(not(target_arch = "wasm32"))]

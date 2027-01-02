@@ -1,0 +1,26 @@
+/* Copyright (c) 2026 Trent Polack. All Rights Reserved. */
+/* Licensed under the MIT License. */
+
+:root { --accent: #8fe3d2; --muted: #9dabb5; font: 13px/1.5 Archivo, Inter, sans-serif; color: #e3eaee; }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; pointer-events: none; }
+h1, h2, p, pre { margin: 0; }
+
+/* The sidebar's width is also `sidebar_width` in `src/hud.rs`, which centers the scene beside it. */
+aside { position: fixed; inset: 0 0 0 auto; display: flex; flex-direction: column; gap: 10px; width: 330px; padding: 20px 20px calc(20px + var(--dock)); overflow-y: auto; border-left: 1px solid #2b3640; background: #0d141af0; pointer-events: auto; }
+h1 { color: var(--accent); font-size: 20px; line-height: 1.1; letter-spacing: 0.06em; }
+.muted { color: var(--muted); }
+.small { font-size: 11px; }
+section { padding-top: 12px; border-top: 1px solid #2b3640; }
+h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; font-size: 11px; letter-spacing: 0.1em; }
+h2 i { width: 12px; height: 12px; border-radius: 2px; }
+.count b { font-size: 18px; }
+.warning { color: #ffb08a; }
+.actions { display: flex; flex-direction: column; gap: 6px; }
+button { display: flex; justify-content: space-between; padding: 9px 12px; border: 1px solid #465663; border-radius: 4px; background: #1a252e; color: inherit; font: 700 11px/1.2 Archivo, sans-serif; letter-spacing: 0.08em; cursor: pointer; }
+button > * { pointer-events: none; }
+button:hover, button:focus-visible { border-color: var(--accent); color: var(--accent); outline: none; }
+kbd { color: var(--muted); font: 500 10px/1.3 "JetBrains Mono", monospace; }
+pre { font: 11px/1.5 "JetBrains Mono", monospace; white-space: pre-wrap; }
+
+@media (max-width: 760px) { aside { width: 260px; padding: 12px 12px calc(12px + var(--dock)); } }

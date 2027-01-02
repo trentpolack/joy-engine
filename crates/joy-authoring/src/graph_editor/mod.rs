@@ -1,15 +1,16 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The node graph editor authoring tools build on: the egui side of `joy-node-graph` documents, in the editor theme.
+//! The node graph editor authoring tools build on, over `joy-node-graph` documents. Everything is built on an
+//! [authoring page](crate::page).
 //!
 //! - [`EditorSession`]: the document, selection, the pinned preview node, undo with coalescing, the clipboard, dirty
 //!   tracking, and every edit as one labeled undo step.
 //! - [`GraphCanvas`]: the node graph: pan, zoom, nodes with thumbnails and ports, wiring, marquee, the quick-add popup,
 //!   and keyboard shortcuts.
 //! - [`LibraryPanel`]: every node type by category, searchable; click to add, drag onto the canvas.
-//! - [`controls`]: an inspector control for each kind of parameter, built on the kit's lab controls.
 //! - [`NodeInspector`]: the selected node's header, parameters, and status.
+//! - [`PageParams`] and [`param_row`]: a control for each kind of parameter, and the titled row they sit in.
 //! - [`NodeGallery`]: node statuses and thumbnails from the latest build, for the host to answer with.
 //! - [`EditorHost`]: what each tool supplies: category colors, thumbnails and statuses, unit hints, ramp presets, and
 //!   file picking.
@@ -17,14 +18,15 @@
 //! The session owns the document; the widgets borrow it each frame, along with the host:
 //!
 //! ```ignore
-//! library.ui(ui, &mut session, &mut canvas, &host);
-//! if !inspector.ui(ui, &mut session, &mut host) { /* the document's settings */ }
-//! canvas.ui(ui, &mut session, &mut host);
+//! // While the page builds:
+//! library.build(ui, fields, &mut session, &mut canvas, &host);
+//! canvas.build(ui, fields, &mut session, &host);
+//! if !inspector.build(ui, fields, &mut session, &mut host) { /* the document's settings */ }
 //! for event in session.take_events() { /* re-evaluate on Graph and Settings changes */ }
 //! ```
 
 mod canvas;
-pub mod controls;
+mod controls;
 mod gallery;
 mod inspector;
 mod library;
@@ -34,10 +36,12 @@ mod style;
 
 pub use canvas::{
     GraphCanvas,
-    LibraryDrag,
     PortSide,
-    pan_modifier,
     pan_modifier_label,
+};
+pub use controls::{
+    PageParams,
+    param_row,
 };
 pub use gallery::NodeGallery;
 pub use inspector::NodeInspector;
@@ -49,13 +53,8 @@ pub use session::{
     asset_id,
 };
 
+use joy_core::color::Color;
 use std::path::Path;
-
-use egui::{
-    Color32,
-    TextureId,
-    Ui,
-};
 
 use joy_node_graph::io::bytes_to_base64;
 use joy_node_graph::{
@@ -67,10 +66,15 @@ use joy_node_graph::{
 };
 use joy_ui::theme::colors;
 
-use crate::components;
 use crate::file_dialogs::{
     FileFilter,
     OpenedFile,
+};
+use crate::page::{
+    HistoryStep,
+    PageFields,
+    PagePicture,
+    PageUi,
 };
 
 /// The file type an unrecognized image is taken for.
@@ -88,7 +92,7 @@ const IMAGE_TYPES: &[(&str, &[&str])] = &[
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NodeStatus {
     /// The node's output as a small image, drawn in the node.
-    pub thumbnail: Option<TextureId>,
+    pub thumbnail: Option<PagePicture>,
     /// Why the node failed; shown on the node and in the inspector.
     pub error: Option<String>,
     /// How long the node took to build.
@@ -210,7 +214,7 @@ impl ParamEdit {
 /// their own.
 pub trait EditorHost<S> {
     /// The accent for a node category: the stripe on a node's header and the category's heading in the library.
-    fn category_color(&self, _category: &str) -> Color32 {
+    fn category_color(&self, _category: &str) -> Color {
         colors::muted()
     }
 
@@ -253,46 +257,28 @@ pub trait EditorHost<S> {
         false
     }
 
-    /// Host UI the inspector draws above a node's parameters, returning edits as `(parameter id, edit)`.
-    fn inspector_extras(&mut self, _ui: &mut Ui, _node: &GraphNode, _values: &ParamValues) -> Vec<(String, ParamEdit)> {
+    /// Controls the inspector builds above a node's parameters, returning edits as `(parameter id, edit)`.
+    fn inspector_extras(
+        &mut self,
+        _ui: &mut PageUi<'_>,
+        _fields: &mut PageFields,
+        _node: &GraphNode,
+        _values: &ParamValues,
+    ) -> Vec<(String, ParamEdit)> {
         Vec::new()
     }
 }
 
 impl<S> EditorHost<S> for () {}
 
-/// Handles Ctrl/⌘-Z (undo) and Shift-Ctrl/⌘-Z or Ctrl-Y (redo) for the session, unless a text field has focus (it has
-/// its own undo). Call it once per frame. egui matches shortcuts ignoring an extra Shift, so redo has to be checked
-/// first, which this does.
-pub fn undo_shortcuts<S: Clone + PartialEq, T>(ui: &Ui, session: &mut EditorSession<S, T>) {
-    if ui.ctx().text_edit_focused() {
-        return;
-    }
-    let (redo, undo) = ui.input_mut(|input| {
-        let redo = input.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)
-            || input.consume_key(egui::Modifiers::CTRL, egui::Key::Y);
-        (redo, !redo && input.consume_key(egui::Modifiers::COMMAND, egui::Key::Z))
-    });
-    if redo {
-        session.redo();
-    } else if undo {
-        session.undo();
-    }
-}
-
-/// Undo and Redo buttons; hovering names the step each would take.
-pub fn undo_buttons<S: Clone + PartialEq, T>(ui: &mut Ui, session: &mut EditorSession<S, T>) {
-    let button = |ui: &mut Ui, verb: &str, step: Option<&str>| {
-        let help = step.map_or_else(|| format!("Nothing to {}", verb.to_lowercase()), |step| format!("{verb} {step}"));
-        let response = ui.add_enabled(step.is_some(), components::button(verb));
-        response.on_hover_text(help.as_str()).on_disabled_hover_text(help).clicked()
+/// Undo or redo in `session` when its keys were pressed and no text field had a use for them, as one with its own history
+/// does. Call it once per frame.
+pub fn undo_shortcuts<S: Clone + PartialEq, T>(fields: &mut PageFields, session: &mut EditorSession<S, T>) {
+    match fields.take_history_step() {
+        Some(HistoryStep::Undo) => session.undo(),
+        Some(HistoryStep::Redo) => session.redo(),
+        None => false,
     };
-    if button(ui, "Undo", session.undo_label()) {
-        session.undo();
-    }
-    if button(ui, "Redo", session.redo_label()) {
-        session.redo();
-    }
 }
 
 #[cfg(test)]

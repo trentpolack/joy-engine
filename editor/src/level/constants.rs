@@ -33,9 +33,6 @@ pub const DEFAULT_CAMERA_YAW: f32 = 0.75;
 /// Gizmo axis length as a fraction of the camera distance, so it keeps a steady size on screen.
 pub const GIZMO_SCREEN_FRACTION: f32 = 0.12;
 
-/// How close, in logical pixels, a press must land to a gizmo axis to grab it.
-pub const GIZMO_HIT_PIXELS: f32 = 8.0;
-
 /// Color of newly added primitives (linear RGB).
 pub const PRIMITIVE_COLOR: [f64; 3] = [0.95, 0.36, 0.12];
 

@@ -10,6 +10,7 @@
 //! unfinished script, a missing child target); only an applied definition reaches the preview. Nothing here touches
 //! the interface.
 
+use joy_engine::core::group_thousands;
 use joy_engine::particles::{
     DEFAULT_PARTICLE_TEXTURE,
     MAXIMUM_PARTICLE_SOFTNESS,
@@ -50,7 +51,7 @@ pub const MAXIMUM_PARAMETER_MAGNITUDE: f64 = 1e6;
 /// script. Returns the normalized document.
 pub fn read_asset(text: &str) -> Result<ParticleEffectAsset, String> {
     if text.len() > MAX_ASSET_BYTES {
-        return Err(format!("Particle assets cannot exceed {} bytes.", group_thousands(MAX_ASSET_BYTES)));
+        return Err(format!("Particle assets cannot exceed {} bytes.", group_thousands(MAX_ASSET_BYTES as u64)));
     }
     parse_particle_effect(text).map(|compiled| compiled.asset().clone()).map_err(|error| error.to_string())
 }
@@ -60,7 +61,7 @@ pub fn read_asset(text: &str) -> Result<ParticleEffectAsset, String> {
 /// fills missing or mistyped fields with template defaults.
 pub fn read_recovery_asset(text: &str) -> Result<ParticleEffectAsset, String> {
     if text.len() > MAX_ASSET_BYTES {
-        return Err(format!("Particle recovery cannot exceed {} bytes.", group_thousands(MAX_ASSET_BYTES)));
+        return Err(format!("Particle recovery cannot exceed {} bytes.", group_thousands(MAX_ASSET_BYTES as u64)));
     }
     let value: Value =
         serde_json::from_str(text).map_err(|error| format!("Invalid particle recovery JSON: {error}"))?;
@@ -534,19 +535,6 @@ fn contains_identifier(text: &str, name: &str) -> bool {
         let after = text[start + name.len()..].chars().next();
         !before.is_some_and(identifier) && !after.is_some_and(identifier)
     })
-}
-
-/// `6000000` as `6,000,000`: English thousands separators.
-fn group_thousands(value: usize) -> String {
-    let digits = value.to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped
 }
 
 /// Read a recovery record field by field, falling back to template values for missing or mistyped fields.

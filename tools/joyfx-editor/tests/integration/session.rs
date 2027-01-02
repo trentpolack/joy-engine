@@ -10,6 +10,10 @@ use joy_engine::development::{
     ToolDocument,
     ToolHosting,
 };
+use joy_engine::math::{
+    Rect,
+    Vec2,
+};
 use joy_engine::particles::{
     DEFAULT_PARTICLE_TEXTURE,
     ParticleParameter,
@@ -260,7 +264,7 @@ fn the_hosting_contract_opens_saves_and_tracks_changes() {
     tool.mark_saved();
     assert!(!tool.has_unsaved_changes());
     tool.set_hosting(ToolHosting::Hosted {
-        area: joy_engine::egui::Rect::from_min_size(joy_engine::egui::Pos2::ZERO, joy_engine::egui::vec2(900.0, 600.0)),
+        area: Rect::from_min_size(Vec2::ZERO, Vec2::new(900.0, 600.0)),
     });
     tool.set_hosting(ToolHosting::Standalone);
 }

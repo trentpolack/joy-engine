@@ -1,33 +1,27 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Mesh and material parameter groups (UI module). Mesh parameters
+//! Mesh and material parameter controls (UI module). Mesh parameters
 //! offer the current mesh, a unit box or sphere, and a geometry-only GLB import; material parameters edit linear RGBA
 //! base color (alpha below one switches to BLEND), metallic, and roughness. Controls own no runtime state: every edit
 //! publishes an explicit override.
 
-use joy_engine::development::components;
-use joy_engine::development::{
-    ColorControl,
-    ComponentGroup,
-    ControlResponse,
-    EditPhase,
-    NumericDrafts,
-    ScalarControl,
-};
-use joy_engine::egui::{
+use joy_engine::development::page::{
     self,
-    RichText,
-    Ui,
-};
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
+    Action,
+    PageColor,
+    PageComponents,
+    PageEdit,
+    PageFields,
+    PageNumber,
+    PageUi,
 };
 
+use crate::page_controls::guidance;
 use crate::parameter_controls::{
     ParameterAction,
-    reset_override_button,
+    ParameterHeading,
+    parameter_control_name,
 };
 use crate::parameter_values::{
     MeshPreset,
@@ -40,56 +34,59 @@ use crate::parameter_values::{
     with_material_factor,
 };
 
-/// One mesh or material group; `message` replaces the mesh status line while an import reports progress or failure.
-pub fn resource_group(
-    ui: &mut Ui,
+/// The mesh source that stands for the mesh the parameter has now.
+const CURRENT_MESH: &str = "current";
+
+/// A mesh or material's heading and controls; `message` replaces the mesh status line while an import reports progress or
+/// failure.
+pub fn resource_controls(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
     parameter: &mut ResourceParameter,
-    title: &str,
     overridden: bool,
     message: Option<&str>,
-    drafts: &mut NumericDrafts,
     actions: &mut Vec<ParameterAction>,
 ) {
-    let mut color_response: Option<ControlResponse> = None;
+    let name = parameter_control_name(&parameter.name);
+    let is_mesh = parameter.kind == ParameterKind::Mesh;
     let (mut color, metallic, roughness) = material_factors(&parameter.value);
-    ui.horizontal(|ui| {
-        ui.label(RichText::new(parameter.kind.badge()).color(colors::muted()).size(layout::TYPE_SM));
-        let title_label = ui.label(RichText::new(title).color(colors::text()).strong());
-        if let Some(info) = &parameter.text.info {
-            title_label.on_hover_text(info.as_str());
+    let heading = ParameterHeading {
+        name: &parameter.name,
+        kind: parameter.kind,
+        text: &parameter.text,
+        modified: overridden,
+        overridden,
+        default_text: is_mesh.then(|| mesh_name(&parameter.default_value).to_owned()),
+    };
+    let mut picked = PageEdit::default();
+    heading.build(ui, actions, |ui| {
+        if !is_mesh {
+            picked = PageColor::new(&format!("{name}:picker"), &mut color, &[0.0; 4], &[1.0; 4]).show(ui, fields);
         }
-        joy_engine::development::modified_marker(ui, overridden);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if reset_override_button(ui, overridden, &parameter.name).clicked() && overridden {
-                actions.push(ParameterAction::Reset(parameter.name.clone()));
-            }
-            if parameter.kind == ParameterKind::Material {
-                let response = ColorControl::new("picker", &mut color, &[0.0; 4], &[1.0; 4]).show(ui, drafts);
-                if response.changed || response.phase != EditPhase::Idle {
-                    color_response = Some(response);
-                }
-            }
-        });
     });
-    if parameter.kind == ParameterKind::Mesh {
-        mesh_controls(ui, parameter, message, actions);
+    if is_mesh {
+        mesh_controls(ui, parameter, &name, message, actions);
         return;
     }
 
-    components::field_title(ui, "Base color · linear RGBA");
-    let channels = ComponentGroup::rgba("base-color", &mut color)
+    ui.class("field-label").text("Base color · linear RGBA");
+    let channels = PageComponents::rgba(&format!("{name}:color"), &mut color)
         .bounds(&[0.0; 4], &[1.0; 4])
         .step(0.01)
         .without_sliders()
-        .show(ui, drafts);
-    let color_edit = color_response.unwrap_or(channels);
-    if color_edit.changed || color_edit.committed() {
-        publish(parameter, with_material_color(&parameter.value, color), color_edit.committed(), actions);
+        .show(ui, fields);
+    let edit = picked.merge(channels);
+    if edit.changed || edit.committed() {
+        publish(parameter, with_material_color(&parameter.value, color), edit.committed(), actions);
     }
     for (factor, label, mut value) in [("metallic", "Metallic", metallic), ("roughness", "Roughness", roughness)] {
-        let response = ScalarControl::new(factor, &mut value).range(0.0, 1.0).step(0.01).label(label).show(ui, drafts);
-        if response.changed || response.committed() {
-            publish(parameter, with_material_factor(&parameter.value, factor, value), response.committed(), actions);
+        let edit = PageNumber::new(&format!("{name}:{factor}"), &mut value)
+            .range(0.0, 1.0)
+            .step(0.01)
+            .label(label)
+            .show(ui, fields);
+        if edit.changed || edit.committed() {
+            publish(parameter, with_material_factor(&parameter.value, factor, value), edit.committed(), actions);
         }
     }
 }
@@ -113,33 +110,36 @@ fn publish(
 
 /// The mesh source menu, GLB import, and status line.
 fn mesh_controls(
-    ui: &mut Ui,
+    ui: &mut PageUi<'_>,
     parameter: &mut ResourceParameter,
+    name: &str,
     message: Option<&str>,
     actions: &mut Vec<ParameterAction>,
 ) {
-    ui.horizontal(|ui| {
-        components::field_title(ui, "Mesh source");
-        egui::ComboBox::from_id_salt("mesh-source").selected_text(mesh_name(&parameter.value).to_owned()).show_ui(
+    let presets = [MeshPreset::Box, MeshPreset::Sphere];
+    let chosen = page::field_row(ui, "Mesh source", |ui| {
+        let current = [(CURRENT_MESH, mesh_name(&parameter.value))];
+        page::choice(
             ui,
-            |ui| {
-                let _ = ui.selectable_label(true, mesh_name(&parameter.value).to_owned());
-                for preset in [MeshPreset::Box, MeshPreset::Sphere] {
-                    if ui.selectable_label(false, preset.label()).clicked() {
-                        let value = preset.value();
-                        parameter.value = value.clone();
-                        actions.push(ParameterAction::SetMesh {
-                            name: parameter.name.clone(),
-                            value,
-                        });
-                    }
-                }
-            },
-        );
+            name,
+            CURRENT_MESH,
+            current.into_iter().chain(presets.map(|preset| (preset.label(), preset.label()))),
+        )
     });
-    if ui.button("Import GLB geometry").on_hover_text(format!("{} GLB geometry", parameter.name)).clicked() {
+    if let Some(preset) = presets.into_iter().find(|preset| chosen == Some(preset.label())) {
+        let value = preset.value();
+        parameter.value = value.clone();
+        actions.push(ParameterAction::SetMesh {
+            name: parameter.name.clone(),
+            value,
+        });
+    }
+    let import = Action::new(&format!("{name}:import"), "Import GLB geometry")
+        .tip(&format!("{} GLB geometry", parameter.name))
+        .clicked(ui);
+    if import {
         actions.push(ParameterAction::ImportMesh(parameter.name.clone()));
     }
     let status = message.map_or_else(|| mesh_summary(&parameter.value), str::to_owned);
-    components::guidance(ui, status);
+    guidance(ui, &status);
 }

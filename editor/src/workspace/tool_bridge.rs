@@ -15,7 +15,7 @@ use joy_engine::development::{
     ToolFileReader,
     ToolHosting,
 };
-use joy_engine::egui;
+use joy_engine::math::Rect;
 use joy_engine::runtime::StartContext;
 
 /// Creates a fresh tool instance.
@@ -24,6 +24,7 @@ pub type ToolFactory = Box<dyn Fn() -> Box<dyn AuthoringTool>>;
 /// One registered tool.
 struct ToolRegistration {
     name: String,
+    styles: &'static str,
     extensions: Vec<String>,
     create: ToolFactory,
 }
@@ -45,11 +46,13 @@ impl ToolRegistry {
     pub fn register(&mut self, create: impl Fn() -> Box<dyn AuthoringTool> + 'static) {
         let probe = create();
         let name = probe.tool_name().to_owned();
+        let styles = probe.page_styles();
         let extensions = probe.document_extensions().iter().map(|extension| extension.to_lowercase()).collect();
         self.tools.insert(
             0,
             ToolRegistration {
                 name,
+                styles,
                 extensions,
                 create: Box::new(create),
             },
@@ -71,6 +74,11 @@ impl ToolRegistry {
         self.tools.iter().rev().map(|registration| registration.name.as_str()).collect()
     }
 
+    /// Every registered tool's style sheet, for the page that hosts them.
+    pub fn styles(&self) -> Vec<&'static str> {
+        self.tools.iter().map(|registration| registration.styles).collect()
+    }
+
     fn find(&self, extension: &str) -> Option<&ToolRegistration> {
         let extension = extension.to_lowercase();
         self.tools.iter().find(|registration| registration.extensions.contains(&extension))
@@ -84,7 +92,7 @@ pub struct ToolTab {
     name: String,
     started: bool,
     activation_pending: bool,
-    area: Option<egui::Rect>,
+    area: Option<Rect>,
 
     // The document to open after start; afterwards documents go straight to the tool.
     pending: Option<ToolDocument>,
@@ -102,11 +110,6 @@ impl ToolTab {
             area: None,
             pending: Some(document),
         }
-    }
-
-    /// Draw the tool's toolbar actions (Apply or Run, Live) into the host toolbar.
-    pub fn toolbar_actions(&mut self, ui: &mut joy_engine::egui::Ui) {
-        self.tool.toolbar_actions(ui);
     }
 
     /// Where the tool's preview stands, for the host toolbar.
@@ -130,7 +133,7 @@ impl ToolTab {
         if !self.started {
             self.started = true;
             self.tool.set_hosting(ToolHosting::Hosted {
-                area: self.area.unwrap_or(egui::Rect::ZERO),
+                area: self.area.unwrap_or(Rect::ZERO),
             });
             self.tool.start(context).map_err(|error| error.to_string())?;
             self.activation_pending = true;
@@ -155,7 +158,7 @@ impl ToolTab {
     }
 
     /// Place the tool in the tab area (logical points); unchanged areas are not re-sent.
-    pub fn set_area(&mut self, area: egui::Rect) {
+    pub fn set_area(&mut self, area: Rect) {
         if self.area != Some(area) {
             self.area = Some(area);
             self.tool.set_hosting(ToolHosting::Hosted {
@@ -165,7 +168,7 @@ impl ToolTab {
     }
 
     /// The tab area last given to the tool.
-    pub fn area(&self) -> Option<egui::Rect> {
+    pub fn area(&self) -> Option<Rect> {
         self.area
     }
 

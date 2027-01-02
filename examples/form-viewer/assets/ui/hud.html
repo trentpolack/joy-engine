@@ -1,0 +1,32 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Trent Polack. All Rights Reserved. -->
+<!-- Licensed under the MIT License. -->
+
+<!-- The viewer's panel. `src/viewer.rs` publishes the values read here and builds `parameters`. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>FORM VIEWER</title>
+    <link rel="stylesheet" href="hud.css">
+  </head>
+  <body>
+    <aside>
+      <h1>FORM VIEWER</h1>
+      <p>Bundled scripts and instances, drawn the way a level shows them. Drag to orbit; scroll to zoom.</p>
+      <label>Asset
+        <select id="asset" data-value="asset">
+          <option data-for="name in assets" data-attr-value="name">{{name}}</option>
+        </select>
+      </label>
+      <label>Shading
+        <select id="shading" data-value="shading">
+          <option data-for="name in shadings" data-attr-value="name">{{name}}</option>
+        </select>
+      </label>
+      <label class="range"><span>Solar time <b>{{fixed(hours, 1)}} h</b></span><input id="hours" type="range" min="0" max="23.9" step="0.1" data-value="hours"></label>
+      <h2 data-if="has_parameters">PARAMETERS</h2>
+      <div id="parameters"></div>
+      <p class="failure" role="alert" data-if="failure">{{failure}}</p>
+    </aside>
+  </body>
+</html>

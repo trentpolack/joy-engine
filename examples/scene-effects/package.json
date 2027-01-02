@@ -6,11 +6,11 @@
   "author": "Trent Polack",
   "license": "MIT",
   "scripts": {
-    "dev": "cargo run --package joy-engine --example scene-effects",
+    "dev": "cargo run --package joy-engine --features game-ui --example scene-effects",
     "build": "node ../../scripts/rust/build-web.mjs --example scene-effects --release --title \"SCENE EFFECTS \u00b7 Joy Engine\" --out dist",
     "preview": "node ../../scripts/preview-web.mjs",
-    "check": "cargo check --package joy-engine --example scene-effects",
-    "test": "cargo test --package joy-engine example_scene_effects",
+    "check": "cargo check --package joy-engine --features game-ui --example scene-effects",
+    "test": "cargo test --package joy-engine --features game-ui example_scene_effects",
     "capture": "node ../../scripts/capture-web.mjs"
   },
   "dependencies": {

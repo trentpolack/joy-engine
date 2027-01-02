@@ -8,7 +8,7 @@ npm run test --workspace @joy-engine/example-form-building
 npm run capture --workspace @joy-engine/example-form-building -- --built
 ```
 
-The native command runs the Cargo example. Browser output lives in this workspace's `dist/`, published by JoyGames at `/examples/form-building/`. Use `?mode=baked` for the baked cottage; natively pass `--mode=baked` to `cargo run --example form-building`. Browser `backend=webgpu` or `backend=webgl` selects rendering.
+The native command runs the Cargo example. Browser output lives in this workspace's `dist/`, published by JoyGames at `/examples/form-building/`. Use `?mode=baked` for the baked cottage; natively pass `--mode=baked` to `cargo run --features game-ui --example form-building`. Browser `backend=webgpu` or `backend=webgl` selects rendering.
 
 ## Editable and Baked Content
 `CompiledScript` parses once, then evaluates complete parameter snapshots. `form_mesh_asset` draws accepted output with the engine PBR pass, including authored material factors. Invalid evaluation retains the previous building. Presets include cottage, warehouse, and apartments; counts are explicitly floored, while metadata bounds do not quantize arbitrary inputs.

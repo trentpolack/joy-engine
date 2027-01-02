@@ -19,6 +19,7 @@ use crate::settings::{
     format_tile_length,
 };
 use crate::workbench::script_panel::ScriptPanel;
+use joy_engine::core::color::Color;
 use joy_engine::development::graph_editor::{
     EditorHost,
     FileRequest,
@@ -28,10 +29,9 @@ use joy_engine::development::graph_editor::{
     ParamEdit,
     RampPreset,
 };
-use joy_engine::egui::{
-    Color32,
-    Id,
-    Ui,
+use joy_engine::development::page::{
+    PageFields,
+    PageUi,
 };
 use joy_engine::node_graph::{
     GraphNode,
@@ -40,19 +40,19 @@ use joy_engine::node_graph::{
 };
 
 /// Category accents for node headers and the library.
-pub fn category_color(name: &str) -> Color32 {
+pub fn category_color(name: &str) -> Color {
     match name {
-        category::SURFACE => Color32::from_rgb(0xed, 0x6c, 0x39),
-        category::LAYER => Color32::from_rgb(0xff, 0x9b, 0x70),
-        category::MATERIAL => Color32::from_rgb(0xf6, 0xc4, 0x43),
-        category::SCRIPT => Color32::from_rgb(0xb0, 0xcf, 0x81),
-        category::GENERATE => Color32::from_rgb(0x87, 0xdc, 0xe3),
-        category::PATTERN => Color32::from_rgb(0x6f, 0xa8, 0xff),
-        category::ADJUST => Color32::from_rgb(0xa9, 0xb4, 0xff),
-        category::COLOR => Color32::from_rgb(0xc9, 0xa7, 0xff),
-        category::HEIGHT => Color32::from_rgb(0xc4, 0xd4, 0xe8),
-        category::OUTPUT => Color32::from_rgb(0xff, 0xf3, 0xcf),
-        _ => Color32::from_rgb(0x88, 0x88, 0x88),
+        category::SURFACE => Color::from_rgb_hex(0xed6c39),
+        category::LAYER => Color::from_rgb_hex(0xff9b70),
+        category::MATERIAL => Color::from_rgb_hex(0xf6c443),
+        category::SCRIPT => Color::from_rgb_hex(0xb0cf81),
+        category::GENERATE => Color::from_rgb_hex(0x87dce3),
+        category::PATTERN => Color::from_rgb_hex(0x6fa8ff),
+        category::ADJUST => Color::from_rgb_hex(0xa9b4ff),
+        category::COLOR => Color::from_rgb_hex(0xc9a7ff),
+        category::HEIGHT => Color::from_rgb_hex(0xc4d4e8),
+        category::OUTPUT => Color::from_rgb_hex(0xfff3cf),
+        _ => Color::from_rgb_hex(0x888888),
     }
 }
 
@@ -129,18 +129,18 @@ pub struct LabHost {
 }
 
 impl LabHost {
-    /// A host with nothing built yet. `id` tells editors apart.
-    pub fn new(id: Id) -> Self {
+    /// A host with nothing built yet.
+    pub fn new() -> Self {
         LabHost {
             gallery: NodeGallery::default(),
-            script: ScriptPanel::new(id.with("script")),
+            script: ScriptPanel::new(),
             requested: None,
         }
     }
 }
 
 impl EditorHost<MaterialSettings> for LabHost {
-    fn category_color(&self, category: &str) -> Color32 {
+    fn category_color(&self, category: &str) -> Color {
         category_color(category)
     }
 
@@ -179,10 +179,16 @@ impl EditorHost<MaterialSettings> for LabHost {
         is_script_node(node_type) && (param == SCRIPT || param == VALUES)
     }
 
-    fn inspector_extras(&mut self, ui: &mut Ui, node: &GraphNode, values: &ParamValues) -> Vec<(String, ParamEdit)> {
+    fn inspector_extras(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        node: &GraphNode,
+        values: &ParamValues,
+    ) -> Vec<(String, ParamEdit)> {
         if !is_script_node(&node.node_type) {
             return Vec::new();
         }
-        self.script.ui(ui, node, values)
+        self.script.build(ui, fields, node, values)
     }
 }

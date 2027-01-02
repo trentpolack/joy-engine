@@ -7,7 +7,7 @@
 //! casters and receivers shadow one another.
 //!
 //! Needs a GPU adapter (llvmpipe or SwiftShader is enough); without one each test prints a note and returns. Set
-//! `JOY_RENDER_CAPTURE_DIR` to keep PNG captures. Native only.
+//! `JOY_CAPTURE_DIR` to keep PNG captures. Native only.
 #![cfg(not(target_arch = "wasm32"))]
 
 #[path = "../../examples/scene-effects/src/mod.rs"]
@@ -56,7 +56,10 @@ use joy_engine::rendering::{
 use joy_engine::{
     HeadlessOptions,
     HeadlessShell,
+    PageDriver,
 };
+
+use super::WINDOWS;
 
 const WIDTH: u32 = 640;
 const HEIGHT: u32 = 400;
@@ -69,22 +72,13 @@ fn shell() -> Option<HeadlessShell> {
         renderer: config::renderer_options(),
         ..Default::default()
     };
-    match HeadlessShell::new(options) {
-        Ok(shell) => Some(shell),
-        Err(error) => {
-            eprintln!("skipping GPU test: {error}");
-            None
-        }
-    }
+    HeadlessShell::new_or_skip(options)
 }
 
 /// Run `frames` frames and return the last one, saving it as `name` when captures are requested.
 fn frames(shell: &mut HeadlessShell, lab: &mut SceneEffectsExample, frames: u32, name: &str) -> Vec<u8> {
     shell.run_frames(lab, frames).expect("lab frames render");
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
-        std::fs::create_dir_all(&directory).expect("capture directory");
-        shell.save_png(&std::path::Path::new(&directory).join(format!("{name}.png"))).expect("png written");
-    }
+    shell.save_capture(&format!("{name}.png"));
     shell.capture().expect("readback")
 }
 
@@ -105,7 +99,7 @@ fn the_room_renders_with_shadowed_point_lights_and_effect_presets() {
     let Some(mut shell) = shell() else {
         return;
     };
-    let mut lab = SceneEffectsExample::new();
+    let mut lab = SceneEffectsExample::new().unwrap();
     shell.start(&mut lab).expect("lab starts");
     let baseline = frames(&mut shell, &mut lab, 3, "example-scene-effects-baseline");
     let snapshot = lab.snapshot();
@@ -157,7 +151,7 @@ fn replacing_the_scene_swaps_the_wall_colors() {
     let Some(mut shell) = shell() else {
         return;
     };
-    let mut lab = SceneEffectsExample::new();
+    let mut lab = SceneEffectsExample::new().unwrap();
     shell.start(&mut lab).expect("lab starts");
     frames(&mut shell, &mut lab, 1, "example-scene-effects-room");
     lab.replace_scene();
@@ -174,7 +168,7 @@ fn the_shadow_fixture_casts_from_an_off_camera_blocker() {
     let Some(mut shell) = shell() else {
         return;
     };
-    let mut lab = SceneEffectsExample::new();
+    let mut lab = SceneEffectsExample::new().unwrap();
     shell.start(&mut lab).expect("lab starts");
     lab.shadow_fixture(true);
     let shadowed = frames(&mut shell, &mut lab, 2, "example-scene-effects-off-camera-caster");
@@ -341,7 +335,7 @@ fn capture_mask_shadow(
     };
     renderer.render(&scene, &camera, &inputs, target.view()).expect("fixture renders");
     let pixels = target.read_rgba(gpu).expect("readback");
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
+    if let Ok(directory) = std::env::var("JOY_CAPTURE_DIR") {
         std::fs::create_dir_all(&directory).expect("capture directory");
         let path = std::path::Path::new(&directory).join(format!("{name}.png"));
         image::save_buffer(&path, &pixels, FIXTURE_SIZE, FIXTURE_SIZE, image::ColorType::Rgba8).expect("png written");
@@ -391,4 +385,43 @@ fn masked_layered_casters_shadow_receivers_through_alpha_holes() {
     );
     let darkest = *colored_receiver[..4].iter().max().unwrap();
     assert!(colored_receiver[4] > darkest.saturating_add(100), "normal bias preserves unoccluded light: {report}");
+}
+
+/// The controls switch effects, freeze and step the clock, and keep scrolling that happens over them.
+#[test]
+fn the_controls_drive_the_lab_through_the_page() {
+    for (width, height, window) in WINDOWS {
+        let options = HeadlessOptions {
+            width,
+            height,
+            renderer: config::renderer_options(),
+            ..Default::default()
+        };
+        let Some(mut driver) = PageDriver::start(options, SceneEffectsExample::new().unwrap()) else {
+            return;
+        };
+        driver.capture(&format!("page-scene-effects-{window}"));
+        driver.click("effect-taa");
+        assert!(driver.app.snapshot().effects.taa.is_some());
+        driver.click("effect-taa");
+        assert!(driver.app.snapshot().effects.taa.is_none());
+
+        // Scrolling over the room zooms; scrolling over the controls moves them instead.
+        let distance = driver.app.snapshot().camera_distance;
+        driver.scroll(Vec2::new(60.0, 200.0), Vec2::new(0.0, 100.0));
+        let zoomed = driver.app.snapshot().camera_distance;
+        assert!(zoomed > distance, "scrolling down backs away");
+        driver.scroll(Vec2::new(width as f32 - 40.0, height as f32 - 60.0), Vec2::new(0.0, 400.0));
+        assert_eq!(driver.app.snapshot().camera_distance, zoomed);
+        driver.scroll(Vec2::new(width as f32 - 40.0, height as f32 - 60.0), Vec2::new(0.0, 4000.0));
+
+        let time = driver.app.snapshot().time_seconds;
+        driver.click("step");
+        assert!(driver.app.snapshot().time_seconds > time, "the frozen clock steps");
+        driver.click("replace");
+        assert!(driver.app.snapshot().alternate_room);
+        driver.click("capabilities-toggle");
+        assert!(driver.is_shown("capabilities"));
+        driver.capture(&format!("page-scene-effects-{window}-scrolled"));
+    }
 }

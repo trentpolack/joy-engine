@@ -1,32 +1,38 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Joy Engine UI: the egui layer drawn over the rendered scene on native windows and browser canvases, the Joy visual
-//! [`theme`], [`hud_text`] for in-game text, [`hud_paint`] for the shapes game HUDs and menus share, and the display metrics ([`Viewport`], [`display_scale`]) that layout,
-//! picking, and painting share. Browsers translate DOM input into egui events themselves, because egui-winit's pinned
-//! release does not build for WebAssembly.
-//! [`ui_layout`] connects native Taffy layout trees to measured text and stably identified, clipped egui regions.
+//! Joy Engine UI: what every interface shares before it is a page. [`fonts`] holds the bundled typefaces, [`theme`] the
+//! look of the editors and development tools, and [`Viewport`] and [`display_scale`] the display metrics that layout,
+//! picking, and painting agree on. Interfaces themselves are pages (`joy-game-ui`).
 
 mod display;
-mod egui_layer;
-pub mod hud_paint;
-pub mod hud_text;
+pub mod fonts;
 mod linear_composite;
+mod platform;
 pub mod theme;
 #[cfg(test)]
 mod theme_build;
-pub mod ui_layout;
 #[cfg(target_arch = "wasm32")]
-mod web_input;
+mod web_paste;
 
 pub use display::{
     Viewport,
     display_scale,
 };
+pub use platform::is_apple_platform;
 
-// Driven by the application shell and headless runner each frame; an engine contract rather than game-facing API.
+// How the page layer (`joy-game-ui`) draws into extended-range presentation targets.
 #[doc(hidden)]
-pub use egui_layer::{
-    EguiLayer,
-    UiPainter,
+pub use linear_composite::{
+    INTERFACE_FORMAT,
+    LinearComposite,
+    clear_interface,
+};
+
+// The browser clipboard for the fields of pages.
+#[cfg(target_arch = "wasm32")]
+#[doc(hidden)]
+pub use web_paste::{
+    PasteListener,
+    write_clipboard,
 };

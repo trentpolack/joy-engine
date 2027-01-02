@@ -2,30 +2,29 @@
 // Licensed under the MIT License.
 
 //! The EMITTER tab of the compose panel: identity, renderer, blend and lighting modes, softness, timing, the sprite
-//! texture for textured renderers, particle light emission, bursts, and child emission. Numeric fields are kit number
-//! fields, so they share drafts, keyboard steps, and property undo with the parameter panel; switches and menus are
-//! structural edits.
+//! texture for textured renderers, particle light emission, bursts, and child emission. Numbers share drafts, keyboard
+//! steps, and property undo with the parameter panel; switches and menus are structural edits.
 
-use joy_engine::development::{
-    ControlResponse,
-    NumberField,
-    NumericDrafts,
-    components,
-};
-use joy_engine::egui::{
+use joy_engine::development::page::{
     self,
-    RichText,
-    Ui,
+    Action,
+    DraftField,
+    PageEdit,
+    PageFields,
+    PageNumber,
+    PageUi,
+    TextField,
+    Tone,
+    icons,
 };
 use joy_engine::particles::{
     MAXIMUM_PARTICLE_SOFTNESS,
     ParticleBlend,
+    ParticleBurst,
+    ParticleEmitterAsset,
     ParticleLighting,
     ParticleRenderer,
-};
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
+    decode_particle_texture_source,
 };
 
 use crate::document::{
@@ -33,6 +32,15 @@ use crate::document::{
     ChildLink,
 };
 use crate::session::JoyfxEditor;
+
+/// Most sprite frames, particles per burst, and children per link an emitter accepts.
+const MAXIMUM_COUNT: f64 = 4096.0;
+
+/// Names of the number fields that exist only while their section is on, whose drafts go with it.
+const TEXTURE_FIELDS: [&str; 4] = ["texture-columns", "texture-rows", "texture-frames", "texture-fps"];
+const LIGHT_FIELDS: [&str; 2] = ["light-intensity", "light-range"];
+const TRAIL_FIELDS: [&str; 2] = ["trail-interval", "trail-count"];
+const DEATH_FIELDS: [&str; 1] = ["death-count"];
 
 /// What the inspector asks its owner to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -44,270 +52,308 @@ pub enum InspectorAction {
 /// Inspector state that is not document data.
 #[derive(Default)]
 pub struct EmitterInspector {
-    id_draft: String,
-    id_owner: Option<(u64, usize, String)>,
+    /// A typed ID the document cannot take, and why, for one emitter of one document.
+    id_draft: Option<IdDraft>,
+}
+
+/// An emitter ID being typed that is not acceptable yet.
+struct IdDraft {
+    owner: (u64, usize),
+    text: String,
+    error: String,
 }
 
 /// Collected edits from one frame.
 #[derive(Default)]
 struct Edits {
-    changed: bool,
-    committed: bool,
+    property: PageEdit,
     structural: bool,
+    renderer: Option<ParticleRenderer>,
+    light: Option<bool>,
+    children: Vec<(ChildLink, Option<String>)>,
+    delete_burst: Option<usize>,
+    add_burst: bool,
 }
 
 impl Edits {
-    fn control(&mut self, response: &ControlResponse) {
-        self.changed |= response.changed;
-        self.committed |= response.committed();
+    fn number(&mut self, edit: PageEdit) {
+        self.property = self.property.merge(edit);
     }
 }
 
 impl EmitterInspector {
-    /// Draw the selected emitter's settings and apply edits to `lab`. `texture` is the decoded sprite preview, when the
-    /// emitter has a texture.
-    pub fn show(
+    /// Build the selected emitter's settings and apply edits to `lab`.
+    pub fn build(
         &mut self,
-        ui: &mut Ui,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
         lab: &mut JoyfxEditor,
-        texture: Option<&egui::TextureHandle>,
     ) -> Option<InspectorAction> {
         let index = lab.current_emitter();
-        let generation = lab.generation();
-        let others: Vec<String> = lab
-            .asset()
-            .emitters
-            .iter()
-            .enumerate()
-            .filter(|(other, _)| *other != index)
-            .map(|(_, emitter)| emitter.id.clone())
-            .collect();
-        let current_id = lab.asset().emitters[index].id.clone();
-        if self.id_owner.as_ref() != Some(&(generation, index, current_id.clone())) {
-            self.id_draft = current_id.clone();
-            self.id_owner = Some((generation, index, current_id.clone()));
-        }
+        let others = lab.asset().emitters.iter().enumerate().filter(|(other, _)| *other != index);
+        let others: Vec<String> = others.map(|(_, emitter)| emitter.id.clone()).collect();
         let mut action = None;
         let mut edits = Edits::default();
-        let mut rename = None;
-        let mut renderer_change = None;
-        let mut light_change = None;
-        let mut child_changes = Vec::new();
-        let mut delete_burst = None;
-        let mut add_burst = false;
 
-        let column = ((ui.available_width() - layout::SPACE_MD) * 0.5).max(80.0);
-        {
-            let (asset, drafts) = lab.edit_parts();
-            let emitter = &mut asset.emitters[index];
-            ui.push_id(("emitter", generation, index), |ui| {
-                // Identity, renderer, and timing.
-                ui.horizontal_top(|ui| {
-                    field(ui, column, "ID", |ui| {
-                        if ui.add(egui::TextEdit::singleline(&mut self.id_draft).desired_width(column)).changed() {
-                            rename = Some(self.id_draft.clone());
-                        }
-                    });
-                    field(ui, column, "Renderer", |ui| {
-                        egui::ComboBox::from_id_salt("renderer").width(column - 8.0).selected_text(emitter.renderer.as_str()).show_ui(ui, |ui| {
-                            for renderer in ParticleRenderer::ALL {
-                                if ui.selectable_label(renderer == emitter.renderer, renderer.as_str()).clicked() && renderer != emitter.renderer {
-                                    renderer_change = Some(renderer);
-                                }
-                            }
-                        });
-                    });
-                });
-                ui.horizontal_top(|ui| {
-                    field(ui, column, "Blend", |ui| {
-                        egui::ComboBox::from_id_salt("blend").width(column - 8.0).selected_text(emitter.blend.as_str()).show_ui(ui, |ui| {
-                            for blend in ParticleBlend::ALL {
-                                if ui.selectable_label(blend == emitter.blend, blend.as_str()).on_hover_text(blend_help(blend)).clicked() && blend != emitter.blend {
-                                    emitter.blend = blend;
-                                    edits.structural = true;
-                                }
-                            }
-                        });
-                    });
-                    field(ui, column, "Lighting", |ui| {
-                        egui::ComboBox::from_id_salt("lighting").width(column - 8.0).selected_text(emitter.lighting.as_str()).show_ui(ui, |ui| {
-                            for lighting in ParticleLighting::ALL {
-                                if ui.selectable_label(lighting == emitter.lighting, lighting.as_str()).on_hover_text(lighting_help(lighting)).clicked() && lighting != emitter.lighting {
-                                    emitter.lighting = lighting;
-                                    edits.structural = true;
-                                }
-                            }
-                        });
-                    });
-                });
-                ui.horizontal_top(|ui| {
-                    field(ui, column, "Softness", |ui| {
-                        edits.control(&NumberField::new("softness", &mut emitter.softness).range(0.0, MAXIMUM_PARTICLE_SOFTNESS).step(0.1).width(column).show(ui, drafts));
-                    });
-                });
-                components::guidance(ui, "Softness fades particles within this many world units of opaque geometry; 0 keeps hard edges. WebGL 2 always draws hard edges.");
-                ui.horizontal_top(|ui| {
-                    field(ui, column, "Duration (s)", |ui| {
-                        edits.control(&NumberField::new("duration", &mut emitter.duration).range(0.0, 30.0).step(0.01).width(column).show(ui, drafts));
-                    });
-                    field(ui, column, "Rate / s", |ui| {
-                        edits.control(&NumberField::new("rate", &mut emitter.rate).range(0.0, 2000.0).step(1.0).width(column).show(ui, drafts));
-                    });
-                });
-                ui.horizontal_top(|ui| {
-                    field(ui, column, "Lifetime (s)", |ui| {
-                        edits.control(&NumberField::new("lifetime", &mut emitter.lifetime).range(0.01, 30.0).step(0.01).width(column).show(ui, drafts));
-                    });
-                    field(ui, column, "", |ui| {
-                        edits.structural |= ui.checkbox(&mut emitter.enabled, "Enabled").changed();
-                    });
-                });
-                edits.structural |= ui.checkbox(&mut emitter.root, "Root Emitter").changed();
+        grid(ui, "identity", |ui| {
+            field(ui, "ID", |ui| self.id_field(ui, fields, lab, index));
+            let emitter = &mut lab.asset_mut().emitters[index];
+            modes(ui, emitter, &mut edits);
+            timing(ui, fields, emitter, &mut edits);
+        });
+        let emitter = &mut lab.asset_mut().emitters[index];
+        ui.class("hint").text("Softness fades particles within this many world units of opaque geometry; 0 keeps hard edges. WebGL 2 always draws hard edges.");
+        grid(ui, "switches", |ui| {
+            edits.structural |= page::checkbox(ui, "emitter-enabled", "Enabled", &mut emitter.enabled);
+            edits.structural |= page::checkbox(ui, "emitter-root", "Root Emitter", &mut emitter.root);
+        });
 
-                // Sprite texture.
-                if emitter.renderer.is_textured() {
-                    section(ui, "Sprite Texture");
-                    ui.horizontal(|ui| {
-                        if let Some(texture) = texture {
-                            let size = egui::vec2(48.0, 48.0);
-                            let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
-                            joy_engine::development::paint_checkerboard(ui, rect);
-                            ui.painter().image(texture.id(), rect, egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)), egui::Color32::WHITE);
-                        }
-                        if ui.button("Upload PNG").clicked() {
-                            action = Some(InspectorAction::UploadTexture);
-                        }
-                    });
-                    components::guidance(ui, "PNG · up to 1 MiB · 2048 × 2048 pixels");
-                    if let Some(texture) = &mut emitter.texture {
-                        ui.horizontal_top(|ui| {
-                            field(ui, column, "columns", |ui| edits.control(&integer_field(ui, "columns", &mut texture.columns, column, drafts)));
-                            field(ui, column, "rows", |ui| edits.control(&integer_field(ui, "rows", &mut texture.rows, column, drafts)));
-                        });
-                        ui.horizontal_top(|ui| {
-                            field(ui, column, "frames", |ui| edits.control(&integer_field(ui, "frames", &mut texture.frames, column, drafts)));
-                            field(ui, column, "Frames / s", |ui| {
-                                edits.control(&NumberField::new("fps", &mut texture.fps).minimum(0.0).step(1.0).width(column).show(ui, drafts));
-                            });
-                        });
-                        edits.structural |= ui.checkbox(&mut texture.looping, "Loop Animation").changed();
-                    }
-                }
+        if emitter.renderer.is_textured() {
+            section(ui, "Sprite Texture");
+            action = sprite_texture(ui, fields, emitter, &mut edits);
+        }
+        section(ui, "Particle Light");
+        light(ui, fields, emitter, &mut edits);
+        section(ui, "Bursts");
+        bursts(ui, fields, &mut emitter.bursts, &mut edits);
+        section(ui, "Child Emission");
+        child_emission(ui, fields, emitter, &others, &mut edits);
 
-                // Particle light.
-                section(ui, "Particle Light");
-                let mut emits = emitter.light.is_some();
-                if ui.checkbox(&mut emits, "Emit Light").changed() {
-                    light_change = Some(emits);
-                }
-                components::guidance(ui, "Each particle inherits its RGB color and alpha. Scripts can animate lightIntensity and lightRange.");
-                if let Some(light) = &mut emitter.light {
-                    ui.horizontal_top(|ui| {
-                        field(ui, column, "Intensity", |ui| {
-                            edits.control(&NumberField::new("light-intensity", &mut light.intensity).range(0.0, 1000.0).step(0.1).width(column).show(ui, drafts));
-                        });
-                        field(ui, column, "Range", |ui| {
-                            edits.control(&NumberField::new("light-range", &mut light.range).range(0.01, 10000.0).step(1.0).width(column).show(ui, drafts));
-                        });
-                    });
-                    // Off by default: every shadowed light renders six depth faces, so reserve it for a few lights.
-                    edits.structural |= ui.checkbox(&mut light.casts_shadow, "Cast Shadows").changed();
-                }
+        apply(lab, fields, index, edits);
+        action
+    }
 
-                // Bursts.
-                section(ui, "Bursts");
-                for (burst_index, burst) in emitter.bursts.iter_mut().enumerate() {
-                    ui.push_id(("burst", burst_index), |ui| {
-                        ui.horizontal(|ui| {
-                            edits.control(&NumberField::new("time", &mut burst.time).minimum(0.0).step(0.01).width(72.0).label("Burst time").show(ui, drafts));
-                            ui.label(RichText::new("s").color(colors::muted()));
-                            edits.control(&integer_field(ui, "count", &mut burst.count, 72.0, drafts));
-                            if ui.small_button("×").on_hover_text("Delete burst").clicked() {
-                                delete_burst = Some(burst_index);
-                            }
-                        });
+    /// The emitter's ID. Every acceptable edit applies as it is typed, so links follow it; one the document refuses stays
+    /// in the field with its reason, and leaving the field puts the current ID back.
+    fn id_field(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, lab: &mut JoyfxEditor, index: usize) {
+        let owner = (lab.generation(), index);
+        let draft = self.id_draft.take().filter(|draft| draft.owner == owner);
+        let current = lab.asset().emitters[index].id.clone();
+        let text = draft.as_ref().map_or(current.as_str(), |draft| draft.text.as_str());
+        let error = draft.as_ref().map(|draft| draft.error.as_str());
+        let event = DraftField::new("emitter-id", text).error(error).show(ui, fields);
+        if let Some(draft) = &draft {
+            page::error(ui, "emitter-id:error", &draft.error);
+        }
+
+        if let Some(next) = event.changed {
+            match document::rename_emitter(lab.asset_mut(), index, &next) {
+                Ok(()) => lab.structure_changed(),
+                Err(error) => {
+                    self.id_draft = Some(IdDraft {
+                        owner,
+                        text: next,
+                        error,
                     });
                 }
-                add_burst = ui.button("+ Add Burst").clicked();
+            }
+        } else if !event.commit && !event.revert {
+            self.id_draft = draft;
+        } else if let Some(draft) = draft.filter(|_| event.commit) {
+            lab.show_error(draft.error);
+        }
+    }
+}
 
-                // Child emission.
-                section(ui, "Child Emission");
-                ui.horizontal_top(|ui| {
-                    field(ui, column, "Trail Target", |ui| {
-                        if let Some(target) = target_menu(ui, "trail-target", emitter.trail.as_ref().map(|trail| trail.emitter.as_str()), &others, column) {
-                            child_changes.push((ChildLink::Trail, target));
-                        }
-                    });
-                    field(ui, column, "Interval", |ui| {
-                        ui.add_enabled_ui(emitter.trail.is_some(), |ui| match &mut emitter.trail {
-                            Some(trail) => edits.control(&NumberField::new("trail-interval", &mut trail.interval).minimum(0.001).step(0.01).width(column).show(ui, drafts)),
-                            None => disabled_number(ui, "0.1", column),
-                        });
-                    });
-                });
-                ui.horizontal_top(|ui| {
-                    field(ui, column, "Trail Count", |ui| {
-                        ui.add_enabled_ui(emitter.trail.is_some(), |ui| match &mut emitter.trail {
-                            Some(trail) => edits.control(&integer_field(ui, "trail-count", &mut trail.count, column, drafts)),
-                            None => disabled_number(ui, "1", column),
-                        });
-                    });
-                    field(ui, column, "Death Target", |ui| {
-                        if let Some(target) = target_menu(ui, "death-target", emitter.death.as_ref().map(|death| death.emitter.as_str()), &others, column) {
-                            child_changes.push((ChildLink::Death, target));
-                        }
-                    });
-                });
-                field(ui, column, "Death Count", |ui| {
-                    ui.add_enabled_ui(emitter.death.is_some(), |ui| match &mut emitter.death {
-                        Some(death) => edits.control(&integer_field(ui, "death-count", &mut death.count, column, drafts)),
-                        None => disabled_number(ui, "1", column),
-                    });
-                });
+/// The sprite sheet: its picture, upload, and how it is cut into frames.
+fn sprite_texture(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    emitter: &mut ParticleEmitterAsset,
+    edits: &mut Edits,
+) -> Option<InspectorAction> {
+    let mut action = None;
+    ui.class("joyfx-texture").id("texture").element("div", |ui| {
+        if let Some(texture) = &emitter.texture {
+            // The compiler reports a source that cannot be read; the thumbnail only stays empty.
+            let image = fields.image(ui, &texture.source, || decode_particle_texture_source(&texture.source).ok());
+            let style = image.map_or_else(String::new, |image| format!("background-image: url({image})"));
+            ui.class("joyfx-thumbnail").id("thumbnail").element("div", |ui| {
+                ui.style(&style).id("image").element("div", |_| {});
             });
         }
+        ui.class("stack").id("upload").element("div", |ui| {
+            if Action::new("texture-upload", "Upload PNG").clicked(ui) {
+                action = Some(InspectorAction::UploadTexture);
+            }
+            ui.class("hint").text("PNG · up to 1 MiB · 2048 × 2048 pixels");
+        });
+    });
+    let Some(texture) = &mut emitter.texture else {
+        return action;
+    };
+    grid(ui, "texture-fields", |ui| {
+        let counts = [("Columns", &mut texture.columns), ("Rows", &mut texture.rows), ("Frames", &mut texture.frames)];
+        for ((label, value), name) in counts.into_iter().zip(TEXTURE_FIELDS) {
+            field(ui, label, |ui| edits.number(count(ui, fields, name, value)));
+        }
+        field(ui, "Frames / s", |ui| {
+            let fps = PageNumber::new(TEXTURE_FIELDS[3], &mut texture.fps).minimum(0.0).step(1.0);
+            edits.number(fps.show(ui, fields));
+        });
+    });
+    edits.structural |= page::checkbox(ui, "texture-loop", "Loop Animation", &mut texture.looping);
+    action
+}
 
-        // Apply structural edits through the document, then record.
-        let mut structural = edits.structural;
-        if let Some(next) = rename {
-            match document::rename_emitter(lab.asset_mut(), index, &next) {
-                Ok(()) => {
-                    self.id_owner = Some((generation, index, next));
-                    structural = true;
-                }
-                Err(message) => {
-                    lab.show_error(message);
-                    self.id_draft = current_id;
-                }
+/// Renderer, blend, and lighting menus.
+fn modes(ui: &mut PageUi<'_>, emitter: &mut ParticleEmitterAsset, edits: &mut Edits) {
+    field(ui, "Renderer", |ui| {
+        let mut renderer = emitter.renderer;
+        if page::choose(ui, "emitter-renderer", &mut renderer, &ParticleRenderer::ALL, |renderer| renderer.as_str()) {
+            edits.renderer = Some(renderer);
+        }
+    });
+    field(ui, "Blend", |ui| {
+        let (name, blends) = ("emitter-blend", &ParticleBlend::ALL);
+        edits.structural |=
+            page::choose_with_tips(ui, name, &mut emitter.blend, blends, |blend| blend.as_str(), blend_help);
+    });
+    field(ui, "Lighting", |ui| {
+        let (name, modes) = ("emitter-lighting", &ParticleLighting::ALL);
+        edits.structural |=
+            page::choose_with_tips(ui, name, &mut emitter.lighting, modes, |mode| mode.as_str(), lighting_help);
+    });
+}
+
+/// Duration, rate, lifetime, and softness.
+fn timing(ui: &mut PageUi<'_>, fields: &mut PageFields, emitter: &mut ParticleEmitterAsset, edits: &mut Edits) {
+    field(ui, "Duration (s)", |ui| {
+        let duration = PageNumber::new("emitter-duration", &mut emitter.duration).range(0.0, 30.0);
+        edits.number(duration.without_slider().show(ui, fields));
+    });
+    field(ui, "Rate / s", |ui| {
+        let rate = PageNumber::new("emitter-rate", &mut emitter.rate).range(0.0, 2000.0).step(1.0);
+        edits.number(rate.without_slider().show(ui, fields));
+    });
+    field(ui, "Lifetime (s)", |ui| {
+        let lifetime = PageNumber::new("emitter-lifetime", &mut emitter.lifetime).range(0.01, 30.0);
+        edits.number(lifetime.without_slider().show(ui, fields));
+    });
+    field(ui, "Softness", |ui| {
+        let softness = PageNumber::new("emitter-softness", &mut emitter.softness);
+        let softness = softness.range(0.0, MAXIMUM_PARTICLE_SOFTNESS).step(0.1);
+        edits.number(softness.without_slider().show(ui, fields));
+    });
+}
+
+/// The light each particle carries.
+fn light(ui: &mut PageUi<'_>, fields: &mut PageFields, emitter: &mut ParticleEmitterAsset, edits: &mut Edits) {
+    let mut emits = emitter.light.is_some();
+    if page::checkbox(ui, "light-enabled", "Emit Light", &mut emits) {
+        edits.light = Some(emits);
+    }
+    ui.class("hint")
+        .text("Each particle inherits its RGB color and alpha. Scripts can animate lightIntensity and lightRange.");
+    let Some(light) = &mut emitter.light else {
+        return;
+    };
+    grid(ui, "light-fields", |ui| {
+        field(ui, "Intensity", |ui| {
+            let intensity = PageNumber::new("light-intensity", &mut light.intensity).range(0.0, 1000.0).step(0.1);
+            edits.number(intensity.without_slider().show(ui, fields));
+        });
+        field(ui, "Range", |ui| {
+            let range = PageNumber::new("light-range", &mut light.range).range(0.01, 10000.0).step(1.0);
+            edits.number(range.without_slider().show(ui, fields));
+        });
+    });
+    // Off by default: every shadowed light renders six depth faces, so reserve it for a few lights.
+    edits.structural |= page::checkbox(ui, "light-shadows", "Cast Shadows", &mut light.casts_shadow);
+}
+
+/// One row per burst: when, and how many particles.
+fn bursts(ui: &mut PageUi<'_>, fields: &mut PageFields, bursts: &mut [ParticleBurst], edits: &mut Edits) {
+    if !bursts.is_empty() {
+        ui.class("joyfx-burst").id("burst-headings").element("div", |ui| {
+            ui.class("field-label").text("Time (s)");
+            ui.class("field-label").text("Count");
+        });
+    }
+    for (index, burst) in bursts.iter_mut().enumerate() {
+        ui.class("joyfx-burst").id(("burst", index)).element("div", |ui| {
+            let time = PageNumber::new(&format!("burst-time:{index}"), &mut burst.time).minimum(0.0).show(ui, fields);
+            edits.number(time);
+            edits.number(count(ui, fields, &format!("burst-count:{index}"), &mut burst.count));
+            let name = format!("burst-delete:{index}");
+            if Action::new(&name, "").icon(icons::CLOSE).tone(Tone::Quiet).tip("Delete burst").clicked(ui) {
+                edits.delete_burst = Some(index);
             }
-        }
-        if let Some(renderer) = renderer_change {
-            document::set_renderer(&mut lab.asset_mut().emitters[index], renderer);
-            structural = true;
-        }
-        if let Some(enabled) = light_change {
-            document::set_light_enabled(&mut lab.asset_mut().emitters[index], enabled);
-            structural = true;
-        }
-        for (link, target) in child_changes {
-            document::set_child_target(&mut lab.asset_mut().emitters[index], link, target.as_deref());
-            structural = true;
-        }
-        if (add_burst || delete_burst.is_some()) && lab.drafts.require_valid().is_ok() {
-            let emitter = &mut lab.asset_mut().emitters[index];
-            if let Some(burst) = delete_burst {
-                emitter.bursts.remove(burst);
+        });
+    }
+    ui.class("joyfx-add-burst");
+    edits.add_burst = Action::new("burst-add", "+ Add Burst").clicked(ui);
+}
+
+/// The emitters that trail behind and follow the death of each particle.
+fn child_emission(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    emitter: &mut ParticleEmitterAsset,
+    others: &[String],
+    edits: &mut Edits,
+) {
+    grid(ui, "trail", |ui| {
+        ui.class("wide");
+        field(ui, "Trail Target", |ui| {
+            let target = emitter.trail.as_ref().map(|trail| trail.emitter.as_str());
+            edits.children.extend(target_menu(ui, "trail-target", target, others).map(|next| (ChildLink::Trail, next)));
+        });
+        field(ui, "Interval", |ui| match &mut emitter.trail {
+            Some(trail) => {
+                edits.number(PageNumber::new(TRAIL_FIELDS[0], &mut trail.interval).minimum(0.001).show(ui, fields));
             }
-            if add_burst {
-                document::add_burst(emitter);
-            }
-            structural = true;
+            None => disabled_number(ui, fields, TRAIL_FIELDS[0], "0.1"),
+        });
+        field(ui, "Trail Count", |ui| match &mut emitter.trail {
+            Some(trail) => edits.number(count(ui, fields, TRAIL_FIELDS[1], &mut trail.count)),
+            None => disabled_number(ui, fields, TRAIL_FIELDS[1], "1"),
+        });
+        field(ui, "Death Target", |ui| {
+            let target = emitter.death.as_ref().map(|death| death.emitter.as_str());
+            edits.children.extend(target_menu(ui, "death-target", target, others).map(|next| (ChildLink::Death, next)));
+        });
+        field(ui, "Death Count", |ui| match &mut emitter.death {
+            Some(death) => edits.number(count(ui, fields, DEATH_FIELDS[0], &mut death.count)),
+            None => disabled_number(ui, fields, DEATH_FIELDS[0], "1"),
+        });
+    });
+}
+
+/// Record property edits, then apply structural ones through the document.
+fn apply(lab: &mut JoyfxEditor, fields: &mut PageFields, index: usize, edits: Edits) {
+    lab.property_edited(edits.property);
+
+    let mut structural = edits.structural;
+    let mut discard = |names: &[&str]| names.iter().for_each(|name| fields.discard(name));
+    if let Some(renderer) = edits.renderer {
+        document::set_renderer(&mut lab.asset_mut().emitters[index], renderer);
+        discard(&TEXTURE_FIELDS);
+        structural = true;
+    }
+    if let Some(enabled) = edits.light {
+        document::set_light_enabled(&mut lab.asset_mut().emitters[index], enabled);
+        discard(&LIGHT_FIELDS);
+        structural = true;
+    }
+    for (link, target) in edits.children {
+        document::set_child_target(&mut lab.asset_mut().emitters[index], link, target.as_deref());
+        discard(if link == ChildLink::Trail { &TRAIL_FIELDS } else { &DEATH_FIELDS });
+        structural = true;
+    }
+    // Rows are named by position, so a draft must be repaired before positions move.
+    if (edits.add_burst || edits.delete_burst.is_some()) && lab.require_valid_drafts().is_ok() {
+        let emitter = &mut lab.asset_mut().emitters[index];
+        if let Some(burst) = edits.delete_burst {
+            emitter.bursts.remove(burst);
         }
-        lab.property_edit(edits.changed, edits.committed);
-        if structural {
-            lab.structure_changed();
+        if edits.add_burst {
+            document::add_burst(emitter);
         }
-        action
+        structural = true;
+    }
+    if structural {
+        lab.structure_changed();
     }
 }
 
@@ -328,58 +374,43 @@ fn lighting_help(lighting: ParticleLighting) -> &'static str {
     }
 }
 
-/// A labeled field in a column of `width` points.
-fn field(ui: &mut Ui, width: f32, label: &str, contents: impl FnOnce(&mut Ui)) {
-    ui.allocate_ui_with_layout(egui::vec2(width, 0.0), egui::Layout::top_down(egui::Align::Min), |ui| {
-        ui.set_width(width);
-        if !label.is_empty() {
-            components::field_title(ui, label);
-        } else {
-            ui.add_space(layout::TYPE_SM + 6.0);
-        }
+/// Two columns of labeled fields.
+fn grid(ui: &mut PageUi<'_>, id: &str, contents: impl FnOnce(&mut PageUi<'_>)) {
+    ui.class("joyfx-fields").id(id).element("div", contents);
+}
+
+/// A control with its label above it. Classes given to `ui` before this call are kept.
+fn field(ui: &mut PageUi<'_>, label: &str, contents: impl FnOnce(&mut PageUi<'_>)) {
+    ui.class("joyfx-field").id(label).element("div", |ui| {
+        ui.class("field-label").text(label);
         contents(ui);
     });
 }
 
 /// A small section title.
-fn section(ui: &mut Ui, title: &str) {
-    ui.add_space(layout::SPACE_MD);
-    ui.label(RichText::new(title).strong().color(colors::text()).size(layout::TYPE_SM));
+fn section(ui: &mut PageUi<'_>, title: &str) {
+    ui.class("joyfx-section").id(title).element("h3", |ui| ui.text(title));
 }
 
 /// A whole-number field of at least one for a `u32` document value.
-fn integer_field(ui: &mut Ui, id: &str, value: &mut u32, width: f32, drafts: &mut NumericDrafts) -> ControlResponse {
+fn count(ui: &mut PageUi<'_>, fields: &mut PageFields, name: &str, value: &mut u32) -> PageEdit {
     let mut number = f64::from(*value);
-    let response =
-        NumberField::new(id, &mut number).minimum(1.0).maximum(4096.0).integer().width(width).show(ui, drafts);
-    if response.changed {
+    let field = PageNumber::new(name, &mut number).range(1.0, MAXIMUM_COUNT).integer().without_slider();
+    let edit = field.show(ui, fields);
+    if edit.changed {
         *value = number as u32;
     }
-    response
+    edit
 }
 
 /// The value a field would show when its link is off.
-fn disabled_number(ui: &mut Ui, text: &str, width: f32) {
-    let mut placeholder = text.to_owned();
-    ui.add_sized(
-        [width, ui.spacing().interact_size.y],
-        egui::TextEdit::singleline(&mut placeholder).interactive(false),
-    );
+fn disabled_number(ui: &mut PageUi<'_>, fields: &mut PageFields, name: &str, text: &str) {
+    TextField::new(name, text).enabled(false).show(ui, fields);
 }
 
-/// A child-target menu: `None` or another emitter's id. Returns the new choice when it changed.
-fn target_menu(ui: &mut Ui, id: &str, current: Option<&str>, others: &[String], width: f32) -> Option<Option<String>> {
-    let mut choice = None;
-    egui::ComboBox::from_id_salt(id).width(width - 8.0).selected_text(current.unwrap_or("None")).show_ui(ui, |ui| {
-        if ui.selectable_label(current.is_none(), "None").clicked() && current.is_some() {
-            choice = Some(None);
-        }
-        for other in others {
-            if ui.selectable_label(current == Some(other.as_str()), other).clicked() && current != Some(other.as_str())
-            {
-                choice = Some(Some(other.clone()));
-            }
-        }
-    });
-    choice
+/// A child-target menu: `None` or another emitter's ID. Returns the new choice when it changed.
+fn target_menu(ui: &mut PageUi<'_>, name: &str, current: Option<&str>, others: &[String]) -> Option<Option<String>> {
+    let options = others.iter().map(|other| (other.as_str(), other.as_str()));
+    let chosen = page::choice(ui, name, current.unwrap_or_default(), std::iter::once(("", "None")).chain(options))?;
+    Some((!chosen.is_empty()).then(|| chosen.to_owned()))
 }

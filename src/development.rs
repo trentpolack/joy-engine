@@ -3,24 +3,19 @@
 
 //! Development tooling (platform layer, `devtools` feature): the development dock and its tools: the runtime statistics
 //! overlay, the post-processing editor, scene effect preview controls, config panels, and live tuning (`joy-devtools`).
-//! Release and browser production builds leave the feature off, so this module does not exist there; games attach
+//! Release and browser production builds leave the feature off, so this module does not exist there; games show
 //! their editors under `#[cfg(feature = "devtools")]`, while [`DevTools`] and the game asset table stay in
 //! [`runtime`](crate::runtime) for every build.
 //!
-//! With the `authoring` feature, the authoring kit shared by FORM EDITOR, JOYFX EDITOR, MATERIAL LAB, and Joy Editor
-//! lives here too (`joy-authoring`): lab controls (`NumberField`, `ScalarControl`, `ComponentGroup`, `ColorControl`)
-//! with `NumericDrafts`, `PropertyHistory`, `PanelLayout`, the `ScriptEditor`, the node graph editor (`graph_editor`),
-//! and the shared Joy look in `components` (see `docs/rust-authoring.md`). `AuthoringTool` is the contract that lets
-//! authoring tools such as FORM EDITOR run standalone and as Joy Editor tabs.
+//! With the `authoring` feature, the authoring kit shared by Joy Editor, FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB
+//! lives here too (`joy-authoring`): page controls for editors built as HTML and CSS (`page`), `PropertyHistory`,
+//! `PanelLayout`, the `ScriptEditor`, and the node graph editor (`graph_editor`); see `docs/rust-authoring.md`.
+//! `AuthoringTool` is the contract that lets authoring tools such as FORM EDITOR run standalone and as Joy Editor tabs.
 
 #[cfg(feature = "authoring")]
 pub use joy_authoring::{
     AuthoringTool,
-    COLOR_SWATCH_SIZE,
-    ColorControl,
     CompletionItem,
-    ComponentGroup,
-    ControlResponse,
     DiagnosticSeverity,
     EditPhase,
     FileContents,
@@ -29,23 +24,18 @@ pub use joy_authoring::{
     FileDialogs,
     FileFilter,
     MaximizeMode,
-    NUMBER_FIELD_WIDTH,
-    NumberField,
-    NumericDrafts,
     NumericRules,
     OpenRequest,
     OpenedFile,
+    OrbitControls,
     PROPERTY_HISTORY_LIMIT,
     PaneLimits,
     PaneSide,
     PanelLayout,
     PanelLayoutOptions,
-    PanelRects,
     PropertyHistory,
     RejectedDraft,
-    SCALAR_LABEL_WIDTH,
     SaveRequest,
-    ScalarControl,
     ScriptDiagnostic,
     ScriptEditor,
     ScriptEditorResponse,
@@ -57,28 +47,19 @@ pub use joy_authoring::{
     ToolFileReader,
     ToolHosting,
     ToolPreviewState,
-    ValueCheck,
     ViewportActions,
     ViewportGesture,
+    ViewportInput,
     ViewportShortcut,
-    choice_control,
-    components,
     editor_shell,
     file_dialogs,
     graph_editor,
     is_modified,
-    lab_slider,
     lab_values,
-    modified_marker,
-    paint_checkerboard,
+    page,
     panel_layout,
     rerolled_seed,
-    reset_button,
     script_language_tools,
-    seed_control,
-    toggle_control,
-    token_color,
-    viewport_input,
 };
 pub use joy_devtools::{
     ConfigChangeAdapter,
@@ -96,6 +77,7 @@ pub use joy_devtools::{
     DevEditors,
     DevEditorsOptions,
     DevTools,
+    DockTool,
     EffectPreset,
     EffectQuality,
     EffectTuning,
@@ -107,6 +89,7 @@ pub use joy_devtools::{
     PostProcessEditorOptions,
     PostProcessSession,
     PostProcessValue,
+    SCENE_EFFECTS,
     SceneEffectsControls,
     StatOverlays,
     TuningError,
@@ -116,6 +99,5 @@ pub use joy_devtools::{
     VariableKind,
     VariableValue,
     development_file,
-    dock,
     render_variables,
 };

@@ -5,20 +5,29 @@
 //! and Inspector with persisted widths, and the View menu hides or restores each panel (keeping at least one). Nothing
 //! hides the header or project bar. Preferences never alter a study.
 
+use joy_engine::development::page::{
+    self,
+    Action,
+    PageFields,
+    PageUi,
+};
 use joy_engine::development::{
     MaximizeMode,
     PaneLimits,
     PanelLayout,
     PanelLayoutOptions,
 };
-use joy_engine::egui::{
-    self,
-    Ui,
+use joy_engine::game_ui::{
+    PageEventKind,
+    PageKey,
 };
 use joy_engine::runtime::Storage;
 
 /// Storage key of the pane widths and visibility; stable so saved layouts keep loading.
 pub const PANEL_STORAGE_KEY: &str = "joy-editor-panels-form-v2";
+
+/// The panels from left to right, as the View menu names them.
+const PANEL_LABELS: [&str; 3] = ["Script", "Preview", "Inspector"];
 
 /// The workbench layout: Script (320 points by default), Preview, and Inspector (260), matching the browser tool.
 /// Existing saved widths still take precedence.
@@ -37,7 +46,7 @@ pub fn create_panel_layout(storage: Option<Storage>) -> PanelLayout {
                 maximum: 480.0,
             },
             center_collapsible: true,
-            labels: ["Script", "Preview", "Inspector"],
+            labels: PANEL_LABELS,
             maximize_mode: MaximizeMode::None,
             ..PanelLayoutOptions::default()
         },
@@ -72,79 +81,55 @@ impl InspectorTab {
             Self::Lighting => "Lighting",
         }
     }
+
+    /// The name of the tab's button on the page.
+    pub fn control_name(self) -> String {
+        format!("tab-{}", self.label().to_lowercase())
+    }
 }
 
-/// The inspector's tab strip; Left, Right, Home, and End move between tabs while one has focus.
-pub fn inspector_tabs(ui: &mut Ui, tab: &mut InspectorTab) {
-    use joy_engine::runtime::theme::{
-        colors,
-        layout,
-    };
-    ui.horizontal(|ui| {
-        let gap = 4.0;
-        ui.spacing_mut().item_spacing.x = gap;
-        let width = ((ui.available_width() - (gap * 3.0)) / 4.0).max(40.0);
+/// The inspector's tab strip; Left, Right, Home, and End move between tabs while one has the keyboard.
+pub fn inspector_tabs(ui: &mut PageUi<'_>, fields: &mut PageFields, tab: &mut InspectorTab) {
+    let count = InspectorTab::ALL.len();
+    let (strip, ()) = page::element(ui, "nav", "form-tabs bar", "inspector-tabs", |ui| {
         for candidate in InspectorTab::ALL {
             let selected = *tab == candidate;
-            let (rect, response) = ui.allocate_exact_size(egui::vec2(width, 30.0), egui::Sense::click());
-            let fill = if selected || response.hovered() { colors::surface() } else { colors::button() };
-            let painter = ui.painter();
-            painter.rect_filled(rect, 0.0, fill);
-            if selected {
-                painter.hline(
-                    rect.x_range(),
-                    rect.bottom() - layout::BORDER_THIN,
-                    egui::Stroke::new(layout::BORDER_FOCUS, colors::accent()),
-                );
-            }
-            if response.has_focus() {
-                painter.rect_stroke(
-                    rect,
-                    0.0,
-                    egui::Stroke::new(layout::BORDER_THIN, colors::accent()),
-                    egui::StrokeKind::Inside,
-                );
-            }
-            let color = if selected { colors::accent() } else { colors::muted() };
-            painter.with_clip_rect(rect).text(
-                rect.center(),
-                egui::Align2::CENTER_CENTER,
-                candidate.label(),
-                egui::FontId::new(layout::TYPE_XS, joy_engine::runtime::theme::text_styles::strong_family()),
-                color,
-            );
+            let response = Action::new(&candidate.control_name(), candidate.label()).pressed(selected).show(ui);
+            page::set_attribute(ui, response.node(), "role", Some("tab"));
+            page::set_attribute(ui, response.node(), "aria-selected", Some(if selected { "true" } else { "false" }));
             if response.clicked() {
                 *tab = candidate;
-                response.request_focus();
-            }
-            if response.has_focus() {
-                let index = InspectorTab::ALL.iter().position(|item| *item == *tab).unwrap_or(0);
-                let next = ui.input(|input| {
-                    if input.key_pressed(egui::Key::ArrowRight) {
-                        Some((index + 1) % 4)
-                    } else if input.key_pressed(egui::Key::ArrowLeft) {
-                        Some((index + 3) % 4)
-                    } else if input.key_pressed(egui::Key::Home) {
-                        Some(0)
-                    } else if input.key_pressed(egui::Key::End) {
-                        Some(3)
-                    } else {
-                        None
-                    }
-                });
-                if let Some(next) = next {
-                    *tab = InspectorTab::ALL[next];
-                }
             }
         }
     });
+    page::set_attribute(ui, strip.node(), "role", Some("tablist"));
+    // The strip moves through its own tabs, so the arrow keys do not wander off to the nearest control.
+    page::set_attribute(ui, strip.node(), "navkeys", Some("app"));
+
+    for event in fields.events_on(ui, strip.node()) {
+        let PageEventKind::Key {
+            key,
+            ..
+        } = event.kind
+        else {
+            continue;
+        };
+        let index = InspectorTab::ALL.iter().position(|item| *item == *tab).unwrap_or(0);
+        let next = match key {
+            PageKey::Right => (index + 1) % count,
+            PageKey::Left => ((index + count) - 1) % count,
+            PageKey::Home => 0,
+            PageKey::End => count - 1,
+            _ => continue,
+        };
+        *tab = InspectorTab::ALL[next];
+        fields.request_focus(&tab.control_name());
+    }
 }
 
-/// The header's View menu: one toggle per panel (at least one stays visible).
-pub fn view_menu(ui: &mut Ui, layout: &mut PanelLayout) -> egui::Response {
-    ui.menu_button("VIEW", |ui| {
-        ui.set_min_width(150.0);
-        layout.visibility_controls(ui);
-    })
-    .response
+/// The View menu: one toggle per panel.
+pub fn view_menu(ui: &mut PageUi<'_>, fields: &mut PageFields, layout: &mut PanelLayout) {
+    page::popover(ui, fields, Action::new("view", "VIEW"), |ui, _| {
+        ui.class("form-view-menu").id("panels").element("div", |ui| layout.build_visibility(ui));
+    });
 }

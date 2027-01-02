@@ -1,0 +1,68 @@
+<!doctype html>
+<!-- Copyright (c) 2026 Trent Polack. All Rights Reserved. -->
+<!-- Licensed under the MIT License. -->
+
+<!-- The lab's interface. `src/hud.rs` publishes the values read here and runs the actions. -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <title>LIGHT / SPACE</title>
+    <link rel="stylesheet" href="hud.css">
+  </head>
+  <body data-style---dock="dock + 'px'">
+    <div class="viewport">
+      <header>
+        <small>JOY ENGINE / RENDERING LAB</small>
+        <h1>LIGHT / SPACE</h1>
+        <p>A reproducible room for scene effects.</p>
+      </header>
+      <footer>
+        <p>Drag to orbit · scroll to zoom</p>
+        <pre id="stats">{{stats}}</pre>
+      </footer>
+    </div>
+    <aside>
+      <section>
+        <button id="config" class="summary" type="button" data-class-open="config_open" data-on-activated="toggle('config_open')">CONFIG</button>
+        <div data-if="config_open">
+          <p class="note" data-class-failed="effects_failed">{{effects_status}}</p>
+          <label class="select">Preset
+            <select id="effects-preset" data-value="preset">
+              <option data-for="name in presets" data-attr-value="name">{{name}}</option>
+            </select>
+          </label>
+          <label class="select">Quality
+            <select id="quality" data-value="quality">
+              <option data-for="name in qualities" data-attr-value="name">{{name}}</option>
+            </select>
+          </label>
+          <button class="effect" type="button" role="checkbox" data-for="effect in effects" data-attr-id="'effect-' + effect.name" data-attr-aria-checked="effect.on ? 'true' : 'false'" data-class-on="effect.on" data-on-activated="effect(effect.name)"><i></i><span>{{effect.label}}<small>{{effect.note}}</small></span></button>
+          <div class="buttons">
+            <button id="baseline" type="button" data-on-activated="baseline()">All off</button>
+            <button id="combined" type="button" data-on-activated="combined()">Combined</button>
+          </div>
+          <h2>Temporal tests</h2>
+          <label><input id="object-motion" type="checkbox" data-checked="object_motion"> Moving object</label>
+          <label><input id="camera-motion" type="checkbox" data-checked="camera_motion"> Camera motion</label>
+          <label><input id="paused" type="checkbox" data-checked="paused"> Fixed simulation time</label>
+          <div class="select"><span>Time (seconds)</span><div id="time"></div></div>
+          <div class="buttons">
+            <button id="step" type="button" data-on-activated="step()">Step 1/60 s</button>
+            <button id="cut" type="button" data-on-activated="cut()">Camera cut</button>
+            <button id="replace" type="button" data-on-activated="replace()">Replace scene</button>
+            <button id="reset" type="button" data-on-activated="reset_history()">Reset history</button>
+          </div>
+        </div>
+      </section>
+      <section>
+        <button id="editor" class="summary" type="button" data-class-open="editor_open" data-on-activated="toggle('editor_open')">JOY-EDITOR</button>
+        <p class="note" data-if="editor_open">This procedural test scene is configured here. Launch the separate editor with <code>npm run dev:editor</code>.</p>
+      </section>
+      <section>
+        <button id="capabilities-toggle" class="summary" type="button" data-class-open="capabilities_open" data-on-activated="toggle('capabilities_open')">CAPABILITIES</button>
+        <pre id="capabilities" data-if="capabilities_open">{{capabilities}}</pre>
+      </section>
+      <p class="note">CPU frame encoding and frame cadence are measured separately. GPU execution time is unavailable in this example.</p>
+    </aside>
+  </body>
+</html>

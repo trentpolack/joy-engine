@@ -7,7 +7,10 @@ npm run build --workspace @joy-games/joyfx-editor
 npm run test --workspace @joy-games/joyfx-editor
 ```
 
-`dev` runs the native `joyfx-editor` Cargo application; `build` writes browser output to `dist/`. The shared [authoring kit](../../docs/rust-authoring.md) supplies egui panels, numeric controls, script editing, history, file dialogs, and viewport gestures.
+`dev` runs the native `joyfx-editor` Cargo application; `build` writes browser output to `dist/`. The shared [authoring kit](../../docs/rust-authoring.md) supplies the page's controls, resizable panels, script editing, history, file dialogs, and viewport gestures.
+
+## Interface
+The interface is a page drawn with Joy Engine's game UI: panels, toolbars, inspectors, and dialogs are page controls styled by the shared editor style sheet and `assets/joyfx-editor.css`. Standalone, the tool owns its page and adds the header, Live and Apply, and the footer; hosted, it builds the same panels into Joy Editor's page. Every control's name is its element's `id`, which the style sheet and tests use.
 
 ## Editing
 Live applies valid edits after a debounce; turning it off cancels queued work, while explicit Apply remains available. Compilation, effect startup, and texture decoding happen synchronously. Rejected drafts never replace the accepted effect. Scripts show language highlighting, completion, hover help, and source-located diagnostics.
@@ -32,4 +35,4 @@ cargo test -p joyfx-editor ember_bloom -- --ignored --nocapture
 The benchmark uses seed 777 at 0.683 seconds and prints median and p95 times to build the preset's particle instances. These are CPU measurements, not predictions of display FPS.
 
 ## Modules and Tests
-Document, example, storage, and session modules under `src/` remain UI-free; editor/inspector/interface modules present them, and `tool.rs` implements runtime and hosting contracts. Rust tests cover documents, playback, textures, history, and real headless UI interactions. Browser captures smoke-test canvas startup and images. See the [effect format](../../docs/particles.md).
+Document, example, storage, and session modules under `src/` remain UI-free. `interface.rs` puts the page together from `compose_panel.rs` (with `emitter_inspector.rs` and the script editor in `editor.rs`), `preview_panel.rs`, `parameter_controls.rs`, and `script_reference.rs`, and `tool.rs` implements runtime and hosting contracts. Rust tests cover documents, playback, textures, history, and real headless UI interactions. Browser captures smoke-test canvas startup and images. See the [effect format](../../docs/particles.md).

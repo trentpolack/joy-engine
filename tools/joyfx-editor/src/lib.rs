@@ -7,9 +7,11 @@
 //! Runs natively (`cargo run -p joyfx-editor`) and builds for browsers with
 //! `npm run build --workspace @joy-games/joyfx-editor`. Joy Editor hosts [`JoyfxEditorTool`] as a tab through
 //! [`AuthoringTool`](joy_engine::development::AuthoringTool). Module responsibilities are split by model and UI:
-//! document, examples, storage, and session logic stay free of interface code; `editor`, `emitter_inspector`,
-//! `parameter_controls`, and `interface` are the egui interface; `viewport` draws through the engine.
+//! document, examples, storage, and session logic stay free of interface code; `interface`, the panel modules it puts
+//! together (`compose_panel`, `emitter_inspector`, `preview_panel`, and `parameter_controls`), and `script_reference` build
+//! the page; `editor` is the script editor; and `viewport` draws through the engine.
 
+pub mod compose_panel;
 pub mod constants;
 pub mod document;
 pub mod editor;
@@ -17,6 +19,8 @@ pub mod emitter_inspector;
 pub mod examples;
 pub mod interface;
 pub mod parameter_controls;
+pub mod preview_panel;
+pub mod script_reference;
 pub mod session;
 pub mod storage;
 pub mod tool;

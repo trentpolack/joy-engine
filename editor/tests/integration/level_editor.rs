@@ -18,7 +18,6 @@ use joy_editor::level::property_editor::{
 };
 use joy_editor::level::viewport::{
     LevelViewport,
-    ViewRegion,
     pick_entity,
 };
 use joy_editor::level::{
@@ -35,6 +34,7 @@ use joy_engine::gameplay::{
     parse_object,
 };
 use joy_engine::math::{
+    Rect,
     Vec2,
     Vec3,
 };
@@ -411,18 +411,15 @@ fn the_viewport_frames_its_camera_into_the_panel_region() {
         ..Default::default()
     };
     viewport.viewport_size = Vec2::new(1600.0, 1000.0);
-    viewport.region = ViewRegion {
-        origin: Vec2::new(400.0, 100.0),
-        size: Vec2::new(800.0, 600.0),
-    };
+    viewport.region = Rect::from_min_size(Vec2::new(400.0, 100.0), Vec2::new(800.0, 600.0));
     let target = viewport.project(viewport.camera.target).unwrap();
     assert!((target - viewport.region.center()).length() < 0.01, "{target}");
     // The region's own aspect keeps proportions: a point one unit right projects like on an 800 x 600 canvas.
     let canvas = viewport.camera.camera_frame(800.0 / 600.0);
     let right = viewport.camera.target + viewport.camera.basis().right;
-    let on_canvas = project_to_viewport(right, canvas.view_projection(), viewport.region.size).unwrap();
+    let on_canvas = project_to_viewport(right, canvas.view_projection(), viewport.region.size()).unwrap();
     let in_region = viewport.project(right).unwrap();
-    assert!((in_region - (viewport.region.origin + on_canvas)).length() < 0.05);
+    assert!((in_region - (viewport.region.min + on_canvas)).length() < 0.05);
     // Screen rays through the region's center hit the camera target.
     let ray = viewport.screen_ray(viewport.region.center()).unwrap();
     let to_target = (viewport.camera.target - ray.origin).normalize();

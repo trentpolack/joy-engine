@@ -7,12 +7,11 @@
 #
 #   cargo test                          # every engine crate: unit, golden-recording, and headless GPU tests
 #   cargo test -p joy-gameplay          # one crate (simulation and content crates build without wgpu or winit)
-#   cargo run --example form-viewer     # FORM assets through the engine renderer
-#   cargo run --example terrain         # resident continuous-LOD terrain (Dragon Pit)
+#   cargo run --features game-ui --example form-viewer   # FORM assets through the engine renderer
+#   cargo run --features game-ui --example terrain       # streamed terrain (Dragon Pit)
 #   npm run build:web -- --example form-viewer
 #
-# Versions match joy-apps, so editor tools and games build against the same
-# wgpu and egui.
+# The wgpu version matches joy-apps', so editor tools and games build against the same one.
 
 [package]
 name = "joy-engine"
@@ -28,34 +27,37 @@ publish = false
 # Example targets are listed explicitly.
 autoexamples = false
 
+# Every example's interface needs `game-ui`, and those that open development panels the development tools. Cargo skips
+# an example whose features are off, so run one with `--features game-ui`; its npm scripts and `build:web` do.
 [[example]]
 name = "form-viewer"
 path = "examples/form-viewer/main.rs"
+required-features = ["game-ui"]
 
-# Examples that open development panels from their HUDs need the development tools; `--no-default-features` builds
-# skip them.
 [[example]]
 name = "terrain"
 path = "examples/terrain/main.rs"
-required-features = ["devtools"]
+required-features = ["devtools", "game-ui"]
 
 [[example]]
 name = "scene-effects"
 path = "examples/scene-effects/main.rs"
-required-features = ["devtools"]
+required-features = ["devtools", "game-ui"]
 
 [[example]]
 name = "form-building"
 path = "examples/form-building/main.rs"
+required-features = ["game-ui"]
 
 [[example]]
 name = "form-destruction"
 path = "examples/form-destruction/main.rs"
-required-features = ["devtools"]
+required-features = ["devtools", "game-ui"]
 
 [[example]]
 name = "sdf-collisions"
 path = "examples/sdf-collisions/main.rs"
+required-features = ["game-ui"]
 
 [dependencies]
 # Engine crates. The facade re-exports them under their historical module names (`joy_engine::physics`).
@@ -69,6 +71,7 @@ joy-environment.workspace = true
 joy-form.workspace = true
 joy-fx.workspace = true
 joy-game-script = { workspace = true, optional = true }
+joy-game-ui = { workspace = true, optional = true }
 joy-gameplay.workspace = true
 joy-input.workspace = true
 joy-physics.workspace = true
@@ -85,8 +88,6 @@ joy-ui.workspace = true
 serde_json.workspace = true
 log.workspace = true
 
-# UI (platform layer), re-exported for HUDs and tools.
-egui.workspace = true
 
 # Golden-file test helpers, re-exported as `testing` for games' tests through the `test-support` feature.
 joy-test-support = { workspace = true, optional = true }
@@ -103,9 +104,13 @@ devtools = ["dep:joy-devtools", "joy-app/devtools"]
 # The authoring kit, node graphs, GPU compute, and project manifests behind Joy Editor, FORM EDITOR, JOYFX EDITOR, and
 # MATERIAL LAB (`development`'s authoring controls and native file dialogs, `node_graph`, `compute`, and `project`).
 # Authoring tools are development applications, so it implies `devtools`.
-authoring = ["devtools", "dep:joy-authoring", "dep:joy-compute", "dep:joy-node-graph", "dep:joy-project"]
+authoring = ["devtools", "game-ui", "dep:joy-authoring", "dep:joy-compute", "dep:joy-node-graph", "dep:joy-project"]
 # Only consumers using gameplay scripts need the Lua VM and browser WASI runtime.
 game-script = ["dep:joy-game-script", "joy-gameplay/game-script", "joy-app/lua"]
+# HTML and CSS game pages (`game_ui`): HUDs and menus laid out and drawn by Ruin. Opt-in because it roughly doubles a
+# small game's browser download (SPACE SCUFFLES: 4.6 to 9.0 MB gzipped). Development tools draw with
+# Ruin too, so development builds link it either way.
+game-ui = ["dep:joy-game-ui", "joy-app/game-ui"]
 # Games enable this in `[dev-dependencies]` only (`joy-engine = { workspace = true, features = ["test-support"] }`),
 # so test helpers never reach game builds.
 test-support = ["dep:joy-test-support"]
@@ -145,9 +150,11 @@ default-members = [
   "crates/joy-form",
   "crates/joy-fx",
   "crates/joy-game-script",
+  "crates/joy-game-ui",
   "crates/joy-gameplay",
   "crates/joy-input",
   "crates/joy-node-graph",
+  "crates/joy-page-controls",
   "crates/joy-physics",
   "crates/joy-project",
   "crates/joy-render-types",
@@ -168,7 +175,7 @@ license = "MIT"
 authors = ["Trent Polack"]
 repository = "https://github.com/trentpolack/joy-engine"
 
-# One version and feature set per dependency, so crates cannot drift apart (wgpu and egui must match across the
+# One version and feature set per dependency, so crates cannot drift apart (wgpu must match across the
 # renderer, the shell, and the tools). Versions match joy-apps.
 [workspace.dependencies]
 # Engine crates.
@@ -176,7 +183,6 @@ joy-app = { path = "crates/joy-app" }
 joy-audio = { path = "crates/joy-audio" }
 joy-authoring = { path = "crates/joy-authoring" }
 joy-compute = { path = "crates/joy-compute" }
-joy-cook = { path = "crates/joy-cook" }
 joy-core = { path = "crates/joy-core" }
 joy-dcc-gltf = { path = "crates/joy-dcc-gltf" }
 joy-devtools = { path = "crates/joy-devtools" }
@@ -185,9 +191,11 @@ joy-engine = { path = "." }
 joy-form = { path = "crates/joy-form" }
 joy-fx = { path = "crates/joy-fx" }
 joy-game-script = { path = "crates/joy-game-script" }
+joy-game-ui = { path = "crates/joy-game-ui" }
 joy-gameplay = { path = "crates/joy-gameplay" }
 joy-input = { path = "crates/joy-input" }
 joy-node-graph = { path = "crates/joy-node-graph" }
+joy-page-controls = { path = "crates/joy-page-controls" }
 joy-physics = { path = "crates/joy-physics" }
 joy-project = { path = "crates/joy-project" }
 joy-render-types = { path = "crates/joy-render-types" }
@@ -250,16 +258,16 @@ wgpu = { version = "30.0.1", default-features = false, features = [
   "gles",
 ] }
 winit = "0.30.13"
-egui = "0.36.2"
-# Layout only; egui continues to own widgets, input, text, and painting.
-taffy = { version = "0.15.1", default-features = false, features = ["std", "taffy_tree", "flexbox", "grid", "block_layout"] }
-egui-wgpu = { version = "0.36.2", default-features = false }
+
+# HTML and CSS layout, text, and painting for game UI. `wgpu-30` draws on the wgpu version above, which also decides
+# the browser backends: leave Ruin's own `webgl` feature off, because it links a second wgpu. Its defaults (a thread
+# pool, the system clipboard, and a math font) are left out to keep browser builds small. License notices are in
+# `crates/joy-game-ui/THIRD-PARTY-NOTICES.txt`; check them whenever this version changes.
+ruin = { version = "=0.222.0", default-features = false, features = ["bind", "im", "wgpu-30", "winit"] }
 
 # Native only: members list these under `cfg(not(target_arch = "wasm32"))`.
-# egui-winit's pinned release does not build for WebAssembly; browsers use `browser::egui_input` instead.
-egui-winit = { version = "0.36.2", default-features = false, features = [
-  "clipboard",
-] }
+# The system clipboard for page fields.
+arboard = { version = "3.7.0", default-features = false }
 pollster = "0.4.0"
 env_logger = "0.11.11"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
@@ -349,9 +357,8 @@ mlua = ["simulation"]
 libc_alloc = ["platform"]
 wgpu = ["rendering", "platform"]
 winit = ["platform"]
-egui = ["platform"]
-egui-wgpu = ["platform"]
-egui-winit = ["platform"]
+arboard = ["platform"]
+ruin = ["platform"]
 gilrs = ["platform"]
 cpal = ["platform"]
 rfd = ["platform"]

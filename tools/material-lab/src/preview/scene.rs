@@ -21,9 +21,14 @@ use joy_engine::core::{
     LinearColor,
     Transform,
 };
+use joy_engine::development::{
+    OrbitControls,
+    ViewportActions,
+};
 use joy_engine::math::{
     DVec3,
     Quat,
+    Rect,
     Vec2,
     Vec3,
 };
@@ -56,7 +61,6 @@ use joy_engine::runtime::RenderTarget;
 use std::collections::HashMap;
 use std::collections::hash_map::Entry;
 use std::f32::consts::PI;
-use std::ops::RangeInclusive;
 
 /// The camera a preview starts at and resets to.
 const HOME_CAMERA: OrbitCamera = OrbitCamera {
@@ -70,15 +74,15 @@ const HOME_CAMERA: OrbitCamera = OrbitCamera {
     far_clip: None,
 };
 
-/// How near and far the camera zooms, in world units from the shape's center.
-const ZOOM_RANGE: RangeInclusive<f32> = 1.6..=12.0;
+/// How gestures move the camera: short of the poles, and no nearer or farther than the shape reads well.
+const CAMERA_CONTROLS: OrbitControls = OrbitControls {
+    radians_per_pixel: 0.008,
+    pitch: -1.45..=1.45,
+    distance: 1.6..=12.0,
+};
 
-/// Orbit and light rotation per logical pixel dragged, in radians.
-const ORBIT_RADIANS_PER_PIXEL: f32 = 0.008;
+/// Light rotation per logical pixel dragged, in radians.
 const LIGHT_RADIANS_PER_PIXEL: f32 = 0.01;
-
-/// Pitch limit in radians, short of the poles.
-const PITCH_LIMIT: f32 = 1.45;
 
 /// Environment radiance multiplier.
 const ENVIRONMENT_INTENSITY: f32 = 1.0;
@@ -93,13 +97,6 @@ const EMISSIVE_SOURCE: &str = "emissive";
 const METALLIC_SOURCE: &str = "metallic";
 const ROUGHNESS_SOURCE: &str = "roughness";
 const OCCLUSION_SOURCE: &str = "occlusion";
-
-/// A rectangle of the window the preview draws in, in logical pixels.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct PreviewRegion {
-    pub min: Vec2,
-    pub size: Vec2,
-}
 
 /// How the preview shows a material; none of it changes the material.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -196,10 +193,9 @@ impl MaterialPreview {
         self.settings.light_rotation = 0.0;
     }
 
-    /// Orbit by a pointer movement in logical pixels.
-    pub fn orbit(&mut self, delta: Vec2) {
-        self.camera.yaw -= delta.x * ORBIT_RADIANS_PER_PIXEL;
-        self.camera.pitch = (self.camera.pitch + (delta.y * ORBIT_RADIANS_PER_PIXEL)).clamp(-PITCH_LIMIT, PITCH_LIMIT);
+    /// Orbit, and bring the camera closer or farther, by the author's gestures.
+    pub fn steer(&mut self, actions: &ViewportActions) {
+        CAMERA_CONTROLS.apply(&mut self.camera, actions);
     }
 
     /// Turn the light by a horizontal pointer movement in logical pixels.
@@ -207,23 +203,18 @@ impl MaterialPreview {
         self.settings.light_rotation += delta * LIGHT_RADIANS_PER_PIXEL;
     }
 
-    /// Zoom in by `factor` (above 1 moves closer).
-    pub fn zoom(&mut self, factor: f32) {
-        self.camera.distance = (self.camera.distance / factor).clamp(*ZOOM_RANGE.start(), *ZOOM_RANGE.end());
-    }
-
     /// Why the preview can't draw what it should, if it can't.
     pub fn error(&self) -> Option<&str> {
         self.material_error.as_deref().or(self.mesh_error.as_deref()).or(self.frame_error.as_deref())
     }
 
-    /// Draw the frame: the material in `region`, or just the background without one (a hidden or a flat preview).
-    pub fn render(&mut self, target: &mut RenderTarget<'_>, region: Option<PreviewRegion>) {
+    /// Draw the frame: the material in `region` of the window, or just the background without one (a hidden or a flat preview).
+    pub fn render(&mut self, target: &mut RenderTarget<'_>, region: Option<Rect>) {
         self.frame_error = self.draw(target, region).err();
     }
 
-    fn draw(&mut self, target: &mut RenderTarget<'_>, region: Option<PreviewRegion>) -> Result<(), String> {
-        let Some(region) = region.filter(|region| region.size.cmpge(Vec2::ONE).all()) else {
+    fn draw(&mut self, target: &mut RenderTarget<'_>, region: Option<Rect>) -> Result<(), String> {
+        let Some(region) = region.filter(|region| region.size().cmpge(Vec2::ONE).all()) else {
             let inputs = FrameInputs {
                 clear_color: STUDIO_BACKGROUND,
                 ..FrameInputs::default()
@@ -263,7 +254,7 @@ impl MaterialPreview {
             ..FrameInputs::default()
         };
         let window = renderer.logical_size();
-        let camera = RegionCamera::new(&self.camera, window, region.min, region.size);
+        let camera = RegionCamera::new(&self.camera, window, region.min, region.size());
         target.draw(&self.scene, &camera, &inputs).map_err(|error| format!("Preview unavailable: {error}"))?;
         light_error.map_or(Ok(()), Err)
     }

@@ -8,7 +8,7 @@ Read the maintained [FORM product direction](https://github.com/trentpolack/JoyG
 - Respect the direction document's sequencing and approved scope. Trent cleared the rendering hold for a bounded UX pass on October 11, 2026; broader work still requires its own scope decision.
 
 ## Rust FORM EDITOR
-- The Rust tool (`Cargo.toml`, `src/**/*.rs`) depends only on `joy-engine`. Missing capabilities (image formats, file dialogs, widgets) belong in the engine behind an engine API, and shared egui widgets in the authoring kit (`joy_engine::development`), not in this package.
-- Keep UI modules (egui) separate from document and model modules so a later UI technology change touches only UI code.
+- The Rust tool (`Cargo.toml`, `src/**/*.rs`) depends only on `joy-engine`. Missing capabilities (image formats, file dialogs, widgets) belong in the engine behind an engine API, and shared page controls in the authoring kit (`joy_engine::development::page`), not in this package.
+- Keep UI modules (page controls and `assets/form-editor.css`) separate from document and model modules so a later UI technology change touches only UI code.
 - The preview must stay on the engine renderer (`form_mesh_asset`, the PBR pass, image lighting, shadows, `EditorGrid`); do not add tool shaders or batches.
 - Run `cargo +nightly fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo clippy --target wasm32-unknown-unknown -p form-editor --lib -- -D warnings`, `cargo test -p form-editor`, and `node ../../scripts/check-boundaries.mjs` before committing Rust changes.
