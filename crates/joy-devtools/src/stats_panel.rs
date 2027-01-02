@@ -28,15 +28,19 @@ use joy_ui::Viewport;
 use crate::console::StatOverlays;
 use crate::console_variables::ConsoleVariables;
 use crate::render_variables;
+use crate::statistics::{
+    Resources,
+    Row,
+    Timing,
+    row,
+    rows,
+};
 
 /// Seconds between refreshes of the readouts.
 const REFRESH_SECONDS: f64 = 0.25;
 
 /// What an overlay says before the first profiled frame is back.
 const WAITING: &str = "Waiting for profiling…";
-
-/// A label and its value.
-type Row = (String, String);
 
 /// What the readouts show, as of the last refresh.
 #[derive(Debug, Default)]
@@ -49,8 +53,9 @@ pub(crate) struct StatsReadout {
     milliseconds: f32,
     runtime: Vec<Row>,
     timing: Vec<Row>,
-    phases: Vec<Row>,
-    resources: Vec<Row>,
+    phases: Option<Timing>,
+    resources: Resources,
+    held: bool,
     /// The `stat` overlays' rows.
     overlay: Vec<Row>,
 }
@@ -61,6 +66,7 @@ pub(crate) struct StatsSource<'a> {
     pub milliseconds: f32,
     /// Values the app published.
     pub values: &'a IndexMap<String, String>,
+    pub cpu_intervals: &'a [(&'static str, f64)],
     pub diagnostics: &'a RendererDiagnostics,
     pub profile: Option<&'a FrameProfile>,
     pub viewport: Viewport,
@@ -79,12 +85,21 @@ impl StatsReadout {
         self.milliseconds = source.milliseconds;
         self.overlay = overlay_rows(overlays, source);
         if !panel_open {
+            self.held = false;
             return;
         }
         self.runtime = runtime_rows(source);
-        self.timing = timing_rows(source);
-        self.phases = source.profile.map(phase_rows).unwrap_or_default();
-        self.resources = resource_rows(source.diagnostics);
+        // Hold only the sampled sections. The launcher, overlays, and game-published values stay live.
+        if !self.held {
+            self.timing = timing_rows(source);
+            self.phases = source.profile.map(|profile| Timing::sample(profile, source.cpu_intervals));
+            self.resources = Resources::sample(source.diagnostics);
+        }
+    }
+
+    /// The renderer can skip collecting material details while these readings are frozen.
+    pub fn held(&self) -> bool {
+        self.held
     }
 
     /// The launcher's readout.
@@ -93,7 +108,7 @@ impl StatsReadout {
     }
 
     /// The panel under its heading.
-    pub fn show(&self, ui: &mut PageUi<'_>, variables: &mut ConsoleVariables) {
+    pub fn show(&mut self, ui: &mut PageUi<'_>, variables: &mut ConsoleVariables) {
         element(ui, "div", "scroll dev-body", "stats-body", |ui| {
             let (response, ()) = element(ui, "div", "dev-figure", "stats-interval", |ui| {
                 ui.class("dev-figure-value").text(format!("{:.1}", self.milliseconds));
@@ -102,13 +117,18 @@ impl StatsReadout {
             ui.tooltip(&response, "Frame interval, including waits; not CPU or GPU execution time");
             ui.class("hint").text("Press ` for the console; stat unit and stat gpu show timing overlays.");
 
+            if checkbox(ui, "stats-hold", "Hold readings", &mut self.held) && !self.held {
+                self.next = 0.0;
+            }
             collapsible(ui, "stats-runtime", "Runtime", true, |ui| rows(ui, "runtime", &self.runtime));
             collapsible(ui, "stats-timing", "Timing", true, |ui| {
                 rows(ui, "timing", &self.timing);
-                rows(ui, "phases", &self.phases);
+                if let Some(phases) = &self.phases {
+                    phases.show(ui);
+                }
             });
             collapsible(ui, "stats-rendering", "Rendering", false, |ui| rendering_controls(ui, variables));
-            collapsible(ui, "stats-resources", "GPU Resources", false, |ui| rows(ui, "resources", &self.resources));
+            collapsible(ui, "stats-resources", "GPU Resources", false, |ui| self.resources.show(ui));
         });
     }
 
@@ -152,23 +172,6 @@ pub(crate) fn buffer_overview_labels(ui: &mut PageUi<'_>, size: Vec2) {
     }
 }
 
-/// Labels with their values beside them.
-fn rows(ui: &mut PageUi<'_>, name: &str, rows: &[Row]) {
-    if rows.is_empty() {
-        return;
-    }
-    ui.class("dev-rows").id(name).element("div", |ui| {
-        for (index, (label, value)) in rows.iter().enumerate() {
-            ui.class("dev-row-label").id(("label", index)).text(label);
-            ui.class("dev-row-value").id(("value", index)).text(value);
-        }
-    });
-}
-
-fn row(label: &str, value: impl Into<String>) -> Row {
-    (label.to_owned(), value.into())
-}
-
 fn runtime_rows(source: &StatsSource<'_>) -> Vec<Row> {
     let (diagnostics, viewport) = (source.diagnostics, source.viewport);
     let size = viewport.logical_size;
@@ -184,7 +187,7 @@ fn runtime_rows(source: &StatsSource<'_>) -> Vec<Row> {
     if render_width > 0 && render_height > 0 {
         rows.push(row("scene render size", format!("{render_width} × {render_height}")));
     }
-    rows.extend(source.values.iter().map(|(key, value)| (key.clone(), value.clone())));
+    rows.extend(source.values.iter().map(|(key, value)| row(key, value)));
     rows
 }
 
@@ -200,52 +203,6 @@ fn timing_rows(source: &StatsSource<'_>) -> Vec<Row> {
         row("frame interval", format!("{milliseconds:.1} ms")),
         row("CPU time", cpu),
         row("GPU time", gpu),
-    ]
-}
-
-fn phase_rows(profile: &FrameProfile) -> Vec<Row> {
-    let phases = profile.phases.iter().map(|timing| {
-        let gpu = timing.gpu_milliseconds.map_or_else(|| "--".to_owned(), |gpu| format!("{gpu:.2}"));
-        row(timing.phase.label(), format!("{gpu} GPU · {:.2} CPU ms", timing.cpu_milliseconds))
-    });
-    phases.collect()
-}
-
-fn resource_rows(diagnostics: &RendererDiagnostics) -> Vec<Row> {
-    let shadows = if diagnostics.shadows_active || diagnostics.shadow_point_lights > 0 {
-        format!(
-            "{} casters, {} point lights, {} views ({} rendered)",
-            diagnostics.shadow_casters,
-            diagnostics.shadow_point_lights,
-            diagnostics.shadow_views,
-            diagnostics.shadow_maps_rendered
-        )
-    } else {
-        "off".to_owned()
-    };
-    let lighting = if diagnostics.deferred {
-        format!(
-            "deferred, {} lighting passes, {} forward batches",
-            diagnostics.lighting_passes, diagnostics.forward_opaque_batches
-        )
-    } else {
-        "forward".to_owned()
-    };
-    let lights = format!(
-        "{} drawn, {} omitted, {} cluster references ({} dropped)",
-        diagnostics.point_lights,
-        diagnostics.point_lights_omitted,
-        diagnostics.cluster_light_references,
-        diagnostics.cluster_references_dropped
-    );
-    vec![
-        row("HDR scene", diagnostics.hdr.to_string()),
-        row("visible / culled", format!("{} / {}", diagnostics.visible, diagnostics.culled)),
-        row("draw calls", diagnostics.draw_calls.to_string()),
-        row("triangles", diagnostics.triangles.to_string()),
-        row("lighting", lighting),
-        row("point lights", lights),
-        row("shadows", shadows),
     ]
 }
 

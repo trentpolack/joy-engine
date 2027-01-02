@@ -154,7 +154,7 @@ macro_rules! particle_fields {
 }
 
 particle_fields! {
-    x => "x", y => "y", z => "z", 
+    x => "x", y => "y", z => "z",
     vx => "vx", vy => "vy", vz => "vz",
     ax => "ax", ay => "ay", az => "az",
     drag => "drag",

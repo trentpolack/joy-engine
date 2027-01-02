@@ -16,6 +16,7 @@ fn timestamps_divide_the_frame_into_phases() {
     };
     let mut profile = FrameProfile {
         frame: 3,
+        preparation: Vec::new(),
         phases: vec![phase(FramePhase::Prepare), phase(FramePhase::Scene), phase(FramePhase::Post)],
         cpu_milliseconds: 1.0,
         gpu_milliseconds: None,

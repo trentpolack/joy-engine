@@ -85,6 +85,8 @@ pub struct FrameProfile {
     pub frame: u64,
     /// The phases the frame ran, in order.
     pub phases: Vec<PhaseTiming>,
+    /// Sequential CPU intervals inside Prepare, in milliseconds. Included in the phase time, never added to it.
+    pub preparation: Vec<(&'static str, f64)>,
     /// Milliseconds spent recording the whole frame.
     pub cpu_milliseconds: f64,
     /// Milliseconds the GPU spent on the whole frame, when measured.
@@ -134,6 +136,7 @@ struct Recording {
     frame: u64,
     started: Instant,
     marks: Vec<(FramePhase, Instant)>,
+    preparation: Vec<(&'static str, Instant)>,
     /// The readback slot whose query set this frame writes, if one was free.
     slot: Option<usize>,
 }
@@ -218,6 +221,7 @@ impl FrameProfiler {
             frame: self.frame,
             started: Instant::now(),
             marks: Vec::new(),
+            preparation: Vec::new(),
             slot,
         });
         self.frame += 1;
@@ -235,6 +239,13 @@ impl FrameProfiler {
             write_timestamp(encoder, &gpu.slots[slot].query_set, recording.marks.len() as u32, &gpu.mark);
         }
         recording.marks.push((phase, Instant::now()));
+    }
+
+    /// Subdivide preparation without inserting GPU dispatches or consuming timestamp slots.
+    pub(crate) fn prepared(&mut self, label: &'static str) {
+        if let Some(recording) = &mut self.recording {
+            recording.preparation.push((label, Instant::now()));
+        }
     }
 
     /// Finish the frame: mark its end, and resolve its timestamps for readback once `encoder` is submitted.
@@ -430,8 +441,19 @@ fn cpu_profile(recording: &Recording, ended: Instant) -> FrameProfile {
             }
         })
         .collect();
+    let mut previous = recording.marks.first().map_or(recording.started, |(_, start)| *start);
+    let preparation = recording
+        .preparation
+        .iter()
+        .map(|&(label, end)| {
+            let elapsed = milliseconds(previous, end);
+            previous = end;
+            (label, elapsed)
+        })
+        .collect();
     FrameProfile {
         frame: recording.frame,
+        preparation,
         phases,
         cpu_milliseconds: milliseconds(recording.started, ended),
         gpu_milliseconds: None,

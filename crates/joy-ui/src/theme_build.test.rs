@@ -31,6 +31,18 @@ fn invalid_assets_fail_before_they_can_ship_a_broken_ui() {
     assert!(generate(&invalid.to_string(), LAYOUT, &[]).unwrap_err().contains("theme-default.json.fonts"));
 }
 
+#[test]
+fn palettes_can_repeat_but_cannot_override_shared_fonts() {
+    let theme: Value = serde_json::from_str(THEME).unwrap();
+    let mut palette = serde_json::json!({"name": "Test", "dark": true, "editor": theme["editor"]});
+    let compile = |palette: &Value| generate(THEME, LAYOUT, &[("test.json", &palette.to_string())]);
+    let inherited = compile(&palette).unwrap();
+    palette["fonts"] = theme["fonts"].clone();
+    assert_eq!(compile(&palette).unwrap(), inherited);
+    palette["fonts"]["code"] = Value::from("Missing Font");
+    assert!(compile(&palette).unwrap_err().contains("test.json.fonts"));
+}
+
 /// Read independently from the generated constants: an edit to an asset must reach the style sheets.
 #[test]
 fn asset_values_reach_the_style_sheets() {

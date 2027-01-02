@@ -12,7 +12,7 @@
 //
 // Deferred lighting stores the layer's diffuse color, F0, roughness, a gray F90, and at most one optional lobe (haze,
 // an untinted coat with the default coat F0, or fuzz). The renderer shades materials that need more (thin film, a
-// colored F90, a tinted coat, or two optional lobes) in the forward pass instead (`layer_fits_gbuffer` in Rust).
+// colored F90, a tinted coat, or two optional lobes) in the forward pass instead (`layer_forward_reason` in Rust).
 
 const MATERIAL_RECEIVES_LIGHT: bool = true;
 

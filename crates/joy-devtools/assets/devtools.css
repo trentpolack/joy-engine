@@ -47,6 +47,7 @@
   .dev-figure-unit { color: var(--joy-color-muted); font-size: var(--joy-type-sm); }
   .dev-rows { display: grid; grid-template-columns: minmax(96px, auto) minmax(0, 1fr); gap: 3px 14px; padding: 2px 0 8px; }
   .dev-row-label { color: var(--joy-color-muted); font-size: var(--joy-type-sm); }
+  .dev-row-label.peak { color: var(--joy-color-accent); }
   .dev-row-value { font: var(--joy-type-sm)/1.5 var(--joy-type-code); text-align: right; overflow-wrap: anywhere; }
 
   .dev-overlay { position: fixed; right: 12px; min-width: 200px; padding: 6px 10px; background: var(--dev-surface); pointer-events: none; }

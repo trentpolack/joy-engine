@@ -579,6 +579,17 @@ impl<A: App> WindowedShell<A> {
             ticker.reset();
             return Ok(());
         }
+        // Measure the entire displayed frame separately from the renderer's potentially delayed GPU profile.
+        // Nothing reads a clock or allocates for these intervals when profiling is off.
+        let mut previous = renderer.profiling().then(Instant::now);
+        let mut intervals = Vec::new();
+        let mut completed = |label: &'static str| {
+            if let Some(start) = &mut previous {
+                let now = Instant::now();
+                intervals.push((label, now.saturating_duration_since(*start).as_secs_f64() * 1000.0));
+                *start = now;
+            }
+        };
         let mut time = clock.tick(started.elapsed().as_secs_f64());
         time.fixed_ticks = ticker.advance(time.elapsed_seconds);
         time.fixed_interpolation = ticker.interpolation();
@@ -610,12 +621,16 @@ impl<A: App> WindowedShell<A> {
 
         // Simulation-facing phases: intent, the fixed ticks this frame owes, then variable-rate simulation.
         app.input(&mut frame)?;
+        completed("Display and input");
         for _ in 0..frame.time.fixed_ticks {
             app.fixed_update(&mut frame, ticker.next_tick())?;
         }
+        completed("Fixed updates");
         app.simulation(&mut frame)?;
+        completed("Simulation");
         app.presentation(&mut frame)?;
 
+        completed("Presentation");
         // Acquire the presentation texture; transient surface states skip this frame's drawing.
         let texture = match surface.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) | wgpu::CurrentSurfaceTexture::Suboptimal(texture) => texture,
@@ -634,6 +649,7 @@ impl<A: App> WindowedShell<A> {
             label: Some("joy-engine frame"),
         });
 
+        completed("Acquire and setup");
         // Render phase, on the shell's presentation clock.
         renderer.set_presentation_time(PresentationTime {
             time_seconds: time.time_seconds,
@@ -648,6 +664,7 @@ impl<A: App> WindowedShell<A> {
         };
         app.render(&mut frame, &mut target)?;
         target.finish();
+        completed("App render incl. renderer");
         let diagnostics = renderer.diagnostics().clone();
         let profile = renderer.frame_profile().cloned();
 
@@ -657,6 +674,7 @@ impl<A: App> WindowedShell<A> {
         interface.paint(app, frame.dev_tools, gpu, viewport, &mut encoder, &view);
         interface.apply_to_window(app, frame.dev_tools, window, *pointer_lock, frame.requests.cursor_hidden);
 
+        completed("HUD and dev tools");
         gpu.queue().submit([encoder.finish()]);
         window.pre_present_notify();
         gpu.queue().present(texture);
@@ -667,7 +685,11 @@ impl<A: App> WindowedShell<A> {
             *first_frame_presented = true;
         }
 
+        completed("Submit and present");
         app.after_frame(&mut frame)?;
+        completed("After frame");
+        #[cfg(feature = "devtools")]
+        frame.dev_tools.set_cpu_intervals(intervals);
         frame.dev_tools.frame(time.elapsed_seconds);
         // A browser may release the lock on its own (Escape), so a new request locks again even if the shell still
         // thinks it holds one.

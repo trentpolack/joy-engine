@@ -72,6 +72,7 @@ pub struct DevTools {
     // Rolling frame samples in seconds.
     intervals: Vec<f32>,
     cursor: usize,
+    cpu_intervals: Vec<(&'static str, f64)>,
 
     // App-published key/value diagnostics, in insertion order, and the readouts made from them.
     values: IndexMap<String, String>,
@@ -91,6 +92,7 @@ impl DevTools {
             now: 0.0,
             intervals: Vec::with_capacity(SAMPLE_COUNT),
             cursor: 0,
+            cpu_intervals: Vec::new(),
             values: IndexMap::new(),
             readout: StatsReadout::default(),
             console: Console::new(),
@@ -164,6 +166,12 @@ impl DevTools {
     /// Whether the tools take the pointer at `point` (logical pixels), so the game should not react to it there.
     pub fn covers(&self, point: Vec2) -> bool {
         self.page.as_ref().is_some_and(|page| page.covers(point))
+    }
+
+    /// Store the shell's completed frame intervals (milliseconds) for the next overlay.
+    #[doc(hidden)]
+    pub fn set_cpu_intervals(&mut self, intervals: Vec<(&'static str, f64)>) {
+        self.cpu_intervals = intervals;
     }
 
     /// Keep the key called `code` (a DOM name such as `"KeyP"`) from gameplay this frame and the next; returns whether it
@@ -271,6 +279,7 @@ impl DevTools {
         if !self.enabled() {
             return;
         }
+        renderer.set_material_inspection(self.open_panel() == Some(DockTool::Stats) && !self.readout.held());
         let refusals = self.render_variables.apply(self.console.variables_mut(), renderer);
         for refusal in refusals {
             self.console.print(LineKind::Error, refusal);
@@ -283,6 +292,7 @@ impl DevTools {
         let source = StatsSource {
             milliseconds: self.frame_milliseconds(),
             values: &self.values,
+            cpu_intervals: &self.cpu_intervals,
             diagnostics,
             profile,
             viewport,
@@ -298,7 +308,7 @@ impl DevTools {
             detail: self.readout.frame_rate(),
             unsaved: false,
         };
-        let (readout, variables) = (&self.readout, self.console.variables_mut());
+        let (readout, variables) = (&mut self.readout, self.console.variables_mut());
         page.tool(DockTool::Stats, launcher, &self.title, |ui, _, _| readout.show(ui, variables));
 
         // The overview's labels lie under the `stat` overlays, which stay below the console while it is open.

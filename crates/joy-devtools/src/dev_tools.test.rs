@@ -96,3 +96,37 @@ fn the_statistics_show_published_values_and_switch_console_variables() {
     assert!(harness.shows("stat-overlay"));
     harness.assert_healthy();
 }
+
+#[test]
+fn holding_statistics_freezes_resources_but_not_runtime_values() {
+    let mut harness = Harness::new();
+    harness.diagnostics.triangles = 12345;
+    harness.frame(|_| {});
+    harness.click("dev-open-stats");
+    for _ in 0..3 {
+        harness.frame(|_| {});
+    }
+    harness.click("stats-hold");
+    harness.frame(|_| {});
+    harness.diagnostics.triangles = 67890;
+    harness.tools.set("status", "still playing");
+    for _ in 0..20 {
+        harness.frame(|_| {});
+    }
+    harness.page().reveal("stats-resources");
+    harness.frame(|_| {});
+    harness.click("stats-resources");
+    harness.frame(|_| {});
+    let body = harness.page().text("stats-body").unwrap();
+    assert!(body.contains("still playing") && body.contains("12345") && !body.contains("67890"), "{body}");
+
+    harness.page().reveal("stats-hold");
+    harness.frame(|_| {});
+    harness.click("stats-hold");
+    for _ in 0..20 {
+        harness.frame(|_| {});
+    }
+    let body = harness.page().text("stats-body").unwrap();
+    assert!(body.contains("67890") && !body.contains("12345"), "{body}");
+    harness.assert_healthy();
+}

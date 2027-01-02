@@ -65,7 +65,7 @@ pub(crate) fn register(variables: &mut ConsoleVariables) {
         ),
         VariableDefinition::choice(
             DEBUG_VIEW,
-            "What surfaces draw as: the lit scene or one surface attribute.",
+            "Show the lit scene, wireframe, or a surface attribute.",
             &views,
             DebugView::Lit.name(),
         ),

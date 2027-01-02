@@ -18,6 +18,7 @@ const WINDOW: Vec2 = Vec2::new(1280.0, 800.0);
 /// Runs development tools frame by frame without a window or renderer.
 pub(crate) struct Harness {
     pub tools: DevTools,
+    pub diagnostics: RendererDiagnostics,
     time: f64,
 }
 
@@ -27,6 +28,7 @@ impl Harness {
         tools.page().expect("the tools are enabled").isolate_clipboard();
         Self {
             tools,
+            diagnostics: RendererDiagnostics::default(),
             time: 0.0,
         }
     }
@@ -40,7 +42,7 @@ impl Harness {
             logical_size: WINDOW,
             scale_factor: 1.0,
         };
-        self.tools.show(&RendererDiagnostics::default(), None, viewport);
+        self.tools.show(&self.diagnostics, None, viewport);
         self.tools.frame(1.0 / 60.0);
         self.page().layout(WINDOW);
     }

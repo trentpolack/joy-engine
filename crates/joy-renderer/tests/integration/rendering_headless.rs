@@ -226,12 +226,20 @@ fn shadow_views_draw_only_the_casters_inside_them() {
     renderer.render(&scene, &camera, &inputs, target.view()).expect("frame renders");
     let diagnostics = renderer.diagnostics();
     assert!(diagnostics.shadows_active && diagnostics.shadow_views > 0);
+    let casters: Vec<_> = diagnostics.cascades.iter().map(|map| map.casters).collect();
+    assert_eq!(casters.iter().sum::<usize>(), diagnostics.shadow_casters);
+    assert!(diagnostics.cascades.iter().all(|map| map.rendered));
     assert!(
         diagnostics.shadow_casters <= 2 * diagnostics.shadow_views,
         "the distant crate casts into no cascade: {} caster draws over {} views",
         diagnostics.shadow_casters,
         diagnostics.shadow_views
     );
+    renderer.render(&scene, &camera, &inputs, target.view()).expect("cached frame");
+    let cached = renderer.diagnostics();
+    assert!(cached.cascades.iter().all(|map| !map.rendered));
+    assert_eq!(cached.passes.shadows, 0);
+    assert!(cached.cascades.iter().map(|map| map.casters).eq(casters));
 }
 
 /// A reduced render scale draws the scene at fewer pixels and upscales it into the unchanged output: the frame keeps
@@ -536,6 +544,9 @@ fn profiling_times_each_frame_phase() {
     expected.extend([FramePhase::Scene, FramePhase::Post]);
     assert_eq!(phases, expected);
     assert!(profile.cpu_milliseconds > 0.0);
+    assert!(!profile.preparation.is_empty());
+    let prepare: f64 = profile.preparation.iter().map(|(_, ms)| ms).sum();
+    assert!(prepare <= profile.phases[0].cpu_milliseconds + 1e-6);
     if timestamps {
         assert!(profile.gpu_milliseconds.is_some_and(|total| total >= 0.0), "GPU time arrives: {profile:?}");
         assert!(profile.phases.iter().all(|timing| timing.gpu_milliseconds.is_some()));

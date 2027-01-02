@@ -22,7 +22,7 @@ pub fn generate(theme: &str, layout: &str, palettes: &[(&str, &str)]) -> Result<
     let layout = object(&layout, "layout.json", &["type", "space", "control_height"])?;
     let mut source =
         String::from("// Generated from assets/ui/theme-default.json and layout.json; edit those assets.\n");
-    editor_palettes(&mut source, &theme["editor"], palettes)?;
+    editor_palettes(&mut source, theme, palettes)?;
     style_tokens(&mut source, &theme["fonts"], layout)?;
     Ok(source)
 }
@@ -96,7 +96,8 @@ fn identifier(key: &str, path: &str) -> Result<(), String> {
 
 /// The `Palette` record, the Joy palette (the default theme's `editor` colors) and every additional palette as constants
 /// in `palettes`, and `colors`: one function per color returning the active palette's value.
-fn editor_palettes(source: &mut String, default: &Value, extra: &[(&str, &str)]) -> Result<(), String> {
+fn editor_palettes(source: &mut String, theme: &Map<String, Value>, extra: &[(&str, &str)]) -> Result<(), String> {
+    let default = &theme["editor"];
     let keys: Vec<String> = object(default, "theme-default.json.editor", &[])?.keys().cloned().collect();
     let fields: Vec<&str> = keys.iter().map(String::as_str).collect();
     source.push_str(
@@ -131,7 +132,13 @@ fn editor_palettes(source: &mut String, default: &Value, extra: &[(&str, &str)])
     };
     constant(source, "Joy", true, object(default, "theme-default.json.editor", &[])?, "theme-default.json.editor")?;
     for (file, text) in extra {
-        let document: Value = serde_json::from_str(text).map_err(|error| format!("{file}: {error}"))?;
+        let mut document: Value = serde_json::from_str(text).map_err(|error| format!("{file}: {error}"))?;
+        // Typography is shared by every palette. Never silently discard a palette-specific override.
+        if let Some(fonts) = document.as_object_mut().and_then(|palette| palette.remove("fonts"))
+            && fonts != theme["fonts"]
+        {
+            return Err(format!("{file}.fonts: expected the shared fonts from theme-default.json"));
+        }
         let document = object(&document, file, &["name", "dark", "editor"])?;
         let name = document["name"]
             .as_str()

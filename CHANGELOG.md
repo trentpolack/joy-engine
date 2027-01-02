@@ -2,7 +2,18 @@
 
 This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR (formerly FORM LAB), JOYFX EDITOR (formerly PARTICLE LAB), and the engine examples. Entries are grouped by day, newest first, using America/Detroit dates. Work before 10-08-2026 happened inside [JoyGames](https://github.com/trentpolack/JoyGames); its [CHANGELOG](https://github.com/trentpolack/JoyGames/blob/develop/CHANGELOG.md) is the historical record for that period.
 
+## 01-02-2027
+### Development Tools
+- Fixed a build failure caused by leftover egui code in the development dock. The page-based STATS panel now shows CPU intervals, renderer phases, and GPU resource breakdowns. Hold readings freezes those sections while runtime values and rendering controls stay live.
+- Fixed theme compilation when a neutral palette repeats the shared fonts from the default theme. Conflicting font selections still produce a build error.
+
 ## 01-01-2027
+### Renderer Diagnostics
+- Added scene draw counts by pass, opaque and transparent batch counts, per-cascade caster counts and cache state, and forward material inspection in STATS. Buffer Overview now reports its lit frame.
+- Added CPU timing for the displayed frame and renderer preparation. The latter travels with the frame’s GPU measurements.
+- Added a depth-tested Wireframe debug view for meshes, transient triangles, and terrain on native and browser backends.
+- Added fields to `RendererDiagnostics` and `FrameProfile`, and a `Wireframe` variant to `DebugView`. Update exhaustive matches and struct literals that specify every field.
+
 ### Interface Cleanup
 - **Breaking:** removed egui. The engine, its editors, and its examples draw and read input only through pages, so `joy_engine::egui` is gone, `App::ui` takes just the frame, and `AuthoringTool::build_page` and `build_toolbar` take no context. egui and the crates only it needed are out of the lockfile.
 - **Breaking:** `HeadlessShell::step_with_ui` takes only the app. Give input between frames with `press_button`, `scroll`, `press_key`, `type_text`, `paste`, `drop_file`, and the others, which follow the same path as a window's. The new `PageDriver` works a page by its elements' names; it replaced the separate test drivers of every editor, tool, example, and game.

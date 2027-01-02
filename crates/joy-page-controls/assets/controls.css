@@ -5,11 +5,32 @@
    palette (theme-*.json), set on each region by ControlPage, and the `--joy-type-*`, `--joy-space-*`, and `--joy-control`
    measures from layout.json and the theme's fonts. */
 
-* { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
-html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; pointer-events: none; }
+* {
+  box-sizing: border-box;
+  scrollbar-width: thin;
+  scrollbar-color: var(--joy-color-border) transparent;
+}
+
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 /* With `body`, so that it outranks the widget library's rule for what fills a region. */
-body > .page-region { position: absolute; inset: 0; }
-@keyframes joy-busy { to { transform: rotate(360deg); } }
+body>.page-region {
+  position: absolute;
+  inset: 0;
+}
+
+@keyframes joy-busy {
+  to {
+    transform: rotate(360deg);
+  }
+}
 
 .workspace {
   --ru-bg: transparent;
@@ -52,15 +73,54 @@ body > .page-region { position: absolute; inset: 0; }
   color: var(--joy-color-text);
   font: 400 12px/1.4 var(--joy-type-ui);
 }
+
 /* Nested so that these rules outrank the widget library's own, whose sheet loads later. */
 .workspace {
-  p, h1, h2, h3 { margin: 0; }
-  .ru-text { min-height: 0; line-height: inherit; }
-  .ru-icon svg, .icon svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
-  button > * { pointer-events: none; }
-  button svg { display: block; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linejoin: round; }
-  button svg.solid { width: 11px; height: 11px; fill: currentColor; stroke: none; }
-  button > .icon { display: flex; }
+
+  p,
+  h1,
+  h2,
+  h3 {
+    margin: 0;
+  }
+
+  .ru-text {
+    min-height: 0;
+    line-height: inherit;
+  }
+
+  .ru-icon svg,
+  .icon svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  button>* {
+    pointer-events: none;
+  }
+
+  button svg {
+    display: block;
+    width: 15px;
+    height: 15px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.5;
+    stroke-linejoin: round;
+  }
+
+  button svg.solid {
+    width: 11px;
+    height: 11px;
+    fill: currentColor;
+    stroke: none;
+  }
+
+  button>.icon {
+    display: flex;
+  }
 
   /* Buttons. */
   .joy-button {
@@ -79,25 +139,107 @@ body > .page-region { position: absolute; inset: 0; }
     white-space: nowrap;
     cursor: pointer;
   }
-  .joy-button:hover { border-color: var(--joy-color-accent); color: var(--joy-color-accent-hover); }
-  .joy-button:disabled { opacity: 0.45; cursor: default; border-color: var(--joy-color-border); }
-  .joy-button:focus-visible, .divider:focus-visible, .ru-head:focus-visible { outline: 2px solid var(--joy-color-accent); outline-offset: 1px; }
-  .joy-button.icon-only { width: var(--joy-control); padding: 0; }
-  .joy-button .kbd { opacity: 0.6; font-size: var(--joy-type-xs); font-weight: 500; letter-spacing: 0.5px; }
-  .joy-button.selected { border-color: var(--joy-color-accent); color: var(--joy-color-accent); }
-  .joy-button.primary { border-color: var(--joy-color-accent); background: var(--joy-color-accent); color: var(--joy-color-on-accent); }
-  .joy-button.primary:hover { border-color: var(--joy-color-accent-hover); background: var(--joy-color-accent-hover); color: var(--joy-color-on-accent); }
-  .joy-button.accent { border-color: var(--joy-color-accent); background: transparent; color: var(--joy-color-accent); }
-  .joy-button.accent:hover, .joy-button.accent.selected { background: var(--joy-color-accent); color: var(--joy-color-on-accent); }
-  .joy-button.quiet { border-color: transparent; background: transparent; color: var(--joy-color-muted); }
-  .joy-button.quiet:hover { background: var(--joy-color-surface); color: var(--joy-color-text); }
-  .joy-button.quiet.selected { border-color: var(--joy-color-accent); background: var(--joy-color-surface); color: var(--joy-color-accent-hover); }
-  .joy-button.danger { border-color: var(--joy-color-danger); background: transparent; color: var(--joy-color-danger); }
-  .joy-button.danger:hover { background: var(--joy-color-danger); color: var(--joy-color-on-accent); }
+
+  .joy-button:hover {
+    border-color: var(--joy-color-accent);
+    color: var(--joy-color-accent-hover);
+  }
+
+  .joy-button:disabled {
+    opacity: 0.45;
+    cursor: default;
+    border-color: var(--joy-color-border);
+  }
+
+  .joy-button:focus-visible,
+  .divider:focus-visible,
+  .ru-head:focus-visible {
+    outline: 2px solid var(--joy-color-accent);
+    outline-offset: 1px;
+  }
+
+  .joy-button.icon-only {
+    width: var(--joy-control);
+    padding: 0;
+  }
+
+  .joy-button .kbd {
+    opacity: 0.6;
+    font-size: var(--joy-type-xs);
+    font-weight: 500;
+    letter-spacing: 0.5px;
+  }
+
+  .joy-button.selected {
+    border-color: var(--joy-color-accent);
+    color: var(--joy-color-accent);
+  }
+
+  .joy-button.primary {
+    border-color: var(--joy-color-accent);
+    background: var(--joy-color-accent);
+    color: var(--joy-color-on-accent);
+  }
+
+  .joy-button.primary:hover {
+    border-color: var(--joy-color-accent-hover);
+    background: var(--joy-color-accent-hover);
+    color: var(--joy-color-on-accent);
+  }
+
+  .joy-button.accent {
+    border-color: var(--joy-color-accent);
+    background: transparent;
+    color: var(--joy-color-accent);
+  }
+
+  .joy-button.accent:hover,
+  .joy-button.accent.selected {
+    background: var(--joy-color-accent);
+    color: var(--joy-color-on-accent);
+  }
+
+  .joy-button.quiet {
+    border-color: transparent;
+    background: transparent;
+    color: var(--joy-color-muted);
+  }
+
+  .joy-button.quiet:hover {
+    background: var(--joy-color-surface);
+    color: var(--joy-color-text);
+  }
+
+  .joy-button.quiet.selected {
+    border-color: var(--joy-color-accent);
+    background: var(--joy-color-surface);
+    color: var(--joy-color-accent-hover);
+  }
+
+  .joy-button.danger {
+    border-color: var(--joy-color-danger);
+    background: transparent;
+    color: var(--joy-color-danger);
+  }
+
+  .joy-button.danger:hover {
+    background: var(--joy-color-danger);
+    color: var(--joy-color-on-accent);
+  }
 
   /* Text fields. */
-  .joy-text { flex: 1; min-width: 0; min-height: 0; margin: 0; padding: 0; }
-  .joy-text > .ru-label { display: none; }
+  .joy-text {
+    flex: 1;
+    min-width: 0;
+    min-height: 0;
+    margin: 0;
+    padding: 0;
+  }
+
+  .joy-text>.ru-label {
+    display: none;
+  }
+
   .ru-input {
     height: var(--joy-control);
     min-height: var(--joy-control);
@@ -108,17 +250,62 @@ body > .page-region { position: absolute; inset: 0; }
     color: var(--joy-color-text);
     font-size: 12px;
   }
-  .ru-input:focus { outline: 1px solid var(--joy-color-accent); outline-offset: 0; border-color: var(--joy-color-accent); }
-  .ru-input:disabled { opacity: 0.5; }
-  .ru-input::placeholder { color: var(--joy-color-muted); opacity: 0.75; }
+
+  .ru-input:focus {
+    outline: 1px solid var(--joy-color-accent);
+    outline-offset: 0;
+    border-color: var(--joy-color-accent);
+  }
+
+  .ru-input:disabled {
+    opacity: 0.5;
+  }
+
+  .ru-input::placeholder {
+    color: var(--joy-color-muted);
+    opacity: 0.75;
+  }
 
   /* Checks, drop-downs, and menus. */
-  .ru-check { min-height: 26px; gap: 8px; color: var(--joy-color-text); font-size: 12px; }
-  .ru-box { width: 14px; height: 14px; border: 1px solid var(--joy-color-border); border-radius: 0; background: var(--joy-color-field); }
-  .ru-check.on .ru-box { border-color: var(--joy-color-accent); background: var(--joy-color-accent); box-shadow: inset 0 0 0 3px var(--joy-color-field); }
-  .joy-select, .joy-menu { display: flex; flex: none; min-width: 0; }
-  .joy-select > .ru-combo { flex: 1; min-width: 0; padding: 0; margin: 0; }
-  .joy-select > .ru-combo > .ru-label { display: none; }
+  .ru-check {
+    min-height: 26px;
+    gap: 8px;
+    color: var(--joy-color-text);
+    font-size: 12px;
+  }
+
+  .ru-box {
+    width: 14px;
+    height: 14px;
+    border: 1px solid var(--joy-color-border);
+    border-radius: 0;
+    background: var(--joy-color-field);
+  }
+
+  .ru-check.on .ru-box {
+    border-color: var(--joy-color-accent);
+    background: var(--joy-color-accent);
+    box-shadow: inset 0 0 0 3px var(--joy-color-field);
+  }
+
+  .joy-select,
+  .joy-menu {
+    display: flex;
+    flex: none;
+    min-width: 0;
+  }
+
+  .joy-select>.ru-combo {
+    flex: 1;
+    min-width: 0;
+    padding: 0;
+    margin: 0;
+  }
+
+  .joy-select>.ru-combo>.ru-label {
+    display: none;
+  }
+
   .joy-select .ru-pick {
     flex: 1;
     min-width: 0;
@@ -129,9 +316,25 @@ body > .page-region { position: absolute; inset: 0; }
     color: var(--joy-color-text);
     font-size: 12px;
   }
-  .ru-pick:focus-visible, .ru-menu-head:focus-visible, .ru-check:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: 1px; }
-  .ru-mitem:focus-visible, .ru-option:focus-visible { outline: none; }
-  .joy-menu .ru-menubar { padding: 0; border: 0; background: transparent; }
+
+  .ru-pick:focus-visible,
+  .ru-menu-head:focus-visible,
+  .ru-check:focus-visible {
+    outline: 1px solid var(--joy-color-accent);
+    outline-offset: 1px;
+  }
+
+  .ru-mitem:focus-visible,
+  .ru-option:focus-visible {
+    outline: none;
+  }
+
+  .joy-menu .ru-menubar {
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+
   .joy-menu .ru-menu-head {
     min-height: var(--joy-control);
     padding: 0 10px;
@@ -140,52 +343,259 @@ body > .page-region { position: absolute; inset: 0; }
     color: var(--joy-color-text);
     font: 600 var(--joy-type-sm)/1 var(--joy-type-ui);
   }
-  .joy-menu .ru-menu-head:hover, .joy-menu .ru-menu.open > .ru-menu-head { border-color: var(--joy-color-accent); color: var(--joy-color-accent-hover); }
-  .joy-menu.primary .ru-menu-head { border-color: var(--joy-color-accent); background: var(--joy-color-accent); color: var(--joy-color-on-accent); }
-  .ru-popup { pointer-events: auto; padding: 6px; border-color: var(--joy-color-border); background: var(--joy-color-panel); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); z-index: 40; }
-  .ru-popup .caption { padding: 8px 8px 4px; }
-  .ru-tooltip { padding: 7px 10px; border: 1px solid var(--joy-color-border); border-radius: 0; background: var(--joy-color-field); color: var(--joy-color-text); font-size: 11px; max-width: 320px; z-index: 50; }
 
-  .joy-popover-panel { position: fixed; display: flex; flex-direction: column; gap: 4px; min-width: 160px; padding: 8px; border: 1px solid var(--joy-color-border); background: var(--joy-color-panel); box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); pointer-events: auto; z-index: 40; }
+  .joy-menu .ru-menu-head:hover,
+  .joy-menu .ru-menu.open>.ru-menu-head {
+    border-color: var(--joy-color-accent);
+    color: var(--joy-color-accent-hover);
+  }
+
+  .joy-menu.primary .ru-menu-head {
+    border-color: var(--joy-color-accent);
+    background: var(--joy-color-accent);
+    color: var(--joy-color-on-accent);
+  }
+
+  .ru-popup {
+    pointer-events: auto;
+    padding: 6px;
+    border-color: var(--joy-color-border);
+    background: var(--joy-color-panel);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    z-index: 40;
+  }
+
+  .ru-popup .caption {
+    padding: 8px 8px 4px;
+  }
+
+  .ru-tooltip {
+    padding: 7px 10px;
+    border: 1px solid var(--joy-color-border);
+    border-radius: 0;
+    background: var(--joy-color-field);
+    color: var(--joy-color-text);
+    font-size: 11px;
+    max-width: 320px;
+    z-index: 50;
+  }
+
+  .joy-popover-panel {
+    position: fixed;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 160px;
+    padding: 8px;
+    border: 1px solid var(--joy-color-border);
+    background: var(--joy-color-panel);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+    pointer-events: auto;
+    z-index: 40;
+  }
 
   /* Text roles. */
-  .caption { flex: none; color: var(--joy-color-muted); font-size: var(--joy-type-xs); font-weight: 600; letter-spacing: 1.2px; text-transform: uppercase; white-space: nowrap; }
-  .hint { color: var(--joy-color-muted); font-size: var(--joy-type-xs); line-height: 1.5; }
-  .empty-note { padding: 12px 0; color: var(--joy-color-muted); font-size: var(--joy-type-sm); }
-  .error-text, .numeric-error { color: var(--joy-color-danger); font-size: var(--joy-type-sm); line-height: 1.4; overflow-wrap: anywhere; }
-  .code { font-family: var(--joy-type-code); font-size: var(--joy-type-xs); color: var(--joy-color-muted); overflow-wrap: anywhere; }
-  .status { display: flex; align-items: center; gap: 7px; flex: none; color: var(--joy-color-muted); font-size: var(--joy-type-xs); font-weight: 500; letter-spacing: 0.8px; text-transform: uppercase; white-space: nowrap; }
-  .status::before { content: ""; width: 5px; height: 5px; border-radius: 50%; background: var(--joy-color-muted); }
-  .status.good::before { background: var(--joy-color-success); }
-  .status.pending { color: var(--joy-color-accent-hover); }
-  .status.pending::before { background: var(--joy-color-accent-hover); }
-  .status.problem { color: var(--joy-color-danger); }
-  .status.problem::before { background: var(--joy-color-danger); }
+  .caption {
+    flex: none;
+    color: var(--joy-color-muted);
+    font-size: var(--joy-type-xs);
+    font-weight: 600;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
 
-  .joy-busy { flex: none; width: 12px; height: 12px; border: 2px solid color-mix(in srgb, var(--joy-color-accent) 25%, transparent); border-top-color: var(--joy-color-accent); border-radius: 50%; animation: joy-busy 0.9s linear infinite; }
+  .hint {
+    color: var(--joy-color-muted);
+    font-size: var(--joy-type-xs);
+    line-height: 1.5;
+  }
+
+  .empty-note {
+    padding: 12px 0;
+    color: var(--joy-color-muted);
+    font-size: var(--joy-type-sm);
+  }
+
+  .error-text,
+  .numeric-error {
+    color: var(--joy-color-danger);
+    font-size: var(--joy-type-sm);
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+  }
+
+  .code {
+    font-family: var(--joy-type-code);
+    font-size: var(--joy-type-xs);
+    color: var(--joy-color-muted);
+    overflow-wrap: anywhere;
+  }
+
+  .status {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex: none;
+    color: var(--joy-color-muted);
+    font-size: var(--joy-type-xs);
+    font-weight: 500;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  .status::before {
+    content: "";
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--joy-color-muted);
+  }
+
+  .status.good::before {
+    background: var(--joy-color-success);
+  }
+
+  .status.pending {
+    color: var(--joy-color-accent-hover);
+  }
+
+  .status.pending::before {
+    background: var(--joy-color-accent-hover);
+  }
+
+  .status.problem {
+    color: var(--joy-color-danger);
+  }
+
+  .status.problem::before {
+    background: var(--joy-color-danger);
+  }
+
+  .joy-busy {
+    flex: none;
+    width: 12px;
+    height: 12px;
+    border: 2px solid color-mix(in srgb, var(--joy-color-accent) 25%, transparent);
+    border-top-color: var(--joy-color-accent);
+    border-radius: 50%;
+    animation: joy-busy 0.9s linear infinite;
+  }
 
   /* Panels: a heading strip, then content that scrolls. They take the pointer, which everything else on the page lets
      through. */
-  .panel, .divider { pointer-events: auto; }
-  .panel { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--joy-color-panel); }
-  .panel-heading { display: flex; align-items: center; gap: var(--joy-space-sm); flex: none; min-height: 40px; padding: 4px 12px; border-bottom: 1px solid var(--joy-color-line); }
-  .panel-title { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; color: var(--joy-color-text); font-size: var(--joy-type-sm); font-weight: 700; letter-spacing: 1.1px; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
-  .panel-number { color: var(--joy-color-accent); font-family: var(--joy-type-code); font-weight: 400; }
-  .panel-actions { display: flex; align-items: center; gap: var(--joy-space-sm); flex: none; }
-  .scroll { flex: 1; min-height: 0; overflow-y: auto; }
-  .row { display: flex; align-items: center; gap: var(--joy-space-sm); min-width: 0; }
-  .spread { flex: 1; min-width: 0; }
-  .stack { display: flex; flex-direction: column; gap: var(--joy-space-sm); min-width: 0; }
-  .field-row { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: var(--joy-space-sm); min-height: var(--joy-control); }
-  .field-label { color: var(--joy-color-muted); font-size: var(--joy-type-sm); }
+  .panel,
+  .divider {
+    pointer-events: auto;
+  }
 
-  .divider { flex: 0 0 8px; background: color-mix(in srgb, var(--joy-color-line) 80%, var(--joy-color-canvas)); cursor: col-resize; touch-action: none; }
-  .divider.between-rows { cursor: row-resize; }
-  .divider:hover, .divider:active { background: var(--joy-color-accent); }
+  .panel {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    background: var(--joy-color-panel);
+  }
+
+  .panel-heading {
+    display: flex;
+    align-items: center;
+    gap: var(--joy-space-sm);
+    flex: none;
+    min-height: 40px;
+    padding: 4px 12px;
+    border-bottom: 1px solid var(--joy-color-line);
+  }
+
+  .panel-title {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    flex: 1;
+    min-width: 0;
+    color: var(--joy-color-text);
+    font-size: var(--joy-type-sm);
+    font-weight: 700;
+    letter-spacing: 1.1px;
+    text-transform: uppercase;
+    white-space: nowrap;
+    overflow: hidden;
+  }
+
+  .panel-number {
+    color: var(--joy-color-accent);
+    font-family: var(--joy-type-code);
+    font-weight: 400;
+  }
+
+  .panel-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--joy-space-sm);
+    flex: none;
+  }
+
+  .scroll {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+  }
+
+  .row {
+    display: flex;
+    align-items: center;
+    gap: var(--joy-space-sm);
+    min-width: 0;
+  }
+
+  .spread {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .stack {
+    display: flex;
+    flex-direction: column;
+    gap: var(--joy-space-sm);
+    min-width: 0;
+  }
+
+  .field-row {
+    display: grid;
+    grid-template-columns: 84px minmax(0, 1fr);
+    align-items: center;
+    gap: var(--joy-space-sm);
+    min-height: var(--joy-control);
+  }
+
+  .field-label {
+    color: var(--joy-color-muted);
+    font-size: var(--joy-type-sm);
+  }
+
+  .divider {
+    flex: 0 0 8px;
+    background: color-mix(in srgb, var(--joy-color-line) 80%, var(--joy-color-canvas));
+    cursor: col-resize;
+    touch-action: none;
+  }
+
+  .divider.between-rows {
+    cursor: row-resize;
+  }
+
+  .divider:hover,
+  .divider:active {
+    background: var(--joy-color-accent);
+  }
 
   /* Sections that open and close. */
-  .joy-section { display: block; }
-  .joy-section > * > .ru-head {
+  .joy-section {
+    display: block;
+  }
+
+  .joy-section>*>.ru-head {
     min-height: 32px;
     padding: 0;
     border: 0;
@@ -194,68 +604,330 @@ body > .page-region { position: absolute; inset: 0; }
     font-size: var(--joy-type-md);
     font-weight: 700;
   }
-  .joy-section .ru-arrow { color: var(--joy-color-accent); }
+
+  .joy-section .ru-arrow {
+    color: var(--joy-color-accent);
+  }
 
   /* Dialogs. */
-  .joy-dialog-host { display: contents; }
-  .joy-dialog { min-width: 320px; max-width: min(680px, calc(100vw - 48px)); max-height: 85vh; padding: 0; border: 2px solid var(--joy-color-accent); border-radius: 0; background: var(--joy-color-canvas); box-shadow: 12px 12px 0 var(--joy-color-field); pointer-events: auto; }
-  .joy-dialog::backdrop { background-color: rgba(8, 16, 27, 0.73); }
-  .joy-dialog > .ru-title { padding: 18px 48px 10px 22px; background: transparent; border: 0; color: var(--joy-color-accent); font-size: 20px; font-weight: 700; }
-  .joy-dialog > .ru-body { padding: 4px 22px 22px; gap: 12px; font-size: 12px; line-height: 1.7; }
-  .joy-dialog > .ru-close { top: 14px; right: 14px; width: 26px; height: 26px; padding: 5px; color: var(--joy-color-muted); }
-  .joy-dialog > .ru-close:hover { color: var(--joy-color-accent); background: var(--joy-color-surface); }
-  .dialog-actions { display: flex; gap: var(--joy-space-sm); justify-content: flex-end; padding-top: 6px; }
+  .joy-dialog-host {
+    display: contents;
+  }
+
+  .joy-dialog {
+    min-width: 320px;
+    max-width: min(680px, calc(100vw - 48px));
+    max-height: 85vh;
+    padding: 0;
+    border: 2px solid var(--joy-color-accent);
+    border-radius: 0;
+    background: var(--joy-color-canvas);
+    box-shadow: 12px 12px 0 var(--joy-color-field);
+    pointer-events: auto;
+  }
+
+  .joy-dialog::backdrop {
+    background-color: rgba(8, 16, 27, 0.73);
+  }
+
+  .joy-dialog>.ru-title {
+    padding: 18px 48px 10px 22px;
+    background: transparent;
+    border: 0;
+    color: var(--joy-color-accent);
+    font-size: 20px;
+    font-weight: 700;
+  }
+
+  .joy-dialog>.ru-body {
+    padding: 4px 22px 22px;
+    gap: 12px;
+    font-size: 12px;
+    line-height: 1.7;
+  }
+
+  .joy-dialog>.ru-close {
+    top: 14px;
+    right: 14px;
+    width: 26px;
+    height: 26px;
+    padding: 5px;
+    color: var(--joy-color-muted);
+  }
+
+  .joy-dialog>.ru-close:hover {
+    color: var(--joy-color-accent);
+    background: var(--joy-color-surface);
+  }
+
+  .dialog-actions {
+    display: flex;
+    gap: var(--joy-space-sm);
+    justify-content: flex-end;
+    padding-top: 6px;
+  }
 
   /* Numbers, vectors, and colors. */
-  .lab-number { display: grid; grid-template-columns: minmax(24px, 1fr) 76px 22px; gap: 6px; align-items: center; min-width: 0; }
-  .lab-number > .lab-label { grid-column: 1 / -1; color: var(--joy-color-muted); font-size: var(--joy-type-sm); }
-  .lab-number.no-slider { grid-template-columns: minmax(0, 1fr) 22px; }
+  .lab-number {
+    display: grid;
+    grid-template-columns: minmax(24px, 1fr) 76px 22px;
+    gap: 6px;
+    align-items: center;
+    min-width: 0;
+  }
+
+  .lab-number>.lab-label {
+    grid-column: 1 / -1;
+    color: var(--joy-color-muted);
+    font-size: var(--joy-type-sm);
+  }
+
+  .lab-number.no-slider {
+    grid-template-columns: minmax(0, 1fr) 22px;
+  }
+
   /* A value without a default has no reset button to leave room for. */
-  .lab-number:not(:has(> .lab-reset)) { grid-template-columns: minmax(24px, 1fr) 76px; }
-  .lab-number.no-slider:not(:has(> .lab-reset)), .lab-number--component:not(:has(> .lab-reset)) { grid-template-columns: minmax(0, 1fr); }
-  .lab-number > .lab-number-value { min-width: 0; }
-  .lab-number-value .ru-input { padding: 0 6px; font: 12px var(--joy-type-code); text-align: right; cursor: ew-resize; }
-  .lab-number-value .ru-input:focus { cursor: text; }
-  .lab-number.modified .lab-number-value .ru-input { color: var(--joy-color-accent-hover); }
-  .lab-number-value.invalid .ru-input { border-color: var(--joy-color-danger); color: var(--joy-color-danger); }
-  .lab-reset { min-height: 22px; height: 22px; width: 22px; }
-  .lab-reset:disabled { opacity: 0; }
-  .lab-reset svg { width: 12px; height: 12px; }
-  .lab-number > .numeric-error { grid-column: 1 / -1; }
-  .lab-components { display: grid; grid-template-columns: repeat(var(--lab-components, 3), minmax(0, 1fr)); gap: 6px; min-width: 0; }
-  .lab-number--component { display: grid; grid-template-columns: minmax(0, 1fr) 18px; gap: 2px; }
-  .lab-number--component.no-slider { grid-template-columns: minmax(0, 1fr) 18px; }
-  .lab-number--component > .lab-label { grid-column: 1; grid-row: 1; font: 10px/18px var(--joy-type-code); }
-  .lab-number--component > .lab-reset { grid-column: 2; grid-row: 1; width: 18px; min-height: 18px; height: 18px; }
-  .lab-number--component > .lab-number-value, .lab-number--component > .lab-range { grid-column: 1 / -1; }
-  .lab-number--component .ru-input { text-align: left; }
+  .lab-number:not(:has(> .lab-reset)) {
+    grid-template-columns: minmax(24px, 1fr) 76px;
+  }
 
-  .lab-range { min-width: 0; height: 24px; margin: 0; padding: 0; }
-  .lab-range > .ru-label { display: none; }
+  .lab-number.no-slider:not(:has(> .lab-reset)),
+  .lab-number--component:not(:has(> .lab-reset)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .lab-number>.lab-number-value {
+    min-width: 0;
+  }
+
+  .lab-number-value .ru-input {
+    padding: 0 6px;
+    font: 12px var(--joy-type-code);
+    text-align: right;
+    cursor: ew-resize;
+  }
+
+  .lab-number-value .ru-input:focus {
+    cursor: text;
+  }
+
+  .lab-number.modified .lab-number-value .ru-input {
+    color: var(--joy-color-accent-hover);
+  }
+
+  .lab-number-value.invalid .ru-input {
+    border-color: var(--joy-color-danger);
+    color: var(--joy-color-danger);
+  }
+
+  .lab-reset {
+    min-height: 22px;
+    height: 22px;
+    width: 22px;
+  }
+
+  .lab-reset:disabled {
+    opacity: 0;
+  }
+
+  .lab-reset svg {
+    width: 12px;
+    height: 12px;
+  }
+
+  .lab-number>.numeric-error {
+    grid-column: 1 / -1;
+  }
+
+  .lab-components {
+    display: grid;
+    grid-template-columns: repeat(var(--lab-components, 3), minmax(0, 1fr));
+    gap: 6px;
+    min-width: 0;
+  }
+
+  .lab-number--component {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 18px;
+    gap: 2px;
+  }
+
+  .lab-number--component.no-slider {
+    grid-template-columns: minmax(0, 1fr) 18px;
+  }
+
+  .lab-number--component>.lab-label {
+    grid-column: 1;
+    grid-row: 1;
+    font: 10px/18px var(--joy-type-code);
+  }
+
+  .lab-number--component>.lab-reset {
+    grid-column: 2;
+    grid-row: 1;
+    width: 18px;
+    min-height: 18px;
+    height: 18px;
+  }
+
+  .lab-number--component>.lab-number-value,
+  .lab-number--component>.lab-range {
+    grid-column: 1 / -1;
+  }
+
+  .lab-number--component .ru-input {
+    text-align: left;
+  }
+
+  .lab-range {
+    min-width: 0;
+    height: 24px;
+    margin: 0;
+    padding: 0;
+  }
+
+  .lab-range>.ru-label {
+    display: none;
+  }
+
   /* The track clips what is in it, so it is as tall as the knob, and its line is drawn inside. */
-  .lab-range .ru-track { position: relative; flex: 1; height: 20px; padding: 0; border: 0; border-radius: 0; background: transparent; cursor: pointer; }
-  .lab-range .ru-track::before { content: ""; position: absolute; top: 6px; right: 0; left: 0; height: 8px; border: 1px solid var(--joy-color-slider-edge); border-radius: 1px; background: var(--joy-color-button); }
-  .lab-range .ru-fill, .lab-range .ru-rail { left: 6px; width: calc(100% - 12px); }
-  /* The fill starts where the knob can first stand; its shadow covers the track's end before that. */
-  .lab-range .ru-fill { top: 7px; height: 6px; border-radius: 0; background: var(--joy-color-accent); box-shadow: -6px 0 0 var(--joy-color-accent); }
-  .lab-range .ru-knob { top: 3px; left: -7px; width: 14px; height: 14px; border: 2px solid var(--joy-color-slider-edge); border-radius: 50%; background: var(--joy-color-accent); }
-  .lab-range .ru-track:hover .ru-knob { background: var(--joy-color-accent-hover); }
-  .lab-range .ru-value { display: none; }
+  .lab-range .ru-track {
+    position: relative;
+    flex: 1;
+    height: 20px;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    cursor: pointer;
+  }
 
-  .lab-color { flex: 0 0 30px; width: 30px; min-width: 30px; height: 30px; padding: 0; margin: 0; }
-  .lab-color > .ru-label { display: none; }
-  .lab-color .ru-swatch { width: 30px; height: 30px; min-width: 30px; padding: 0; border: 1px solid var(--joy-color-border); border-radius: 0; }
-  .lab-color .ru-chip { width: 28px; height: 28px; border-radius: 0; }
-  .lab-color .ru-swatch > .ru-value { display: none; }
-  .lab-seed { display: flex; gap: 6px; align-items: start; }
-  .lab-seed > .lab-number { flex: 1; }
+  .lab-range .ru-track::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    right: 0;
+    left: 0;
+    height: 8px;
+    border: 1px solid var(--joy-color-slider-edge);
+    border-radius: 1px;
+    background: var(--joy-color-button);
+  }
+
+  .lab-range .ru-fill,
+  .lab-range .ru-rail {
+    left: 6px;
+    width: calc(100% - 12px);
+  }
+
+  /* The fill starts where the knob can first stand; its shadow covers the track's end before that. */
+  .lab-range .ru-fill {
+    top: 7px;
+    height: 6px;
+    border-radius: 0;
+    background: var(--joy-color-accent);
+    box-shadow: -6px 0 0 var(--joy-color-accent);
+  }
+
+  .lab-range .ru-knob {
+    top: 3px;
+    left: -7px;
+    width: 14px;
+    height: 14px;
+    border: 2px solid var(--joy-color-slider-edge);
+    border-radius: 50%;
+    background: var(--joy-color-accent);
+  }
+
+  .lab-range .ru-track:hover .ru-knob {
+    background: var(--joy-color-accent-hover);
+  }
+
+  .lab-range .ru-value {
+    display: none;
+  }
+
+  .lab-color {
+    flex: 0 0 30px;
+    width: 30px;
+    min-width: 30px;
+    height: 30px;
+    padding: 0;
+    margin: 0;
+  }
+
+  .lab-color>.ru-label {
+    display: none;
+  }
+
+  .lab-color .ru-swatch {
+    width: 30px;
+    height: 30px;
+    min-width: 30px;
+    padding: 0;
+    border: 1px solid var(--joy-color-border);
+    border-radius: 0;
+  }
+
+  .lab-color .ru-chip {
+    width: 28px;
+    height: 28px;
+    border-radius: 0;
+  }
+
+  .lab-color .ru-swatch>.ru-value {
+    display: none;
+  }
+
+  .lab-seed {
+    display: flex;
+    gap: 6px;
+    align-items: start;
+  }
+
+  .lab-seed>.lab-number {
+    flex: 1;
+  }
 
   /* Menus shown as an icon; the label stays for screen readers. */
-  .icon-more .ru-menu-head { width: var(--joy-control); min-width: var(--joy-control); padding: 0; border-color: var(--joy-color-accent); background: transparent; color: var(--joy-color-accent); justify-content: center; }
-  .icon-more .ru-menu-head > * { display: none; }
-  .icon-more .ru-menu-head::before { content: ""; width: 15px; height: 15px; background: currentColor; }
-  .icon-more .ru-menu-head:hover, .icon-more .ru-menu.open > .ru-menu-head { background: var(--joy-color-accent); color: var(--joy-color-on-accent); }
-  .icon-more .ru-menu-head::before { mask: url("more.svg") center / contain no-repeat; }
+  .icon-more .ru-menu-head {
+    width: var(--joy-control);
+    min-width: var(--joy-control);
+    padding: 0;
+    border-color: var(--joy-color-accent);
+    background: transparent;
+    color: var(--joy-color-accent);
+    justify-content: center;
+  }
+
+  .icon-more .ru-menu-head>* {
+    display: none;
+  }
+
+  .icon-more .ru-menu-head::before {
+    content: "";
+    width: 15px;
+    height: 15px;
+    background: currentColor;
+  }
+
+  .icon-more .ru-menu-head:hover,
+  .icon-more .ru-menu.open>.ru-menu-head {
+    background: var(--joy-color-accent);
+    color: var(--joy-color-on-accent);
+  }
+
+  .icon-more .ru-menu-head::before {
+    mask: url("more.svg") center / contain no-repeat;
+  }
+
   /* While a menu is open, a press anywhere else closes it, the viewport included. */
-  &:has(.ru-menu.open)::after, &:has(.joy-popover.open)::after { content: ""; position: absolute; inset: 0; pointer-events: auto; z-index: 30; }
+  &:has(.ru-menu.open)::after,
+  &:has(.joy-popover.open)::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: auto;
+    z-index: 30;
+  }
 }

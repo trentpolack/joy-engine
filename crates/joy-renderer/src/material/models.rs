@@ -45,6 +45,10 @@ const UNLIT_SOURCE: &str = include_str!("../shaders/models/unlit.wgsl");
 /// Index of a registered model in the renderer's registry.
 pub(crate) type ModelId = usize;
 
+/// Stencil values are eight bits and zero marks pixels no deferred surface covers, so models past this registry index
+/// shade forward.
+const MAX_DEFERRED_MODEL: ModelId = 254;
+
 /// Registry index of the built-in lit model, which draws transient opaque triangles.
 pub(crate) const LIT_MODEL_ID: ModelId = 0;
 
@@ -183,18 +187,23 @@ impl ShadingModels {
         self.models.len()
     }
 
-    /// Whether `material`, drawn with model `id`, can shade deferred: its model implements the deferred functions, and
-    /// for layered materials, the G-buffer holds every feature the layer uses ([`layer_fits_gbuffer`]).
-    pub(crate) fn deferred_material(&self, id: ModelId, material: &MaterialAsset) -> bool {
-        let model = &self.models[id];
-        if !model.deferred || material.material().alpha_mode == AlphaMode::Blend {
-            return false;
+    /// First reason the G-buffer cannot represent this material. The cache uses this same decision for routing
+    /// and diagnostics, so the panel cannot disagree with the pass that draws the material.
+    pub(crate) fn forward_reason(&self, id: ModelId, material: &MaterialAsset) -> Option<&'static str> {
+        let model = self.get(id);
+        if material.material().alpha_mode == AlphaMode::Blend {
+            return Some("Alpha blending");
         }
-        match model.packing {
-            Packing::Layered => material.surface_layer().is_none_or(layer_fits_gbuffer),
-            Packing::Lit | Packing::Custom => true,
-            Packing::Unlit => false,
+        if model.packing == Packing::Unlit {
+            return Some("Unlit surfaces need no lighting pass");
         }
+        if !model.deferred {
+            return Some("Shader has no deferred implementation");
+        }
+        if id > MAX_DEFERRED_MODEL {
+            return Some("No stencil slot for this model");
+        }
+        material.surface_layer().and_then(layer_forward_reason)
     }
 
     /// The material's `MaterialParameters` for model `id`: the coverage header, then the model's parameters.
@@ -249,10 +258,8 @@ impl ShadingModels {
     }
 }
 
-/// Whether the layered model's G-buffer encoding holds everything `layer` uses: a gray F90, no thin film, a coat (if
-/// any) that is untinted with the default F0, and at most one of haze, fuzz, and coat (see `materialEncode` in
-/// `layered.wgsl`). Other layers shade forward.
-pub(crate) fn layer_fits_gbuffer(layer: &joy_render_types::SurfaceLayer) -> bool {
+/// The layered G-buffer has a scalar F90 and room for only one optional lobe.
+fn layer_forward_reason(layer: &joy_render_types::SurfaceLayer) -> Option<&'static str> {
     const TOLERANCE: f32 = 0.001;
     let [red, green, blue] = layer.f90.rgb_array();
     let gray_f90 = (red - green).abs() < TOLERANCE && (green - blue).abs() < TOLERANCE;
@@ -261,14 +268,25 @@ pub(crate) fn layer_fits_gbuffer(layer: &joy_render_types::SurfaceLayer) -> bool
     let fuzz =
         layer.fuzz.is_some_and(|fuzz| fuzz.amount > 0.0 && fuzz.color.rgb_array().iter().any(|channel| *channel > 0.0));
     let coat = layer.coat.filter(|coat| coat.weight > 0.0);
-    let plain_coat = coat.is_none_or(|coat| {
+    if !gray_f90 {
+        return Some("G-buffer needs grayscale F90");
+    }
+    if film {
+        return Some("Thin film is outside the G-buffer layout");
+    }
+    if let Some(coat) = coat {
         let [tint_red, tint_green, tint_blue] = coat.tint.rgb_array();
         let untinted = [tint_red, tint_green, tint_blue].iter().all(|channel| (channel - 1.0).abs() < TOLERANCE);
-        untinted && (coat.f0 - joy_render_types::material::DIELECTRIC_F0).abs() < TOLERANCE
-    });
+        if !untinted {
+            return Some("G-buffer cannot store a tinted coat");
+        }
+        if (coat.f0 - joy_render_types::material::DIELECTRIC_F0).abs() >= TOLERANCE {
+            return Some("G-buffer requires default coat F0");
+        }
+    }
 
     let lobes = usize::from(haze) + usize::from(fuzz) + usize::from(coat.is_some());
-    gray_f90 && !film && plain_coat && lobes <= 1
+    (lobes > 1).then_some("G-buffer fits only one of haze, fuzz, or coat")
 }
 
 /// The `vec4f` parameters of a layered material, after the coverage header (`MaterialParameters` in `layered.wgsl`).

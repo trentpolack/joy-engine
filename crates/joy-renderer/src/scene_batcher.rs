@@ -46,10 +46,6 @@ use crate::scene::{
     SceneProxies,
 };
 
-/// Stencil values are eight bits and zero marks pixels no deferred surface covers, so models past this registry index
-/// shade forward.
-pub(crate) const MAX_DEFERRED_MODEL: ModelId = 254;
-
 /// Distances along the camera's forward axis, for ordering opaque batches front to back and transparency back to front.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct ViewDepth {
@@ -226,7 +222,7 @@ impl SceneBatcher {
                     self.pending.push(PendingDraw {
                         key: (model, material.id(), instance.asset.id(), submesh_index),
                         masked: material.masks(),
-                        deferred: materials.deferred(material.id()) && model <= MAX_DEFERRED_MODEL,
+                        deferred: materials.deferred(material.id()),
                         indices: submesh.indices.clone(),
                         record,
                         depth: nearest_depth,
