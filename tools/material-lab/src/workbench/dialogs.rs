@@ -3,14 +3,18 @@
 
 //! The workbench's small dialogs: what an import changed, and the keys and gestures.
 
-use crate::workbench::editor::MaterialEditor;
+use crate::workbench::editor::{
+    EXPORT_SHORTCUT,
+    MaterialEditor,
+};
 use joy_engine::development::graph_editor::pan_modifier_label;
 use joy_engine::development::page::{
     self,
     Action,
+    HistoryStep,
     PageUi,
+    Shortcut,
 };
-use joy_engine::egui::os::OperatingSystem;
 use joy_engine::node_graph::GraphIssue;
 
 /// What an import changed: where the document came from, and each place the result can differ.
@@ -44,11 +48,16 @@ impl MaterialEditor {
     }
 
     /// The keys and gestures, while asked for.
-    pub(super) fn build_shortcuts_dialog(&mut self, ui: &mut PageUi<'_>, system: OperatingSystem) {
+    pub(super) fn build_shortcuts_dialog(&mut self, ui: &mut PageUi<'_>) {
         if !self.show_shortcuts {
             return;
         }
-        let pan = pan_modifier_label(system);
+        let pan = pan_modifier_label();
+        let keys = |shortcuts: &[Shortcut]| shortcuts.iter().map(Shortcut::to_string).collect::<Vec<_>>().join(" · ");
+        let clipboard = keys(&["d", "c", "v"].map(Shortcut::command));
+        let history = keys(&[HistoryStep::Undo, HistoryStep::Redo].map(HistoryStep::shortcut));
+        let files = keys(&[Shortcut::SAVE, Shortcut::OPEN, EXPORT_SHORTCUT]);
+        let scripts = format!("{} applies now; edits apply after a pause when they compile", Shortcut::RUN);
         let pan_and_zoom = format!("Middle- or right-drag, Space-drag, or {pan}-drag · wheel or pinch");
         let rows: [(&str, &str); 13] = [
             ("Start quickly", "Pick an example, or add a Surface (Bricks, Planks, Metal…) and stack Layers on it"),
@@ -58,12 +67,12 @@ impl MaterialEditor {
             ("Select", "Click, Shift-click, or drag a box"),
             ("Pan · zoom the graph", &pan_and_zoom),
             ("Preview a node", "Select it (Follow selection), or P to pin it"),
-            ("Duplicate · copy · paste", "Ctrl/Cmd+D · Ctrl/Cmd+C · Ctrl/Cmd+V"),
+            ("Duplicate · copy · paste", &clipboard),
             ("Delete", "Delete or Backspace"),
-            ("Undo · redo", "Ctrl/Cmd+Z · Shift+Ctrl/Cmd+Z"),
-            ("Save · open · export", "Ctrl/Cmd+S · Ctrl/Cmd+O · Ctrl/Cmd+E"),
+            ("Undo · redo", &history),
+            ("Save · open · export", &files),
             ("Preview", "Drag to orbit, Shift-drag to turn the lighting, scroll to zoom, double-click or 0 to reset"),
-            ("Scripts", "Ctrl/Cmd+Enter applies now; edits apply after a pause when they compile"),
+            ("Scripts", &scripts),
         ];
         let mut open = true;
         let closed = page::dialog(ui, "material-shortcuts", "Shortcuts", &mut open, |ui| {

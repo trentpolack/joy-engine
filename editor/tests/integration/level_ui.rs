@@ -8,7 +8,10 @@
 use joy_editor::level::constants::LevelTool;
 use joy_editor::workspace::main::TabContent;
 use joy_editor::workspace::tool_bridge::ToolRegistry;
-use joy_engine::egui;
+use joy_engine::game_ui::{
+    PageButton,
+    PageModifiers,
+};
 use joy_engine::gameplay::parse_level;
 use joy_engine::math::Vec2;
 
@@ -16,6 +19,7 @@ use crate::support::{
     Driver,
     TempFolder,
     editor,
+    status,
     ui_shell,
 };
 
@@ -30,7 +34,7 @@ fn level_workspace() -> TempFolder {
 }
 
 fn level(driver: &mut Driver) -> &mut joy_editor::level::LevelEditor {
-    match &mut driver.editor.workspace_mut().active_tab_mut().unwrap().content {
+    match &mut driver.app.workspace_mut().active_tab_mut().unwrap().content {
         TabContent::Level(level) => level,
         _ => panic!("level tab"),
     }
@@ -43,12 +47,12 @@ fn authoring_selection_moves_inspector_edits_history_and_saves_through_the_ui() 
     };
     let workspace = level_workspace();
     let file = "projects/demo/assets/track.joylevel";
-    let mut driver = Driver::start(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
+    let mut driver = Driver::with_shell(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
     driver.click("row:assets/track.joylevel");
-    let viewport = driver.editor.control("viewport").unwrap();
+    let viewport = driver.app.control("viewport").unwrap();
     assert!(viewport.width() > 400.0 && viewport.height() > 300.0, "the viewport has a usable authoring area");
-    let outliner = driver.editor.control("outliner").unwrap();
-    let inspector_heading = driver.editor.control("viewport").unwrap().max.x;
+    let outliner = driver.app.control("outliner").unwrap();
+    let inspector_heading = driver.app.control("viewport").unwrap().max.x;
     assert!(
         outliner.max.x <= viewport.min.x + 1.0 && inspector_heading < 1440.0,
         "outliner and inspector flank the viewport"
@@ -59,7 +63,7 @@ fn authoring_selection_moves_inspector_edits_history_and_saves_through_the_ui() 
     driver.click("add-primitive");
     driver.click("add-box");
     assert_eq!(level(&mut driver).document().level().entities.len(), 1);
-    assert_eq!(driver.editor.page().text("entity-count").as_deref(), Some("1 entity"));
+    assert_eq!(driver.app.page().text("entity-count").as_deref(), Some("1 entity"));
     driver.fill("EntityName", "Authored obstacle");
     driver.fill("position-0", "3");
     driver.fill("scale-0", "3");
@@ -83,14 +87,15 @@ fn authoring_selection_moves_inspector_edits_history_and_saves_through_the_ui() 
     driver.click("focus");
     level(&mut driver).select(None);
     driver.frames(2);
-    driver.click_at(driver.center("viewport"));
+    let at = driver.center("viewport");
+    driver.click_at(at);
     assert_eq!(level(&mut driver).selected().map(|entity| entity.name.clone()).as_deref(), Some("Authored obstacle"));
     driver.capture("level-selected");
 
     // MOVE: a ground click moves horizontally to a snapped point and keeps the height.
     driver.click("move-mode");
     assert_eq!(level(&mut driver).viewport.tool, LevelTool::Move);
-    let viewport = driver.editor.control("viewport").unwrap();
+    let viewport = driver.app.control("viewport").unwrap();
     driver.click_at(Vec2::new(viewport.min.x + (viewport.width() * 0.35), viewport.min.y + (viewport.height() * 0.65)));
     let moved = level(&mut driver).selected().unwrap().transform.position;
     assert!(moved.x.fract() == 0.0 && moved.z.fract() == 0.0 && moved.x.abs() < 100.0, "{moved}");
@@ -102,7 +107,7 @@ fn authoring_selection_moves_inspector_edits_history_and_saves_through_the_ui() 
     let origin = moved;
     let undo_before = level(&mut driver).document().can_undo();
     let start = tip + Vec2::new(-6.0, 0.0);
-    driver.drag(start, start + Vec2::new(160.0, 0.0), 0);
+    driver.drag(start, start + Vec2::new(160.0, 0.0), PageButton::Primary);
     let dragged = level(&mut driver).selected().unwrap().transform.position;
     assert!(dragged.x != origin.x && dragged.x.fract() == 0.0, "{origin} -> {dragged}");
     assert_eq!((dragged.y, dragged.z), (origin.y, origin.z));
@@ -115,16 +120,16 @@ fn authoring_selection_moves_inspector_edits_history_and_saves_through_the_ui() 
     // A focused field commits on save; invalid input blocks saving and selection changes.
     driver.click("select-mode");
     driver.type_into("position-2", "2");
-    driver.press("KeyS", egui::Modifiers::COMMAND);
+    driver.command("KeyS");
     let saved = parse_level(&workspace.read(file)).unwrap();
     assert_eq!(saved.entities.len(), 2);
     assert_eq!(saved.entities[0].transform.position.z, 2.0);
-    assert_eq!(driver.status(), "Saved assets/track.joylevel");
+    assert_eq!(status(&driver), "Saved assets/track.joylevel");
 
     driver.type_into("scale-1", "not a number");
-    driver.press("Tab", egui::Modifiers::NONE);
-    driver.press("KeyS", egui::Modifiers::COMMAND);
-    assert!(driver.status().contains("Enter a finite number."), "{}", driver.status());
+    driver.press("Tab", PageModifiers::NONE);
+    driver.command("KeyS");
+    assert!(status(&driver).contains("Enter a finite number."), "{}", status(&driver));
     assert_eq!(parse_level(&workspace.read(file)).unwrap(), saved, "invalid input never reaches the file");
     let second = level(&mut driver).document().level().entities[1].id.clone();
     driver.click(&format!("entity:{second}"));
@@ -134,7 +139,7 @@ fn authoring_selection_moves_inspector_edits_history_and_saves_through_the_ui() 
         "invalid input blocks selection changes"
     );
     driver.fill("scale-1", "2");
-    driver.press("KeyS", egui::Modifiers::COMMAND);
+    driver.command("KeyS");
     assert_eq!(parse_level(&workspace.read(file)).unwrap().entities[0].transform.scale.y, 2.0);
 }
 
@@ -144,19 +149,19 @@ fn components_and_camera_controls_work_through_the_ui() {
         return;
     };
     let workspace = level_workspace();
-    let mut driver = Driver::start(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
+    let mut driver = Driver::with_shell(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
     driver.click("row:assets/track.joylevel");
     driver.click("add-primitive");
     driver.click("add-light");
-    assert!(driver.has("group:light"));
+    assert!(driver.is_shown("group:light"));
     // Component fields follow the transform and may start below the inspector's fold.
     let inspector = driver.center("inspector");
-    driver.scroll(inspector, Vec2::new(0.0, -2000.0));
+    driver.scroll(inspector, Vec2::new(0.0, 2000.0));
     driver.fill("property:light.range", "0");
     assert!(level(&mut driver).selected_issues().iter().any(|issue| issue.component == "light"));
-    assert!(driver.has("issue:light:0"));
+    assert!(driver.is_shown("issue:light:0"));
     // The light group sits below the transform; scroll the inspector to reach its remove button.
-    driver.scroll(inspector, Vec2::new(0.0, -2000.0));
+    driver.scroll(inspector, Vec2::new(0.0, 2000.0));
     driver.click("remove:light");
     assert!(!level(&mut driver).selected().unwrap().components.contains_key("light"));
     driver.click("more-actions");
@@ -166,46 +171,46 @@ fn components_and_camera_controls_work_through_the_ui() {
     // Camera: wheel zoom, F frame, 0 reset, Shift drag pan, drag orbit.
     let center = driver.center("viewport");
     let distance = level(&mut driver).viewport.camera.distance;
-    driver.scroll(center, Vec2::new(0.0, -120.0));
+    driver.scroll(center, Vec2::new(0.0, 120.0));
     driver.frames(2);
     assert!(level(&mut driver).viewport.camera.distance > distance, "scrolling down zooms out");
     let yaw = level(&mut driver).viewport.camera.yaw;
-    driver.drag(center, center + Vec2::new(80.0, 0.0), 0);
+    driver.drag(center, center + Vec2::new(80.0, 0.0), PageButton::Primary);
     assert!(level(&mut driver).viewport.camera.yaw < yaw, "dragging orbits");
     let target = level(&mut driver).viewport.camera.target;
-    driver.drag(center, center + Vec2::new(0.0, 60.0), 2);
+    driver.drag(center, center + Vec2::new(0.0, 60.0), PageButton::Secondary);
     assert_ne!(level(&mut driver).viewport.camera.target, target, "secondary drag pans");
     driver.click_at(center + Vec2::new(150.0, 120.0));
-    driver.press("Digit0", egui::Modifiers::NONE);
+    driver.press("Digit0", PageModifiers::NONE);
     assert_eq!(level(&mut driver).viewport.camera.distance, 26.0, "0 resets the camera");
-    driver.press("KeyF", egui::Modifiers::NONE);
+    driver.press("KeyF", PageModifiers::NONE);
     assert!(level(&mut driver).viewport.camera.distance >= 6.0);
     driver.click("view-settings");
     driver.click("grid-toggle");
     assert!(!level(&mut driver).viewport.show_grid);
 }
 
-/// The component source is egui's editor in a space the inspector leaves, which shows and takes input through it.
+/// The component source is a script editor inside the inspector, with its own scrolling.
 #[test]
 fn the_component_source_is_edited_in_the_inspector() {
     let Some(shell) = ui_shell() else {
         return;
     };
     let workspace = level_workspace();
-    let mut driver = Driver::start(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
+    let mut driver = Driver::with_shell(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
     driver.click("row:assets/track.joylevel");
     driver.click("add-primitive");
     driver.click("add-box");
     let inspector = driver.center("inspector");
-    driver.scroll(inspector, Vec2::new(0.0, -4000.0));
+    driver.scroll(inspector, Vec2::new(0.0, 4000.0));
     driver.click("advanced-source");
     driver.frames(20);
-    driver.scroll(inspector, Vec2::new(0.0, -4000.0));
+    driver.scroll(inspector, Vec2::new(0.0, 4000.0));
     driver.capture("component-source");
 
     let before = level(&mut driver).components_source.clone();
     driver.click("components");
-    driver.press("Enter", egui::Modifiers::NONE);
+    driver.press("Enter", PageModifiers::NONE);
     assert_ne!(level(&mut driver).components_source, before, "the source takes the pointer and the keyboard");
 }
 
@@ -216,13 +221,13 @@ fn the_viewport_renders_primitives_and_the_editor_grid() {
     };
     let workspace = level_workspace();
     workspace.write("projects/demo/assets/track.joylevel", &crate::support::level_text("Track"));
-    let mut driver = Driver::start(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
+    let mut driver = Driver::with_shell(shell, editor(&workspace.root, None, ToolRegistry::new(), Some("demo")));
     driver.click("row:assets/track.joylevel");
     driver.frames(3);
     assert_eq!(level(&mut driver).viewport.instance_count(), 1);
     assert!(level(&mut driver).viewport.grid_spacing().is_some_and(|spacing| spacing > 0.0));
     let pixels = driver.shell.capture().unwrap();
-    let viewport = driver.editor.control("viewport").unwrap();
+    let viewport = driver.app.control("viewport").unwrap();
     let sample = |x: f32, y: f32| {
         let offset = (((y as u32) * crate::support::WIDTH) + (x as u32)) as usize * 4;
         [pixels[offset], pixels[offset + 1], pixels[offset + 2]]

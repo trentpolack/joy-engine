@@ -5,7 +5,10 @@
 //! shows, its attribute domains and columns, element locations for picking, paging, the selection, and attribute
 //! visualization colors. This model stays independent of the inspector UI; the script owns every edit.
 
-use joy_engine::core::format_number;
+use joy_engine::core::{
+    format_number,
+    group_thousands,
+};
 use joy_engine::form::{
     AttributeColumn as RealizedColumn,
     GeometryData,
@@ -457,7 +460,7 @@ impl OutputInspection {
         }
         format!(
             "{} {} · {} attributes",
-            crate::session::group_thousands(self.total()),
+            group_thousands(self.total() as u64),
             self.domain.name(),
             self.attributes().len()
         )

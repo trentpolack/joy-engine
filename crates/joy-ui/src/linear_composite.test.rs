@@ -53,9 +53,9 @@ fn ui_lands_on_sdr_white_and_blends_over_the_scene() {
     let opaque = composite_over(&gpu, sdr_white_level, white, scene);
     assert!((opaque - sdr_white_level).abs() < 0.01, "opaque UI white is {opaque}");
 
-    // The intermediate stores gamma-space RGB, as egui paints it, without hardware sRGB conversion.
+    // The intermediate stores gamma-space RGB, as pages paint it, without hardware sRGB conversion.
     // Half-bright linear gray therefore needs encoding before it reaches the composite.
-    let encoded_gray = f64::from(egui::ecolor::gamma_from_linear(0.5));
+    let encoded_gray = joy_core::color::linear_to_srgb(0.5);
     let gray = wgpu::Color {
         r: encoded_gray,
         g: encoded_gray,
@@ -69,7 +69,7 @@ fn ui_lands_on_sdr_white_and_blends_over_the_scene() {
         "opaque gray composites to {opaque_gray}, expected {expected_gray}"
     );
 
-    // egui premultiplies encoded RGB. At half coverage, this gray contributes quarter-bright linear light.
+    // Pages premultiply encoded RGB. At half coverage, this gray contributes quarter-bright linear light.
     let translucent = wgpu::Color {
         r: encoded_gray * 0.5,
         g: encoded_gray * 0.5,

@@ -7,16 +7,15 @@
 //!
 //! The same app code runs as a native application (Windows, macOS, Linux) and in the browser through WebAssembly; the
 //! shell hides the differences (asynchronous browser startup, canvas sizing, WebGPU or WebGL 2 selection). Interfaces are
-//! pages (`game-ui`), and immediate-mode UI (egui) draws the development tools, with [`theme`] colors.
+//! pages (`game-ui`), and editors take their colors from [`theme`].
 //! [`save_text_file`] and [`save_binary_file`] hand generated exports to the player (a browser download or a file in
 //! the working directory), [`Stopwatch`] times CPU work on every target, and [`AssetFetcher`] streams asset files
 //! without blocking a frame (a worker thread natively, HTTP fetches in browsers).
 //!
 //! [`GameAssets`] ([`game_assets!`](crate::game_assets)) embeds a game's authored text assets for browser and release
 //! builds and hot reloads them from the project folder in native development builds, warning once about files read
-//! from disk that the build does not embed. [`DevTools`] is the development overlay each [`Frame`] carries; builds
-//! without the `devtools` feature get an inert one, and [`development_dock_height`] reports the room the development
-//! dock takes (zero there).
+//! from disk that the build does not embed. [`DevTools`] is the development tools each [`Frame`] carries; builds
+//! without the `devtools` feature get inert ones, whose dock takes no room.
 //!
 //! This module gathers the platform crates apps use: the shell, frame phases, and clocks from `joy-app`; input and
 //! gamepads from `joy-input`; sound from `joy-audio`; storage, save slots, and exports from `joy-storage`; and the
@@ -42,7 +41,6 @@ pub use joy_app::{
     ShellOptions,
     StartContext,
     Stopwatch,
-    development_dock_height,
     launch_parameter,
     run,
     unix_time_milliseconds,
@@ -53,6 +51,11 @@ pub use joy_app::{
     HeadlessOptions,
     HeadlessShell,
     region_mean_color,
+};
+#[cfg(all(feature = "game-ui", not(target_arch = "wasm32")))]
+pub use joy_app::{
+    PageDriver,
+    command_modifiers,
 };
 pub use joy_audio::synth;
 pub use joy_audio::{
@@ -79,6 +82,7 @@ pub use joy_input::{
     InputError,
     InputManager,
     InputMap,
+    KeyModifiers,
     PRESS_THRESHOLD,
     PointerState,
     STICK_DIRECTION_THRESHOLD,
@@ -107,5 +111,4 @@ pub use joy_storage::{
 pub use joy_ui::{
     Viewport,
     theme,
-    ui_layout,
 };

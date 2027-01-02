@@ -18,9 +18,9 @@ use crate::settings::{
     format_tile_length,
 };
 use crate::workbench::editor::MaterialEditor;
-use crate::workbench::title_menu;
 use joy_engine::development::graph_editor::param_row;
 use joy_engine::development::page::{
+    self,
     PageFields,
     PageNumber,
     PageSeed,
@@ -93,12 +93,12 @@ fn resolution_rows(ui: &mut PageUi<'_>, settings: &mut MaterialSettings) {
                 2048 fits smoother materials.";
     let name = "export-resolution-setting";
     param_row(ui, name, "Export resolution", Some(help), |ui| {
-        title_menu(ui, name, &mut settings.resolution, &RESOLUTIONS, title);
+        page::choose(ui, name, &mut settings.resolution, &RESOLUTIONS, title);
     });
     let help = "Texels per side while editing (never more than the export resolution).";
     let name = "preview-resolution-setting";
     param_row(ui, name, "Preview resolution", Some(help), |ui| {
-        title_menu(ui, name, &mut settings.preview_resolution, &PREVIEW_RESOLUTIONS, title);
+        page::choose(ui, name, &mut settings.preview_resolution, &PREVIEW_RESOLUTIONS, title);
     });
 }
 

@@ -3,19 +3,11 @@
 
 /* MATERIAL LAB: its own window's header and project bar, and the panes it shows there and in Joy Editor's tabs. */
 
-/* The window around the workbench. */
-.material-header { display: flex; align-items: center; gap: 6px; flex: none; height: 58px; padding: 0 16px; background: var(--joy-color-header); border-bottom: 3px solid var(--joy-color-accent); }
-.material-title { color: var(--joy-color-accent); font: 400 28px/1 var(--joy-type-display); letter-spacing: -1.2px; white-space: nowrap; }
-.material-version { margin: 0 12px 8px 2px; padding: 4px 5px; border: 1px solid var(--joy-color-accent); color: var(--joy-color-accent); font: 10px/1 var(--joy-type-code); }
-.material-header > .joy-button, .material-header .ru-menu-head, .material-header .joy-popover > .joy-button { text-transform: uppercase; font-size: 12px; font-weight: 700; letter-spacing: 0.2px; }
-.material-header > .joy-button, .material-header .joy-popover > .joy-button, .material-header .ru-menu-head { min-height: 32px; }
-.material-project { display: flex; align-items: center; gap: 10px; flex: none; height: 46px; padding: 0 16px; background: var(--joy-color-surface); border-bottom: 1px solid var(--joy-color-line); }
-.material-marker { flex: none; width: 7px; height: 7px; background: var(--joy-color-accent); }
+/* The project bar of the tool's own window. */
 .material-name .ru-input { font-size: 13px; font-weight: 700; }
-.material-project .material-name { flex: 0 1 250px; }
-.material-unsaved { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--joy-color-accent-hover); pointer-events: auto; }
-.material-project .caption { color: var(--joy-color-text); }
-.material-project .joy-select { width: 210px; }
+.project-bar .material-name { flex: 0 1 250px; }
+.project-bar > .caption { color: var(--joy-color-text); }
+.project-bar > .joy-select { width: 210px; }
 
 /* The workbench. Headings and toolbars are bars, because the panes under them leave room for the graph and the
    preview to show through. */
@@ -25,9 +17,6 @@
 .material-gestures { color: var(--joy-color-muted); font: 10px/1 var(--joy-type-code); letter-spacing: 0.4px; text-transform: uppercase; white-space: nowrap; }
 .pane-right:has(> .material-side) { background: transparent; pointer-events: none; }
 .material-side { display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
-.material-splitter { cursor: row-resize; }
-
-.material-lab .lab-seed > .lab-number, .material-tile-size > .lab-number { grid-template-columns: minmax(0, 1fr); }
 
 /* The preview. */
 .material-preview { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden; }
@@ -39,14 +28,19 @@
 .material-toolbar > .joy-select:nth-child(3) { flex-grow: 2; }
 .material-displace { flex: none; }
 .material-stage { position: relative; display: flex; flex: 1; min-height: 0; }
+.material-flat, .material-flat > i { position: absolute; inset: 0; }
+.material-flat { overflow: hidden; background-color: #101722; }
+.material-flat.checkered { background-color: #26374d; background-image: conic-gradient(#6f7c8f 25%, transparent 0 50%, #6f7c8f 0 75%, transparent 0); background-size: 16px 16px; }
+.material-flat > .material-flat-tiling { inset: auto; box-shadow: 0 0 0 10000px rgba(20, 27, 37, 0.75); }
+.material-flat > .material-flat-edges { --material-edge: color-mix(in srgb, var(--joy-color-accent) 60%, transparent); background-image: linear-gradient(to right, var(--material-edge) 1px, transparent 1px), linear-gradient(var(--material-edge) 1px, transparent 1px); }
 .material-note { position: absolute; max-width: calc(100% - 20px); padding: 4px 7px; overflow: hidden; background: rgba(8, 12, 17, 0.72); color: #b7c2d0; font: 10px/1.2 var(--joy-type-code); letter-spacing: 0.3px; text-overflow: ellipsis; text-transform: uppercase; white-space: nowrap; }
 .material-note--caption { left: 10px; top: 10px; }
 .material-note--hint { right: 10px; bottom: 10px; }
 .material-note--error { left: 10px; right: 10px; top: 45%; color: var(--joy-color-danger); text-transform: none; white-space: normal; }
 .material-stage-busy { position: absolute; right: 12px; top: 12px; }
-.material-channels { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; flex: none; padding: 8px 12px 6px; border-top: 1px solid var(--joy-color-line); }
+.material-channels { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 6px; flex: none; padding: 8px 12px 6px; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
 .material-channel { display: flex; flex-direction: column; align-items: stretch; gap: 5px; min-width: 0; padding: 0; border: 0; background: transparent; color: var(--joy-color-muted); font: 600 10px/1.2 var(--joy-type-ui); text-align: center; text-transform: uppercase; cursor: pointer; }
-.material-channel-image { aspect-ratio: 1; border: 1px solid var(--joy-color-border); }
+.material-channel-image { aspect-ratio: 1; background-color: var(--joy-color-field); background-size: 100% 100%; border: 1px solid var(--joy-color-border); }
 .material-channel:hover, .material-channel.selected { color: var(--joy-color-accent-hover); }
 .material-channel:hover .material-channel-image, .material-channel.selected .material-channel-image { border: 2px solid var(--joy-color-accent); }
 .material-channel:focus-visible { outline: 1px solid var(--joy-color-accent); outline-offset: 2px; }

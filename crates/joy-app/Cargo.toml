@@ -33,12 +33,11 @@ log.workspace = true
 web-time.workspace = true
 wgpu.workspace = true
 winit.workspace = true
-egui.workspace = true
 
 [features]
-# The development overlay, console, and dock (`joy-devtools`). Without it the shell compiles no development UI and
-# `DevTools` is an inert stand-in; the facade's `devtools` feature turns it on.
-devtools = ["dep:joy-devtools"]
+# The development tools (`joy-devtools`), whose page needs the same drawing and routing as game pages. Without it the
+# shell compiles no development UI and `DevTools` is an inert stand-in; the facade's `devtools` feature turns it on.
+devtools = ["dep:joy-devtools", "game-ui"]
 # The app's `game_page` hook and the layer that draws it. Without it `game_ui::GameUi` is an inert stand-in.
 game-ui = ["dep:joy-game-ui"]
 # Lua's WASI C runtime and browser Rust allocations share one heap.

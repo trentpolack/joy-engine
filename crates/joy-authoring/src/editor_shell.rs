@@ -4,6 +4,7 @@
 //! What every authoring host's chrome says the same way: a document's type glyph and tool name, how a status reads, and
 //! the saved theme. The chrome itself is built on the page (see [`page`](crate::page)).
 
+pub use joy_page_controls::StatusTone;
 use joy_storage::Storage;
 
 /// The short type glyph shown before a document's name in its tab (`F`, `M`, `FX`, `L`, `O`), from its file extension.
@@ -34,26 +35,13 @@ pub fn document_tool_name(path: &str) -> &'static str {
     }
 }
 
-/// How a status label reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StatusTone {
-    /// Everything is current (saved, preview up to date).
-    Good,
-    /// Something waits on the author (unsaved edits, a stale preview).
-    Pending,
-    /// Something needs attention (a disk conflict, a failed build).
-    Problem,
-    /// Informational.
-    Quiet,
-}
-
 /// Storage key of the editors' chosen palette (its name), shared by Joy Editor and the standalone tool editors.
 pub const THEME_STORAGE_KEY: &str = "joy.editor.theme";
 
-/// Apply the saved palette from `storage` (Joy when none is saved or storage is unavailable) and the editor look.
-/// Call once, during an editor's first UI pass.
-pub fn restore_theme(context: &egui::Context, storage: Option<&Storage>) {
+/// Draw with the saved palette from `storage`, or Joy when none is saved or storage is unavailable. Call once, before an
+/// editor's first page.
+pub fn restore_theme(storage: Option<&Storage>) {
     let saved = storage.and_then(|storage| storage.load(THEME_STORAGE_KEY).ok().flatten());
     let palette = saved.as_deref().and_then(joy_ui::theme::palette_named).unwrap_or(joy_ui::theme::palettes::JOY);
-    joy_ui::theme::set_palette(context, palette);
+    joy_ui::theme::set_palette(palette);
 }

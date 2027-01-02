@@ -12,7 +12,6 @@ use joy_engine::prelude::*;
 use joy_engine::rendering::ShiftedCamera;
 use joy_engine::runtime::{
     Stopwatch,
-    development_dock_height,
     launch_parameter,
 };
 
@@ -100,9 +99,8 @@ pub struct SdfCollisionsDemo {
     backend: &'static str,
     benchmark: Option<String>,
 
-    // The sidebar, and the height the development dock covered in the last frame, in logical pixels.
+    // The sidebar.
     hud: Hud,
-    dock_height: f32,
 }
 
 impl SdfCollisionsDemo {
@@ -136,7 +134,6 @@ impl SdfCollisionsDemo {
             backend: "starting",
             benchmark: None,
             hud: Hud::new()?,
-            dock_height: 0.0,
         })
     }
 
@@ -294,15 +291,11 @@ impl App for SdfCollisionsDemo {
             benchmark: self.benchmark.as_deref(),
         };
         self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
-        self.hud.publish(&view, self.dock_height);
+        self.hud.publish(&view, frame.dev_tools.dock_height());
         Ok(())
     }
 
     fn game_page(&mut self) -> Option<&mut GamePage> {
         Some(self.hud.page_mut())
-    }
-
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        self.dock_height = development_dock_height(context);
     }
 }

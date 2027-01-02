@@ -23,6 +23,3 @@ pub const CONTENT_BROWSER_MAXIMUM_WIDTH: f32 = 600.0;
 
 /// Content Browser width before the author resizes it.
 pub const CONTENT_BROWSER_DEFAULT_WIDTH: f32 = 220.0;
-
-/// Logical pixels one arrow-key press resizes a panel divider.
-pub const DIVIDER_KEY_STEP: f32 = 20.0;

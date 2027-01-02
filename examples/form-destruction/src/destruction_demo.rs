@@ -14,7 +14,6 @@
 
 use std::collections::HashSet;
 
-use joy_engine::development::dock;
 use joy_engine::game_ui::GamePage;
 use joy_engine::physics::{
     ChunkDamageState,
@@ -25,10 +24,7 @@ use joy_engine::physics::{
 };
 use joy_engine::prelude::*;
 use joy_engine::rendering::screen_ray;
-use joy_engine::runtime::{
-    Stopwatch,
-    development_dock_height,
-};
+use joy_engine::runtime::Stopwatch;
 
 use super::config::destruction_config::{
     CHARGE,
@@ -163,8 +159,6 @@ pub struct FormDestructionDemo {
 
     hud: HudState,
     interface: Hud,
-    /// The height the development dock covered in the last frame, in logical pixels.
-    dock_height: f32,
 }
 
 impl FormDestructionDemo {
@@ -208,7 +202,6 @@ impl FormDestructionDemo {
             tool: Tool::Strike,
             config_open: false,
             interface: Hud::new()?,
-            dock_height: 0.0,
             detached_chunks: Vec::new(),
             overloaded_chunks: Vec::new(),
             reset_history: false,
@@ -653,7 +646,8 @@ impl App for FormDestructionDemo {
             impact_debug: self.impact_debug.enabled(),
         };
         self.interface.poll_reload(f64::from(frame.time.elapsed_seconds));
-        self.interface.publish(&self.hud, settings, self.dock_height);
+        frame.dev_tools.set_bottom_inset(FOOTER_HEIGHT);
+        self.interface.publish(&self.hud, settings, frame.dev_tools.dock_height());
         Ok(())
     }
 
@@ -701,11 +695,6 @@ impl App for FormDestructionDemo {
 
     fn game_page(&mut self) -> Option<&mut GamePage> {
         Some(self.interface.page_mut())
-    }
-
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        self.dock_height = development_dock_height(context);
-        dock::set_bottom_inset(context, FOOTER_HEIGHT);
     }
 }
 

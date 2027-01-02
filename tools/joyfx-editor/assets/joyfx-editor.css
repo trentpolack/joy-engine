@@ -6,16 +6,15 @@
 
 .joyfx { display: flex; flex-direction: column; flex: 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }
 
-/* Standalone header, project bar, and footer. */
-.joyfx-header { display: flex; align-items: center; gap: 8px; flex: none; height: 76px; padding: 0 28px; border-bottom: 6px solid var(--joy-color-accent); background: var(--joy-color-header); }
-.joyfx-header > .joy-button, .joyfx-header .joy-menu .ru-menu-head { min-height: 36px; padding: 0 16px; font-size: 12px; font-weight: 700; }
-.joyfx-title { flex: none; color: var(--joy-color-accent); font: 400 34px/1 var(--joy-type-display); letter-spacing: -1.4px; white-space: nowrap; }
-.joyfx-version { align-self: flex-start; flex: none; margin: 14px 0 0 2px; padding: 3px 6px; border: 1px solid var(--joy-color-slider-edge); color: var(--joy-color-accent); font-size: 10px; line-height: 1.2; }
+/* Standalone header, project bar, and footer, roomier than the other tools'. */
+.joyfx > .tool-header { gap: 8px; height: 76px; padding: 0 28px; border-bottom-width: 6px; }
+.joyfx > .tool-header .tool-title { font-size: 34px; letter-spacing: -1.4px; }
+.joyfx > .tool-header .tool-version { margin: 14px 0 0 2px; }
+.joyfx > .tool-header .joy-button, .joyfx > .tool-header .ru-menu-head { min-height: 36px; padding: 0 16px; text-transform: none; }
 .joyfx-export { flex-direction: row-reverse; }
 
-.joyfx-project { display: flex; align-items: center; gap: 10px; flex: none; height: 50px; padding: 0 28px; border-bottom: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
-.joyfx.hosted > .joyfx-project { height: 42px; padding: 0 12px; }
-.joyfx-project-dot { flex: none; width: 7px; height: 7px; background: var(--joy-color-accent); }
+.joyfx > .project-bar { height: 50px; padding: 0 28px; background: var(--joy-color-panel); }
+.joyfx.hosted > .project-bar { height: 42px; padding: 0 12px; }
 .joyfx-asset-name { display: flex; flex: 0 1 210px; min-width: 120px; }
 .joyfx-asset-name .ru-input { font-size: 13px; font-weight: 700; }
 .joyfx-format { flex: none; letter-spacing: 1px; white-space: nowrap; }
@@ -35,7 +34,7 @@
 .joyfx-stack-heading { display: flex; align-items: center; gap: 8px; padding: 8px 14px; }
 .joyfx-stack-heading .code { letter-spacing: 1px; }
 .joyfx-stack-heading .joy-button, .joyfx-emitter-actions .joy-button { min-height: 26px; padding: 0 10px; }
-.joyfx-emitters { max-height: 152px; overflow-y: auto; border-block: 1px solid var(--joy-color-line); scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-emitters { max-height: 152px; overflow-y: auto; border-block: 1px solid var(--joy-color-line); }
 .joyfx-emitter { display: flex; align-items: center; gap: 12px; width: 100%; height: 30px; padding: 0 14px 0 18px; border: 0; border-left: 3px solid transparent; border-bottom: 1px solid var(--joy-color-line); border-radius: 0; background: transparent; color: var(--joy-color-text); font: 600 12px/1 var(--joy-type-ui); text-align: left; cursor: pointer; }
 .joyfx-emitter:last-child { border-bottom: 0; }
 .joyfx-emitter:hover { background: var(--joy-color-surface); }
@@ -67,8 +66,6 @@
 .joyfx-field.wide { grid-column: 1 / -1; }
 .joyfx-field > .joy-text { flex: none; }
 .joyfx-field .lab-number-value .ru-input { text-align: left; padding: 0 8px; }
-/* Numbers without a default have no reset button to leave room for. */
-.joyfx .lab-number.no-slider:not(:has(> .lab-reset)) { grid-template-columns: minmax(0, 1fr); }
 .joyfx-parameter > .lab-number:not(.no-slider) { grid-template-columns: minmax(24px, 1fr) 84px; }
 .joyfx .lab-components { align-items: start; }
 .joyfx-section { margin-top: 10px; padding-top: 14px; border-top: 1px solid var(--joy-color-line); color: var(--joy-color-cream); font-size: var(--joy-type-sm); font-weight: 700; letter-spacing: 0.6px; }
@@ -102,7 +99,7 @@
 .joyfx-viewport-hint.narrow { display: none; }
 .joyfx-viewport-error { position: absolute; left: 12px; right: 12px; top: 12px; padding: 10px 12px; border: 1px solid var(--joy-color-danger); background: var(--joy-color-field); color: var(--joy-color-danger); overflow-wrap: anywhere; }
 
-.joyfx-details { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-panel); scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-details { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; overflow-y: auto; border-top: 1px solid var(--joy-color-line); background: var(--joy-color-panel); }
 .joyfx-details > * { flex: none; }
 .joyfx-options { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 8px 14px 0; }
 .joyfx-options > .hint { font-size: var(--joy-type-sm); }
@@ -111,7 +108,7 @@
 .joyfx-custom-replay { display: flex; align-items: center; gap: 8px; }
 .joyfx-custom-replay .lab-number { width: 70px; }
 
-.joyfx-lanes { display: grid; grid-template-columns: fit-content(140px) minmax(0, 1fr); gap: 12px; margin: 10px 14px 0; padding-top: 8px; border-top: 1px solid var(--joy-color-line); max-height: 142px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-lanes { display: grid; grid-template-columns: fit-content(140px) minmax(0, 1fr); gap: 12px; margin: 10px 14px 0; padding-top: 8px; border-top: 1px solid var(--joy-color-line); max-height: 142px; overflow-y: auto; }
 .joyfx-lane-names { min-width: 0; }
 .joyfx-lane-name { height: 22px; overflow: hidden; color: var(--joy-color-muted); font-size: var(--joy-type-sm); line-height: 22px; text-overflow: ellipsis; white-space: nowrap; }
 .joyfx-lane-tracks { position: relative; }
@@ -138,7 +135,7 @@
 .joyfx-statistics { display: flex; flex-wrap: wrap; gap: 5px 18px; }
 .joyfx-statistic { display: flex; gap: 8px; color: var(--joy-color-muted); white-space: nowrap; }
 .joyfx-statistic b { color: var(--joy-color-cream); font-weight: 700; }
-.joyfx-profile { overflow-x: auto; scrollbar-width: thin; scrollbar-color: var(--joy-color-border) transparent; }
+.joyfx-profile { overflow-x: auto; }
 .joyfx-profile-row { display: grid; grid-template-columns: minmax(90px, 1.6fr) 44px repeat(2, 76px) 48px repeat(2, 94px) 112px; gap: 6px; min-width: 640px; padding: 4px 6px; font-size: 10px; }
 .joyfx-profile-row:nth-child(even) { background: var(--joy-color-field); }
 .joyfx-profile-row > * { text-align: right; }
@@ -172,7 +169,7 @@
 .joyfx-parameter-type .joy-menu .ru-menu-head:hover, .joyfx-parameter-type .joy-menu .ru-menu.open > .ru-menu-head { border-color: var(--joy-color-accent); }
 .joyfx .joyfx-delete { color: var(--joy-color-danger); }
 .joyfx .joyfx-delete:hover { background: var(--joy-color-danger); color: var(--joy-color-on-accent); }
-.joyfx-bounds .joy-section > * > .ru-head, .joyfx-bounds .joy-section .ru-collapsing > .ru-head { min-height: 26px; color: var(--joy-color-muted); font: 400 11px/1.2 var(--joy-type-ui); white-space: nowrap; }
+.joyfx-bounds .joy-section > * > .ru-head { min-height: 26px; color: var(--joy-color-muted); font: 400 11px/1.2 var(--joy-type-ui); white-space: nowrap; }
 .joyfx-bounds .joy-section .ru-head:hover { color: var(--joy-color-text); }
 .joyfx-bounds .joy-section .ru-arrow { color: var(--joy-color-muted); }
 .joyfx-bound { display: grid; grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 6px; padding: 3px 0; }

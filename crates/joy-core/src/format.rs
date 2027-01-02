@@ -46,6 +46,19 @@ pub fn format_number(value: f64) -> String {
     format!("{value}")
 }
 
+/// Write a count with its thousands grouped: `1033` as `1,033`.
+pub fn group_thousands(value: u64) -> String {
+    let digits = value.to_string();
+    let mut grouped = String::with_capacity(digits.len() + (digits.len() / 3));
+    for (index, digit) in digits.chars().enumerate() {
+        if (index > 0) && (digits.len() - index).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(digit);
+    }
+    grouped
+}
+
 /// Convert a number to the JSON value authored documents store.
 ///
 /// Integral values within `±(2^53 - 1)` become JSON integers (`1`, never `1.0`, and `-0` becomes `0`); other finite

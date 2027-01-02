@@ -10,12 +10,10 @@ use joy_engine::development::page::{
     Action,
     PageFields,
     PageUi,
-    Tone,
 };
 use joy_engine::development::{
     MaximizeMode,
     PaneLimits,
-    PaneSide,
     PanelLayout,
     PanelLayoutOptions,
 };
@@ -129,24 +127,9 @@ pub fn inspector_tabs(ui: &mut PageUi<'_>, fields: &mut PageFields, tab: &mut In
     }
 }
 
-/// The View menu: one toggle per panel (at least one stays visible).
+/// The View menu: one toggle per panel.
 pub fn view_menu(ui: &mut PageUi<'_>, fields: &mut PageFields, layout: &mut PanelLayout) {
     page::popover(ui, fields, Action::new("view", "VIEW"), |ui, _| {
-        let sides = [PaneSide::Left, PaneSide::Center, PaneSide::Right];
-        let visible = sides.iter().filter(|side| !layout.is_collapsed(**side)).count();
-        for (side, label) in sides.into_iter().zip(PANEL_LABELS) {
-            let shown = !layout.is_collapsed(side);
-            let tip = format!("{} {} panel", if shown { "Hide" } else { "Show" }, label.to_lowercase());
-            ui.class("form-view-toggle");
-            let clicked = Action::new(&format!("panel:{label}"), label)
-                .tone(Tone::Quiet)
-                .pressed(shown)
-                .enabled(!shown || visible > 1)
-                .tip(&tip)
-                .clicked(ui);
-            if clicked {
-                layout.toggle(side);
-            }
-        }
+        ui.class("form-view-menu").id("panels").element("div", |ui| layout.build_visibility(ui));
     });
 }

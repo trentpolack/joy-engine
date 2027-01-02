@@ -3,7 +3,8 @@
 
 //! [`MaterialEditor`]: one material and the workbench around it, wherever it is drawn: the node library on the left, the
 //! graph in the middle, the preview over the inspector on the right, a status bar along the bottom, and the dialogs.
-//! Each frame its panes and dialogs are built into the page, and then [`MaterialEditor::draw`] fills the slots they left.
+//! Each frame its panes and dialogs are built into the page, and then [`MaterialEditor::finish_frame`] acts on what they
+//! asked for.
 //!
 //! It owns the document, its evaluation on a device of its own, and the file dialogs its own controls open (images and
 //! exports). Opening and saving the document belong to the tool: [`MaterialEditor::poll`] hands it those answers.
@@ -44,7 +45,6 @@ use crate::workbench::preview_panel::{
     PreviewPanel,
     StoredPreview,
 };
-use crate::workbench::splitter::Splitter;
 use joy_engine::development::graph_editor::{
     ChangeKind,
     EditorSession,
@@ -58,8 +58,10 @@ use joy_engine::development::graph_editor::{
 use joy_engine::development::page::{
     self,
     Action,
+    Divider,
     PageFields,
     PageUi,
+    Shortcut,
 };
 use joy_engine::development::{
     FileDialogError,
@@ -69,23 +71,12 @@ use joy_engine::development::{
     OpenedFile,
     SaveRequest,
 };
-use joy_engine::egui::{
-    self,
-    KeyboardShortcut,
-    Modifiers,
-    Rect,
-    Ui,
-};
-use joy_engine::game_ui::{
-    PageEvent,
-    PageEventKind,
-};
+use joy_engine::math::Rect;
 use joy_engine::node_graph::{
     GraphIssue,
     node_title,
     repair_notice,
 };
-use joy_engine::runtime::ui_layout::show_region;
 use joy_engine::runtime::{
     RenderTarget,
     StartContext,
@@ -99,7 +90,7 @@ use std::ops::RangeInclusive;
 use std::sync::Arc;
 
 /// Opens the Export dialog.
-pub const EXPORT_SHORTCUT: KeyboardShortcut = KeyboardShortcut::new(Modifiers::COMMAND, egui::Key::E);
+pub const EXPORT_SHORTCUT: Shortcut = Shortcut::command("e");
 
 /// Storage key of how the preview is set up. Stable, so saved layouts keep loading.
 const PREVIEW_STORAGE_KEY: &str = "joy.material-lab.preview.v1";
@@ -107,9 +98,8 @@ const PREVIEW_STORAGE_KEY: &str = "joy.material-lab.preview.v1";
 /// The preview's share of the side column's height, and how far it can be dragged.
 const PREVIEW_SHARE: f32 = 0.5;
 const PREVIEW_SHARE_RANGE: RangeInclusive<f32> = 0.2..=0.8;
-
-/// The page's slot for the graph.
-pub const GRAPH_SLOT: &str = "graph-slot";
+/// How much of that height an arrow key moves the bar between them.
+const SHARE_KEY_STEP: f32 = 0.04;
 
 /// The scrolling part of the inspector.
 const INSPECTOR_BODY: &str = "inspector-body";
@@ -176,9 +166,11 @@ pub struct MaterialEditor {
     pub import_report: Option<ImportReport>,
     /// Where the document being loaded comes from, for that report.
     loading_from: Option<OpenedFrom>,
-    splitter: Splitter,
-    /// Where the page has the graph; nothing while its pane is hidden.
-    graph_slot: Option<Rect>,
+    /// The preview's part of the height it shares with the inspector, and whether the author is changing it.
+    preview_share: f32,
+    sharing: bool,
+    /// That height, as last drawn.
+    side_area: Option<Rect>,
     /// The document was replaced: what was being typed belongs to the old one.
     discard_drafts: bool,
     /// Draw every thumbnail on the next build (a new document).
@@ -217,7 +209,9 @@ impl MaterialEditor {
             library: LibraryPanel::new(),
             inspector: NodeInspector::new(),
             storage,
-            splitter: Splitter::new(stored.share, PREVIEW_SHARE, PREVIEW_SHARE_RANGE),
+            preview_share: stored.share.clamp(*PREVIEW_SHARE_RANGE.start(), *PREVIEW_SHARE_RANGE.end()),
+            sharing: false,
+            side_area: None,
             stored,
             evaluator: None,
             gpu: None,
@@ -226,7 +220,6 @@ impl MaterialEditor {
             status: "Starting…".to_owned(),
             import_report: None,
             loading_from: None,
-            graph_slot: None,
             discard_drafts: false,
             all_thumbnails: true,
         }
@@ -273,10 +266,10 @@ impl MaterialEditor {
 
     /// Take in everything the background work and the file dialogs have to say. Returns what the tool asked about the
     /// document's own file.
-    pub fn poll(&mut self, context: &egui::Context) -> Option<DocumentFile> {
+    pub fn poll(&mut self) -> Option<DocumentFile> {
         if let Some(evaluator) = &mut self.evaluator {
             for update in evaluator.poll() {
-                self.take_update(context, update);
+                self.take_update(update);
             }
         }
         match self.export.poll() {
@@ -341,14 +334,14 @@ impl MaterialEditor {
         self.preview.busy = true;
     }
 
-    fn take_update(&mut self, context: &egui::Context, update: Update) {
+    fn take_update(&mut self, update: Update) {
         match update {
             Update::Progress(message) => self.status = message,
             Update::Built(built) => {
-                self.host.gallery.update(context, &built.nodes);
+                self.host.gallery.update(&built.nodes);
                 self.status = built.summary();
             }
-            Update::Preview(result) => self.preview.show(context, *result),
+            Update::Preview(result) => self.preview.show(*result),
             Update::Failed(message) => {
                 self.preview.busy = false;
                 self.notice = Some(Notice::warning(message));
@@ -483,11 +476,11 @@ impl MaterialEditor {
     }
 
     /// The keys that work wherever the editor is drawn: Export, and undo and redo unless a text field has focus.
-    pub fn shortcuts(&mut self, ui: &Ui) {
-        if ui.input_mut(|input| input.consume_shortcut(&EXPORT_SHORTCUT)) {
+    pub fn shortcuts(&mut self, fields: &mut PageFields) {
+        if fields.take_shortcut(EXPORT_SHORTCUT) {
             self.open_export();
         }
-        undo_shortcuts(ui, &mut self.session);
+        undo_shortcuts(fields, &mut self.session);
     }
 
     /// Whether one of the editor's dialogs covers the page, so its own keys should wait.
@@ -499,22 +492,15 @@ impl MaterialEditor {
     }
 
     /// Start building a page: forget where everything was, as panes may be hidden.
-    pub fn begin_page(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
-        self.graph_slot = None;
+    pub fn begin_page(&mut self, fields: &mut PageFields) {
         self.preview.hide();
         if std::mem::take(&mut self.discard_drafts) {
             fields.clear();
         }
-        // The graph's menu closes at a press anywhere else, and egui never hears of those on the page.
-        let root = ui.document().tree().root();
-        let pressed = |event: &PageEvent| matches!(event.kind, PageEventKind::Press { .. });
-        if fields.events_on(ui, root).iter().any(pressed) {
-            self.canvas.close_quick_add();
-        }
     }
 
     /// The dialogs that are open.
-    pub fn build_dialogs(&mut self, ui: &mut PageUi<'_>, context: &egui::Context) {
+    pub fn build_dialogs(&mut self, ui: &mut PageUi<'_>) {
         match self.export.build(ui) {
             Some(ExportAction::Archive) => self.start_export(ExportTarget::Archive),
             Some(ExportAction::ChooseInstance) => {
@@ -527,7 +513,7 @@ impl MaterialEditor {
         }
         self.host.script.build_reference(ui);
         self.build_import_dialog(ui);
-        self.build_shortcuts_dialog(ui, context.os());
+        self.build_shortcuts_dialog(ui);
     }
 
     /// The node library.
@@ -536,46 +522,61 @@ impl MaterialEditor {
         self.library.build(ui, fields, &mut self.session, &mut self.canvas, &self.host);
     }
 
-    /// The graph's heading, over its slot.
-    pub fn build_graph_pane(&mut self, ui: &mut PageUi<'_>) {
-        ui.class("bar material-heading").id("graph-heading").element("div", |ui| {
+    /// The graph, under its heading.
+    pub fn build_graph_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        ui.class("bar").id("graph-heading").element("div", |ui| {
             page::panel_heading(ui, Some("02"), "Graph", |ui| {
                 ui.class("material-gestures").text("Right-click to add · Drag ports to wire");
             });
         });
-        self.graph_slot = page::slot(ui, GRAPH_SLOT);
+        self.canvas.build(ui, fields, &mut self.session, &self.host);
     }
 
     /// The preview over the inspector, with a bar to drag between them.
     pub fn build_side_pane(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let (side, ()) = ui.class("material-side").id("material-side").element("div", |ui| {
-            let share = format!("flex: {} 1 0", self.splitter.share());
-            ui.class("material-preview").id("preview").style(&share).element("section", |ui| self.build_preview(ui));
-            self.splitter.build(ui, fields, "preview-splitter");
-            let share = format!("flex: {} 1 0", 1.0 - self.splitter.share());
+            let share = format!("flex: {} 1 0", self.preview_share);
+            ui.class("material-preview").id("preview").style(&share).element("section", |ui| {
+                self.build_preview(ui, fields);
+            });
+            self.build_preview_divider(ui, fields);
+            let share = format!("flex: {} 1 0", 1.0 - self.preview_share);
             ui.class("material-inspector").id("inspector").style(&share).element("section", |ui| {
                 self.build_inspector(ui, fields);
             });
         });
-        self.splitter.set_area(page::drawn_rect(ui, side.node()));
+        self.side_area = page::drawn_rect(ui, side.node());
     }
 
-    fn build_preview(&mut self, ui: &mut PageUi<'_>) {
+    fn build_preview_divider(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
+        let moved = Divider::between_rows(ui, fields, "preview-divider");
+        let mut share = self.preview_share + (moved.steps * SHARE_KEY_STEP);
+        if let (Some(y), Some(area)) = (moved.position, self.side_area.filter(Rect::is_positive)) {
+            share = (y - area.min.y) / area.height();
+        }
+        if moved.reset {
+            share = PREVIEW_SHARE;
+        }
+        self.preview_share = share.clamp(*PREVIEW_SHARE_RANGE.start(), *PREVIEW_SHARE_RANGE.end());
+        self.sharing = (self.sharing || moved.position.is_some()) && !moved.released;
+    }
+
+    fn build_preview(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
         let follow = self.session.follow_selection();
         let caption = self.caption();
-        let (_, toggled) = ui.class("bar material-heading").id("preview-heading").element("div", |ui| {
+        let (_, toggled) = ui.class("bar").id("preview-heading").element("div", |ui| {
             page::panel_heading(ui, Some("03"), "Preview", |ui| self.preview.build_tools(ui, follow))
         });
         if toggled {
             self.session.set_follow_selection(!follow);
         }
         self.preview.build_toolbar(ui);
-        self.preview.build_stage(ui, &caption);
-        self.preview.build_channels(ui);
+        self.preview.build_stage(ui, fields, &caption);
+        self.preview.build_channels(ui, fields);
     }
 
     fn build_inspector(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) {
-        ui.class("bar material-heading").id("inspector-heading").element("div", |ui| {
+        ui.class("bar").id("inspector-heading").element("div", |ui| {
             page::panel_heading(ui, Some("04"), "Inspector", |_| {});
         });
         page::element(ui, "div", "scroll material-inspector-body", INSPECTOR_BODY, |ui| {
@@ -609,12 +610,8 @@ impl MaterialEditor {
         });
     }
 
-    /// Draw what the page left room for: the graph, and the preview's picture and input.
-    pub fn draw(&mut self, ui: &mut Ui) {
-        if let Some(rect) = self.graph_slot.filter(Rect::is_positive) {
-            show_region(ui, GRAPH_SLOT, rect, |ui| self.canvas.ui(ui, &mut self.session, &mut self.host));
-        }
-        self.preview.draw(ui);
+    /// Act on what the page's controls asked for, once it is built.
+    pub fn finish_frame(&mut self) {
         self.request_image();
         self.keep_workbench();
     }
@@ -647,9 +644,9 @@ impl MaterialEditor {
     fn keep_workbench(&mut self) {
         let current = StoredWorkbench {
             preview: self.preview.stored(),
-            share: self.splitter.share(),
+            share: self.preview_share,
         };
-        if (current == self.stored) || self.splitter.is_dragging() {
+        if (current == self.stored) || self.sharing {
             return;
         }
         if let (Some(storage), Ok(text)) = (&self.storage, serde_json::to_string(&current)) {

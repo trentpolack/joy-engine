@@ -2,24 +2,20 @@
 // Licensed under the MIT License.
 
 //! Every node type by category, searchable. Click adds a node at the middle of the canvas; drag drops it where you let
-//! go. The canvas is egui's and never hears a drag that began on the page, so the library follows the drag itself and
-//! hands the canvas the drop.
+//! go. A drag belongs to the row it began on, so the library follows it itself and hands the canvas the drop.
 
 use super::EditorHost;
 use super::canvas::GraphCanvas;
-use super::controls::css_color;
 use super::session::EditorSession;
 use super::style;
 use crate::page::{
     self,
+    DRAG_THRESHOLD,
     PageFields,
     PageUi,
     TextField,
 };
-use egui::{
-    Pos2,
-    pos2,
-};
+use joy_core::math::Vec2;
 use joy_game_ui::PageEventKind;
 use joy_node_graph::{
     GraphPosition,
@@ -28,9 +24,6 @@ use joy_node_graph::{
 
 /// The search field's name.
 const SEARCH_FIELD: &str = "node-search";
-
-/// How far a press on a row moves before it drags rather than clicks, in logical points.
-const DRAG_THRESHOLD: f32 = 4.0;
 
 /// The library's search text, its drag, and how many nodes it has placed (so repeated clicks don't stack nodes exactly).
 #[derive(Debug, Default)]
@@ -46,8 +39,8 @@ pub struct LibraryPanel {
 struct NodeDrag {
     node_type: String,
     /// Where the press went down, and where the pointer is, in logical points.
-    origin: Pos2,
-    at: Pos2,
+    origin: Vec2,
+    at: Vec2,
 }
 
 impl LibraryPanel {
@@ -80,7 +73,7 @@ impl LibraryPanel {
                     if in_category.is_empty() {
                         continue;
                     }
-                    let color = css_color(style::text_color(host.category_color(category)));
+                    let color = style::text_color(host.category_color(category)).to_hex();
                     let style = format!("--graph-category: {color}");
                     ui.style(&style).id(("category", category)).element("section", |ui| {
                         ui.class("graph-category").text(category);
@@ -152,8 +145,8 @@ impl LibraryPanel {
                 } => {
                     self.dragged = Some(NodeDrag {
                         node_type: definition.id.clone(),
-                        origin: pos2(x, y),
-                        at: pos2(x, y),
+                        origin: Vec2::new(x, y),
+                        at: Vec2::new(x, y),
                     });
                 }
                 PageEventKind::Drag {
@@ -161,7 +154,7 @@ impl LibraryPanel {
                     y,
                 } => {
                     if let Some(drag) = &mut self.dragged {
-                        drag.at = pos2(x, y);
+                        drag.at = Vec2::new(x, y);
                     }
                 }
                 PageEventKind::Release => {
@@ -189,7 +182,7 @@ enum RowAction {
     None,
     Clicked,
     /// Dragged and let go here, in logical points.
-    Dropped(Pos2),
+    Dropped(Vec2),
 }
 
 impl NodeDrag {

@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Numbers, vectors, and colors on the authoring page.
+//! Numbers, vectors, and colors.
 //!
 //! Editing rules: values show exactly and are never rounded by being shown; typing is checked
 //! on Enter or on leaving the field, and a rejected draft stays visible with its message until repaired; sliders and
@@ -15,7 +15,7 @@ use joy_game_ui::{
     PageUi,
 };
 
-use super::controls::{
+use crate::controls::{
     Action,
     Tone,
     icons,
@@ -23,7 +23,7 @@ use super::controls::{
     name_part,
     set_attribute,
 };
-use super::fields::{
+use crate::fields::{
     Gesture,
     PageFields,
 };
@@ -169,7 +169,7 @@ impl<'a> PageNumber<'a> {
         self
     }
 
-    /// Run the slider over `scale` instead of the whole accepted range.
+    /// Run the slider over `scale` instead of the whole accepted range, which then needs no bounds.
     pub fn slider_scale(mut self, scale: SliderScale) -> Self {
         self.slider_scale = Some(scale);
         self
@@ -202,7 +202,7 @@ impl<'a> PageNumber<'a> {
     /// Build the control and apply the author's edits.
     pub fn show(mut self, ui: &mut PageUi<'_>, fields: &mut PageFields) -> PageEdit {
         let modified = is_modified(*self.value, self.default);
-        let range = self.rules.slider_range().filter(|_| self.slider);
+        let range = self.slider_range();
         ui.class(if self.component { "lab-number lab-number--component" } else { "lab-number" }).id(self.name);
         if range.is_none() {
             ui.class("no-slider");
@@ -219,7 +219,7 @@ impl<'a> PageNumber<'a> {
                 edit = edit.merge(self.slider(ui, fields, range));
             }
             edit = edit.merge(self.field(ui, fields));
-            if let Some(range) = self.rules.slider_range().filter(|_| self.slider && self.component) {
+            if let Some(range) = self.slider_range().filter(|_| self.component) {
                 edit = edit.merge(self.slider(ui, fields, range));
             }
             if let Some(default) = self.default {
@@ -239,6 +239,13 @@ impl<'a> PageNumber<'a> {
             edit
         });
         edit
+    }
+
+    /// The values the slider runs over, when there is one.
+    fn slider_range(&self) -> Option<std::ops::RangeInclusive<f64>> {
+        let accepted = self.rules.slider_range();
+        let scaled = self.slider_scale.map(|scale| scale.low..=scale.high);
+        scaled.or(accepted).filter(|_| self.slider)
     }
 
     fn validate(&self, text: &str) -> Result<f64, String> {

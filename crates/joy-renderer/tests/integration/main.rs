@@ -4,7 +4,7 @@
 //! Integration tests for `joy-renderer`: headless rendering, render scale, deferred and clustered lighting, materials,
 //! shadows, bloom, display output, triangles, terrain, and particle drawing and simulation, with particle golden
 //! recordings (re-record with `JOY_UPDATE_FIXTURES=1`). Run with `cargo test -p joy-renderer`. GPU modules skip
-//! with a message when no adapter (hardware or software) is available; set `JOY_RENDER_CAPTURE_DIR` to keep their PNG
+//! with a message when no adapter (hardware or software) is available; set `JOY_CAPTURE_DIR` to keep their PNG
 //! captures.
 
 mod particles_effect;

@@ -37,6 +37,7 @@ use joy_engine::serde_json::{
 use crate::page_controls::{
     guidance,
     limit_length,
+    setting,
 };
 
 /// The palette's fixed first material, which cannot be renamed or deleted.
@@ -227,7 +228,7 @@ impl MaterialControls {
             let minimums = vec![0.0; channels];
             let maximums = vec![if field == "emissive" { MAXIMUM_EMISSIVE } else { 1.0 }; channels];
             let mut edit = PageEdit::default();
-            property(ui, title, |ui| {
+            setting(ui, title, |ui| {
                 ui.class("form-texture").element("div", |ui| {
                     let picker = format!("{prefix}:{field}:picker");
                     edit = PageColor::new(&picker, &mut values, &minimums, &maximums).show(ui, fields);
@@ -250,7 +251,7 @@ impl MaterialControls {
             }
         }
         for (field, title) in [("metallic", "Metallic"), ("roughness", "Roughness")] {
-            property(ui, title, |ui| {
+            setting(ui, title, |ui| {
                 ui.class("form-texture")
                     .element("div", |ui| changed |= texture_row(ui, fields, &self.selected, material, field, actions));
                 let mut value = material[field].as_f64().unwrap_or_default();
@@ -271,12 +272,12 @@ impl MaterialControls {
             });
         }
         for (field, title) in [("normal", "Normal"), ("ao", "Ambient Occlusion")] {
-            property(ui, title, |ui| {
+            setting(ui, title, |ui| {
                 ui.class("form-texture")
                     .element("div", |ui| changed |= texture_row(ui, fields, &self.selected, material, field, actions));
             });
         }
-        property(ui, "Alpha Mode", |ui| {
+        setting(ui, "Alpha Mode", |ui| {
             let mode = material["alphaMode"].as_str().unwrap_or(ALPHA_MODES[0]).to_owned();
             if let Some(chosen) = page::choice(ui, "material-alpha-mode", &mode, ALPHA_MODES.map(|mode| (mode, mode))) {
                 material["alphaMode"] = json!(chosen);
@@ -340,14 +341,6 @@ fn texture_row(
         material["textures"][field] = Json::Null;
     }
     clear
-}
-
-/// One material property under its title.
-fn property(ui: &mut PageUi<'_>, title: &str, build: impl FnOnce(&mut PageUi<'_>)) {
-    ui.class("form-setting").id(title).element("section", |ui| {
-        ui.class("form-parameter-title").text(title);
-        build(ui);
-    });
 }
 
 /// Turn an opened image file into an embedded data URL, refusing unsupported formats and files over the per-map

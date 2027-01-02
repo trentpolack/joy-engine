@@ -1,68 +1,64 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Build-only UI asset compiler. Values enter Rust through validated JSON, never hand-maintained copies.
+//! Build-only UI asset compiler. Values enter Rust and the style sheets through validated JSON, never hand-maintained
+//! copies.
 
 use serde_json::{
     Map,
     Value,
 };
 
-/// Font names registered by the runtime's bundled font catalogue. Theme selections must resolve before shipping.
-const BUNDLED_FONTS: &[&str] =
-    &["Archivo", "Archivo SemiBold", "Archivo Medium", "Archivo Bold", "Archivo Black", "JetBrains Mono"];
+/// The bundled typefaces' CSS family names (`src/fonts.rs`). Theme selections must resolve before shipping.
+const BUNDLED_FAMILIES: [&str; 3] = ["Archivo", "Archivo Black", "JetBrains Mono"];
 
-/// Generate constants from the asset documents, reporting invalid data with its file and field path. `palettes` are
-/// the additional editor palettes as `(file name, document)`, each with `name`, `dark`, and an `editor` object holding
+/// Generate the theme's constants from the asset documents, reporting invalid data with its file and field path.
+/// `palettes` are the additional palettes as `(file name, document)`, each with `name`, `dark`, and an `editor` object holding
 /// exactly the default theme's editor keys.
 pub fn generate(theme: &str, layout: &str, palettes: &[(&str, &str)]) -> Result<String, String> {
     let theme: Value = serde_json::from_str(theme).map_err(|error| format!("theme-default.json: {error}"))?;
     let layout: Value = serde_json::from_str(layout).map_err(|error| format!("layout.json: {error}"))?;
-    let theme = object(&theme, "theme-default.json", &["game", "editor", "fonts", "opacity"])?;
-    let layout = object(&layout, "layout.json", &["type", "space", "radius", "border", "size", "game_panel"])?;
+    let theme = object(&theme, "theme-default.json", &["editor", "fonts"])?;
+    let layout = object(&layout, "layout.json", &["type", "space", "control_height"])?;
     let mut source =
         String::from("// Generated from assets/ui/theme-default.json and layout.json; edit those assets.\n");
+    editor_palettes(&mut source, theme, palettes)?;
+    style_tokens(&mut source, &theme["fonts"], layout)?;
+    Ok(source)
+}
 
-    colors(&mut source, &theme["game"], "theme-default.json.game")?;
-    editor_palettes(&mut source, &theme["editor"], palettes)?;
-    source.push_str("mod font_faces {\n");
-    for (key, value) in
-        object(&theme["fonts"], "theme-default.json.fonts", &["ui", "strong", "display", "code", "game_strong"])?
-    {
-        let name = identifier(key, "theme-default.json.fonts")?;
-        let font = value.as_str().filter(|font| BUNDLED_FONTS.contains(font)).ok_or_else(|| {
-            format!("theme-default.json.fonts.{key}: expected a bundled font name ({})", BUNDLED_FONTS.join(", "))
+/// `STYLE_TOKENS`: the fonts and measures as custom properties.
+fn style_tokens(source: &mut String, fonts: &Value, layout: &Map<String, Value>) -> Result<(), String> {
+    let mut declarations = Vec::new();
+    for (key, fallback) in [("ui", "sans-serif"), ("display", "sans-serif"), ("code", "monospace")] {
+        let fonts = object(fonts, "theme-default.json.fonts", &["ui", "display", "code"])?;
+        let family = fonts[key].as_str().filter(|family| BUNDLED_FAMILIES.contains(family)).ok_or_else(|| {
+            format!("theme-default.json.fonts.{key}: expected a bundled font family ({})", BUNDLED_FAMILIES.join(", "))
         })?;
-        source.push_str(&format!("pub const {name}: &str = {font:?};\n"));
+        declarations.push(format!("--joy-type-{key}: \"{family}\", {fallback};"));
     }
-    source.push_str("}\nmod opacity {\n");
-    for (key, value) in object(&theme["opacity"], "theme-default.json.opacity", &["game_panel"])? {
-        number(&mut source, key, value, "theme-default.json.opacity", "", "f32", 1.0)?;
-    }
-    source.push_str(
-        "}\n/// Shared geometry and type sizes from `assets/ui/layout.json`, in logical pixels.\npub mod layout {\n",
-    );
-    for (group, prefix, kind, maximum) in [
-        ("type", "TYPE_", "f32", f32::MAX),
-        ("space", "SPACE_", "f32", i8::MAX as f32),
-        ("radius", "RADIUS_", "u8", u8::MAX as f32),
-        ("border", "BORDER_", "f32", f32::MAX),
-        ("size", "", "f32", f32::MAX),
-    ] {
+    for (group, prefix) in [("type", "--joy-type-"), ("space", "--joy-space-")] {
         let path = format!("layout.json.{group}");
         for (key, value) in object(&layout[group], &path, &[])? {
-            number(&mut source, key, value, &path, prefix, kind, maximum)?;
+            identifier(key, &path)?;
+            declarations.push(format!("{prefix}{key}: {}px;", pixels(value, &format!("{path}.{key}"))?));
         }
     }
-    source.push_str("/// In-game HUD panel geometry, in logical pixels.\npub mod game_panel {\n");
-    let panel = object(&layout["game_panel"], "layout.json.game_panel", &["margin", "radius", "border"])?;
-    for (key, kind, maximum) in
-        [("margin", "i8", i8::MAX as f32), ("radius", "u8", u8::MAX as f32), ("border", "f32", f32::MAX)]
-    {
-        number(&mut source, key, &panel[key], "layout.json.game_panel", "", kind, maximum)?;
-    }
-    source.push_str("}\n}\n");
-    Ok(source)
+    declarations
+        .push(format!("--joy-control: {}px;", pixels(&layout["control_height"], "layout.json.control_height")?));
+    let sheet = format!(":root {{ {} }}\n", declarations.join(" "));
+    source.push_str(&format!(
+        "/// The shared typefaces, text sizes, spacing, and control height as a style sheet of custom properties, in \
+         logical pixels.\npub const STYLE_TOKENS: &str = {sheet:?};\n"
+    ));
+    Ok(())
+}
+
+fn pixels(value: &Value, path: &str) -> Result<f64, String> {
+    value
+        .as_f64()
+        .filter(|value| value.is_finite() && *value >= 0.0)
+        .ok_or_else(|| format!("{path}: expected a finite number of at least 0"))
 }
 
 fn object<'a>(value: &'a Value, path: &str, fields: &[&str]) -> Result<&'a Map<String, Value>, String> {
@@ -85,55 +81,41 @@ fn object<'a>(value: &'a Value, path: &str, fields: &[&str]) -> Result<&'a Map<S
     Ok(object)
 }
 
-fn identifier(key: &str, path: &str) -> Result<String, String> {
-    if !key.starts_with(|character: char| character.is_ascii_alphabetic())
-        || !key.bytes().all(|character| character.is_ascii_alphanumeric() || character == b'_')
-    {
-        return Err(format!("{path}.{key}: expected a name containing letters, digits, and underscores"));
+/// Require `key` to make a Rust and CSS name.
+fn identifier(key: &str, path: &str) -> Result<(), String> {
+    let valid = key.starts_with(|character: char| character.is_ascii_lowercase())
+        && key
+            .bytes()
+            .all(|character| character.is_ascii_lowercase() || character.is_ascii_digit() || character == b'_');
+    if valid {
+        Ok(())
+    } else {
+        Err(format!("{path}.{key}: expected a name containing lowercase letters, digits, and underscores"))
     }
-    Ok(key.to_ascii_uppercase())
 }
 
-fn colors(source: &mut String, value: &Value, path: &str) -> Result<(), String> {
-    for (key, value) in object(value, path, &[])? {
-        let name = identifier(key, path)?;
-        let hex = value
-            .as_str()
-            .and_then(|value| value.strip_prefix('#'))
-            .filter(|hex| hex.len() == 6 && hex.bytes().all(|digit| digit.is_ascii_hexdigit()))
-            .ok_or_else(|| format!("{path}.{key}: expected an RGB color in #RRGGBB form"))?;
-        source.push_str(&format!(
-            "/// `{path}.{key}`.\npub const {name}: egui::Color32 = egui::Color32::from_rgb(0x{}, 0x{}, 0x{});\n",
-            &hex[..2],
-            &hex[2..4],
-            &hex[4..]
-        ));
-    }
-    Ok(())
-}
-
-/// The editor `Palette` record, the Joy palette (the default theme's `editor` colors) and every additional palette as
-/// constants in `palettes`, and `colors`: one function per color returning the active palette's value.
-fn editor_palettes(source: &mut String, default: &Value, extra: &[(&str, &str)]) -> Result<(), String> {
+/// The `Palette` record, the Joy palette (the default theme's `editor` colors) and every additional palette as constants
+/// in `palettes`, and `colors`: one function per color returning the active palette's value.
+fn editor_palettes(source: &mut String, theme: &Map<String, Value>, extra: &[(&str, &str)]) -> Result<(), String> {
+    let default = &theme["editor"];
     let keys: Vec<String> = object(default, "theme-default.json.editor", &[])?.keys().cloned().collect();
     let fields: Vec<&str> = keys.iter().map(String::as_str).collect();
     source.push_str(
-        "/// An editor color palette: every editor, lab, syntax, and development overlay color. Select one with \
-         [`set_palette`].\n#[derive(Clone, Copy, Debug, PartialEq, Eq)]\npub struct Palette {\n    /// Display name.\n    \
-         pub name: &'static str,\n    /// Whether the palette is dark (selects egui's dark or light base visuals).\n    \
-         pub dark: bool,\n",
+        "/// A color palette: every editor, lab, syntax, and development overlay color. Select one with \
+         [`set_palette`].\n#[derive(Clone, Copy, Debug, PartialEq)]\npub struct Palette {\n    /// Display name.\n    \
+         pub name: &'static str,\n    /// Whether its surfaces are dark.\n    pub dark: bool,\n",
     );
     for key in &keys {
         identifier(key, "theme-default.json.editor")?;
-        source.push_str(&format!("    /// `editor.{key}`.\n    pub {key}: egui::Color32,\n"));
+        source.push_str(&format!("    /// `editor.{key}`.\n    pub {key}: Color,\n"));
     }
     source.push_str(&format!(
-        "}}\nimpl Palette {{\n    /// Every color with its name in `theme-default.json`'s `editor` section, for style sheets.\n    \
-         pub fn named_colors(&self) -> [(&'static str, egui::Color32); {}] {{\n        [{}]\n    }}\n}}\n",
+        "}}\nimpl Palette {{\n    /// Every color with its name in `theme-default.json`'s `editor` section.\n    \
+         pub fn named_colors(&self) -> [(&'static str, Color); {}] {{\n        [{}]\n    }}\n}}\n",
         keys.len(),
         keys.iter().map(|key| format!("({key:?}, self.{key})")).collect::<Vec<_>>().join(", ")
     ));
-    source.push_str("/// The bundled editor palettes.\npub mod palettes {\n    use super::Palette;\n");
+    source.push_str("/// The bundled palettes.\npub mod palettes {\n    use super::{Color, Palette};\n");
     let mut names = Vec::new();
     let mut constant = |source: &mut String, name: &str, dark: bool, colors: &Map<String, Value>, path: &str| {
         let identifier = name.to_ascii_uppercase().replace(' ', "_");
@@ -150,7 +132,13 @@ fn editor_palettes(source: &mut String, default: &Value, extra: &[(&str, &str)])
     };
     constant(source, "Joy", true, object(default, "theme-default.json.editor", &[])?, "theme-default.json.editor")?;
     for (file, text) in extra {
-        let document: Value = serde_json::from_str(text).map_err(|error| format!("{file}: {error}"))?;
+        let mut document: Value = serde_json::from_str(text).map_err(|error| format!("{file}: {error}"))?;
+        // Typography is shared by every palette. Never silently discard a palette-specific override.
+        if let Some(fonts) = document.as_object_mut().and_then(|palette| palette.remove("fonts"))
+            && fonts != theme["fonts"]
+        {
+            return Err(format!("{file}.fonts: expected the shared fonts from theme-default.json"));
+        }
         let document = object(&document, file, &["name", "dark", "editor"])?;
         let name = document["name"]
             .as_str()
@@ -158,60 +146,35 @@ fn editor_palettes(source: &mut String, default: &Value, extra: &[(&str, &str)])
             .ok_or_else(|| format!("{file}.name: expected text"))?;
         let dark = document["dark"].as_bool().ok_or_else(|| format!("{file}.dark: expected a boolean"))?;
         let path = format!("{file}.editor");
-        let colors = object(&document["editor"], &path, &fields)?;
-        constant(source, name, dark, colors, &path)?;
+        constant(source, name, dark, object(&document["editor"], &path, &fields)?, &path)?;
     }
     source.push_str(&format!(
         "    /// Every palette, the default first.\n    pub const ALL: [Palette; {}] = [{}];\n}}\n",
         names.len(),
         names.join(", ")
     ));
-    source
-        .push_str("/// The active palette's editor, lab, syntax, and development overlay colors.\npub mod colors {\n");
+    source.push_str(
+        "/// The active palette's editor, lab, syntax, and development overlay colors.\npub mod colors {\n    \
+         use super::Color;\n",
+    );
     for key in &keys {
         source.push_str(&format!(
-            "    /// The active palette's `editor.{key}`.\n    pub fn {key}() -> egui::Color32 {{\n        super::active_palette().{key}\n    }}\n"
+            "    /// The active palette's `editor.{key}`.\n    pub fn {key}() -> Color {{\n        \
+             super::active_palette().{key}\n    }}\n"
         ));
     }
     source.push_str("}\n");
     Ok(())
 }
 
-/// An `egui::Color32::from_rgb` expression for a `#RRGGBB` string.
+/// A `Color::from_rgb_hex` expression for a `#RRGGBB` string.
 fn hex_color(value: &Value, path: &str) -> Result<String, String> {
     let hex = value
         .as_str()
         .and_then(|value| value.strip_prefix('#'))
         .filter(|hex| hex.len() == 6 && hex.bytes().all(|digit| digit.is_ascii_hexdigit()))
         .ok_or_else(|| format!("{path}: expected an RGB color in #RRGGBB form"))?;
-    Ok(format!("egui::Color32::from_rgb(0x{}, 0x{}, 0x{})", &hex[..2], &hex[2..4], &hex[4..]))
-}
-
-fn number(
-    source: &mut String,
-    key: &str,
-    value: &Value,
-    path: &str,
-    prefix: &str,
-    kind: &str,
-    maximum: f32,
-) -> Result<(), String> {
-    let name = format!("{prefix}{}", identifier(key, path)?);
-    let value = value
-        .as_f64()
-        .filter(|value| value.is_finite() && *value >= 0.0 && *value <= f64::from(maximum))
-        .ok_or_else(|| format!("{path}.{key}: expected a finite number between 0 and {maximum}"))?;
-    let literal = if kind == "f32" {
-        format!("{:?}", value as f32)
-    } else {
-        if value.fract() != 0.0 {
-            return Err(format!("{path}.{key}: expected a whole number"));
-        }
-        // JSON permits -0.0; a bounded integer cast normalizes it before emitting an unsigned Rust literal.
-        format!("{}", value as u32)
-    };
-    source.push_str(&format!("/// `{path}.{key}`.\npub const {name}: {kind} = {literal};\n"));
-    Ok(())
+    Ok(format!("Color::from_rgb_hex(0x{hex})"))
 }
 
 #[cfg(test)]

@@ -85,7 +85,7 @@ impl ComputeDevice {
     }
 
     /// A device of its own on an adapter someone else chose: in an editor, the one the engine renders with. Sharing the
-    /// renderer's *device* would let a long build's submissions race egui reconfiguring the window's surface (wgpu
+    /// renderer's *device* would let a long build's submissions race the shell reconfiguring the window's surface (wgpu
     /// fails that when another thread submits during its wait for idle), and would queue the window's frames behind the
     /// build's work.
     pub fn on_adapter(adapter: &wgpu::Adapter, options: &DeviceOptions) -> Result<Self, GpuError> {

@@ -356,14 +356,10 @@ fn scalar_control(
             chosen
         }
         ParameterControl::Choice(labels) => {
-            // Values outside the list display as the nearest valid option.
-            let current = (value.round().max(0.0) as usize).min(labels.len().saturating_sub(1)).to_string();
-            let indices: Vec<String> = (0..labels.len()).map(|index| index.to_string()).collect();
-            let options = indices.iter().map(String::as_str).zip(labels.iter().map(String::as_str));
-            let Some(index) = page::choice(ui, name, &current, options).and_then(|index| index.parse().ok()) else {
+            let Some(index) = page::choice_index(ui, name, *value, labels) else {
                 return PageEdit::default();
             };
-            *value = index;
+            *value = index as f64;
             chosen
         }
         ParameterControl::Seed => PageSeed::new(name, value, minimum, maximum).show(ui, fields),

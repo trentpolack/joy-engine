@@ -67,6 +67,7 @@ pub use events::{
 pub use fixed_step::FixedStepLoop;
 pub use format::{
     format_number,
+    group_thousands,
     integral_numbers_as_integers,
     json_number,
 };

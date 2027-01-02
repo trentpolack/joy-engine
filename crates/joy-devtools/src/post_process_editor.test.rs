@@ -3,7 +3,11 @@
 
 //! Unit tests for `src/post_process_editor.rs`.
 
+use joy_game_ui::PageModifiers;
+use joy_input::key;
+
 use super::*;
+use crate::dev_page::tests::Harness;
 use joy_renderer::post_process::ToneMapper;
 use serde_json::json;
 
@@ -23,6 +27,16 @@ fn editor() -> PostProcessEditor {
     .unwrap()
 }
 
+/// A value entered in the field of the setting called `key`.
+fn typed(key: &'static str, value: f64) -> Request {
+    let edit = PageEdit {
+        changed: true,
+        phase: EditPhase::Committed,
+        component: None,
+    };
+    Request::Number(key, value, edit)
+}
+
 fn volumes() -> PostProcessVolumes {
     let level = joy_gameplay::LevelData::from_json(&level()).unwrap();
     PostProcessVolumes::from_level(&level).unwrap()
@@ -37,12 +51,11 @@ fn previews_resolve_the_draft_without_changing_it() {
     assert_eq!(editor.preview(&mut volumes, outside).exposure, 2.0);
     assert_eq!(editor.preview(&mut volumes, Vec3::ZERO).exposure, 3.0, "the room volume applies on top");
 
-    let context = Context::default();
-    editor.perform(&context, Action::Set("exposure", PostProcessValue::Number(1.5)));
+    editor.perform(typed("exposure", 1.5));
     assert_eq!(editor.preview(&mut volumes, outside).exposure, 1.5);
-    editor.perform(&context, Action::CompareSaved(true));
+    editor.perform(Request::CompareSaved(true));
     assert_eq!(editor.preview(&mut volumes, outside).exposure, 2.0);
-    editor.perform(&context, Action::Bypass(true));
+    editor.perform(Request::Bypass(true));
     let bypassed = editor.preview(&mut volumes, outside);
     assert_eq!((bypassed.tone_mapper, bypassed.bloom_strength, bypassed.exposure), (ToneMapper::None, 0.0, 1.0));
     assert_eq!(editor.session().settings().exposure, 1.5);
@@ -52,18 +65,17 @@ fn previews_resolve_the_draft_without_changing_it() {
 #[test]
 fn invalid_imports_and_edits_report_errors_without_changing_the_draft() {
     let mut editor = editor();
-    let context = Context::default();
     editor.import_text = "{".to_owned();
-    editor.perform(&context, Action::Import);
+    editor.perform(Request::Import);
     assert!(editor.error.contains("not valid JSON"));
     editor.import_text = json!({"glow": 1}).to_string();
-    editor.perform(&context, Action::Import);
+    editor.perform(Request::Import);
     assert!(!editor.error.is_empty());
-    editor.perform(&context, Action::Set("exposure", PostProcessValue::Number(-1.0)));
+    editor.perform(typed("exposure", -1.0));
     assert!(!editor.error.is_empty());
     assert_eq!(editor.session().settings().exposure, 2.0);
     editor.import_text = json!({"unbounded": false, "vignetteStrength": 0.2}).to_string();
-    editor.perform(&context, Action::Import);
+    editor.perform(Request::Import);
     assert!(editor.error.is_empty());
     assert_eq!(editor.session().draft().record().keys().collect::<Vec<_>>(), ["vignetteStrength"]);
 }
@@ -82,20 +94,49 @@ fn levels_without_a_global_volume_cannot_be_edited_unless_one_is_named() {
 }
 
 #[test]
-fn drawing_the_panel_does_not_edit_the_draft() {
+fn the_panel_edits_copies_pastes_and_pauses() {
     let mut editor = editor();
-    let context = Context::default();
-    let input = || egui::RawInput {
-        screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
-        ..Default::default()
-    };
-    dock::set_open(&context, DockTool::PostProcessing, true);
+    let mut harness = Harness::new();
+    harness.frame(|tools| editor.show(tools));
+    harness.click("dev-open-post-processing");
     for _ in 0..3 {
-        let mut output = context.run_ui(input(), |ui| editor.ui(ui.ctx()));
-        output.textures_delta.clear();
+        harness.frame(|tools| editor.show(tools));
     }
-    assert_eq!(dock::open_tool(&context), Some(DockTool::PostProcessing));
-    assert!(!editor.session().dirty() && !editor.session().can_undo(), "{:?}", editor.session().draft());
+    assert!(!editor.session().dirty(), "showing the panel edits nothing: {:?}", editor.session().draft());
+
+    harness.click("post:exposure");
+    harness.page().press_key("a", PageModifiers::NONE.with_ctrl(true));
+    harness.page().type_text("1.25");
+    harness.frame(|tools| editor.show(tools));
+    harness.plain_key("Enter");
+    harness.frame(|tools| editor.show(tools));
+    assert_eq!(editor.session().settings().exposure, 1.25);
+
+    // Settings go out through the clipboard and come back through the text field.
+    harness.click("post-export");
+    harness.frame(|tools| editor.show(tools));
+    harness.click("post-revert");
+    harness.frame(|tools| editor.show(tools));
+    assert_eq!(editor.session().settings().exposure, 2.0);
+    harness.click("post-import-open");
+    harness.frame(|tools| editor.show(tools));
+    harness.frame(|tools| editor.show(tools));
+    harness.click("post-import-text");
+    harness.page().press_key("v", PageModifiers::NONE.with_ctrl(true));
+    harness.frame(|tools| editor.show(tools));
+    harness.frame(|tools| editor.show(tools));
+    harness.click("post-import");
+    harness.frame(|tools| editor.show(tools));
+    assert_eq!(editor.error, "");
+    assert_eq!(editor.session().settings().exposure, 1.25);
+
+    // P pauses, and belongs to the editor rather than the game; while someone types, it is a letter.
+    harness.click("dev-post-processing");
+    harness.frame(|tools| editor.show(tools));
+    assert!(harness.plain_key(key::KEY_P));
+    harness.frame(|tools| editor.show(tools));
+    assert!(editor.paused());
+    harness.assert_healthy();
 }
 
 #[test]

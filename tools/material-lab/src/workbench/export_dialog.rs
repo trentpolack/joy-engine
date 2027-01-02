@@ -36,7 +36,6 @@ use crate::workbench::background_work::{
     Job,
     JobUpdate,
 };
-use crate::workbench::title_menu;
 use joy_engine::development::graph_editor::param_row;
 use joy_engine::development::page::{
     self,
@@ -301,18 +300,18 @@ impl ExportDialog {
                     WebP.";
         param_row(ui, "export-resolution", "Resolution", Some(help), |ui| {
             let size = |size: u32| format!("{size} × {size}");
-            title_menu(ui, "export-resolution", &mut self.options.resolution, &RESOLUTIONS, size);
+            page::choose(ui, "export-resolution", &mut self.options.resolution, &RESOLUTIONS, size);
         });
         let help = "How maps are embedded in the engine material and FORM instance.";
         param_row(ui, "export-encoding", "Engine maps", Some(help), |ui| {
             let title = |encoding| encoding_title(encoding).to_owned();
-            title_menu(ui, "export-encoding", &mut self.options.encoding, &ImageEncoding::ALL, title);
+            page::choose(ui, "export-encoding", &mut self.options.encoding, &ImageEncoding::ALL, title);
         });
         let help = "Normal convention for the PNG maps only; engine exports are always OpenGL.";
         param_row(ui, "export-normals", "PNG normals", Some(help), |ui| {
             let conventions = [NormalFormat::OpenGl, NormalFormat::DirectX];
             let title = |normals| normals_title(normals).to_owned();
-            title_menu(ui, "export-normals", &mut self.options.normal_format, &conventions, title);
+            page::choose(ui, "export-normals", &mut self.options.normal_format, &conventions, title);
         });
     }
 

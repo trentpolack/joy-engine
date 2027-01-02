@@ -64,7 +64,7 @@ function checkEngineCrateDependencies() {
 
 /**
  * Keep the workspace's apps (Joy Editor and the tool editors) on the public API: their manifests may name the facade but no
- * engine crate or backend crate, so `joy_engine::physics` and `joy_engine::egui` are the only paths their source has.
+ * engine crate or backend crate, so paths such as `joy_engine::physics` are the only ones their source has.
  */
 function checkAppManifests() {
   const violations = [];
@@ -86,8 +86,7 @@ function checkAppManifests() {
 
 /**
  * The facade's examples compile with the facade's own dependencies, so their source is scanned instead: they may not
- * name an engine crate (`joy_physics` rather than `joy_engine::physics`) or a backend crate. egui is re-exported by the
- * facade, so only direct `use egui` imports are rejected for it.
+ * name an engine crate (`joy_physics` rather than `joy_engine::physics`) or a backend crate.
  */
 function checkExampleSources() {
   const facade = workspace.packages.find(workspacePackage => workspacePackage.name === FACADE_PACKAGE);
@@ -104,8 +103,7 @@ function checkExampleSources() {
       const exampleModule = relative(packageRoot, sourcePath).replaceAll('\\', '/');
       for(const crateName of policy.backendCrates.keys()) {
         const identifier = rustIdentifier(crateName);
-        const direct = identifier === 'egui' ? /^\s*(?:pub\s+)?use\s+::?egui\b/m.test(source) : namesRustCrate(source, identifier);
-        if(direct) {
+        if(namesRustCrate(source, identifier)) {
           violations.push(`${exampleModule} names ${identifier}`);
         }
       }

@@ -13,7 +13,6 @@
 
 .content-browser { flex: none; gap: 10px; padding: 6px 12px 12px; }
 .browser-title { display: flex; align-items: center; justify-content: space-between; min-height: 34px; }
-.browser-title .caption, .workspace-body .ru-popup .caption { color: var(--joy-color-muted); }
 .asset-search { display: flex; gap: 6px; }
 .asset-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .new-asset-form { display: flex; flex-direction: column; gap: 7px; padding: 10px; border: 1px solid var(--joy-color-line); background: var(--joy-color-tabs); }
@@ -36,7 +35,6 @@
 .project-details { flex: none; max-height: 45%; overflow-y: auto; border-top: 1px solid var(--joy-color-line); }
 .project-details .joy-section > * > .ru-head { color: var(--joy-color-accent); }
 .project-details .ru-content { gap: 4px; padding: 0 0 8px; }
-.project-details strong { color: var(--joy-color-accent); font-size: 13px; }
 .capability { padding-top: 6px; font-size: 11px; font-weight: 600; }
 .documentation { justify-content: flex-start; }
 
@@ -51,11 +49,9 @@
 .document-tab .asset-icon { width: 18px; height: 18px; font-size: 9px; }
 .document-tab .close { padding: 0 9px 0 5px; }
 .document-tab .close svg { width: 11px; height: 11px; }
-.tab-marker { width: 6px; height: 6px; border-radius: 50%; background: var(--joy-color-accent-hover); }
-.tab-marker.conflict { background: var(--joy-color-danger); }
+.unsaved-dot.conflict { background: var(--joy-color-danger); }
 .document-toolbar { display: flex; align-items: center; gap: 8px; flex: none; min-height: 42px; padding: 5px 12px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); }
 .tool-badge { padding: 5px 8px; background: var(--joy-color-build-status); color: var(--joy-color-accent); font-size: 10px; font-weight: 700; letter-spacing: 1.2px; line-height: 1; }
-.rule { flex: none; width: 1px; height: 22px; margin: 0 4px; background: var(--joy-color-line); }
 .document-bar { display: flex; align-items: center; gap: 8px; flex: none; padding: 6px 12px; background: var(--joy-color-panel); border-bottom: 1px solid var(--joy-color-line); }
 .document-bar.conflict { background: color-mix(in srgb, var(--joy-color-danger) 22%, var(--joy-color-canvas)); }
 .document-body { position: relative; display: flex; flex-direction: column; flex: 1; min-width: 0; min-height: 0; }
@@ -89,6 +85,17 @@
 .entity-row.selected::before { background: var(--joy-color-accent); }
 .entity-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entity-kind { flex: none; max-width: 45%; overflow: hidden; color: var(--joy-color-muted); font-size: 11px; font-weight: 400; text-overflow: ellipsis; white-space: nowrap; }
+.gizmo { position: absolute; inset: 0; overflow: hidden; }
+.gizmo-lines { position: absolute; inset: 0; }
+.gizmo-lines svg { display: block; width: 100%; height: 100%; }
+.gizmo-x { --gizmo-color: #e85a4f; }
+.gizmo-y { --gizmo-color: #8fd16a; }
+.gizmo-z { --gizmo-color: #5a9be8; }
+.gizmo-plane { --gizmo-color: var(--joy-color-accent); }
+.gizmo path { fill: none; stroke: var(--gizmo-color); stroke-width: 3; }
+.gizmo circle { fill: var(--gizmo-color); stroke: none; }
+.gizmo rect { fill: var(--gizmo-color); fill-opacity: 0.35; stroke: var(--gizmo-color); stroke-width: 1.5; }
+.gizmo-grip { position: absolute; cursor: move; pointer-events: auto; touch-action: none; user-select: none; }
 .viewport-bar { position: absolute; left: 14px; right: 14px; top: 14px; display: flex; justify-content: space-between; }
 .viewport-bar > * { pointer-events: auto; }
 .viewport-hints { position: absolute; left: 16px; right: 16px; bottom: 12px; display: flex; justify-content: space-between; color: var(--joy-color-muted); font: 11px/1 var(--joy-type-code); }

@@ -7,8 +7,7 @@
 //! Model modules carry no UI: documents, the Examples library,
 //! exports, MaterialX, the compile lifecycle, parameters, the session, the Output inspection model, and the preview
 //! (`rendering`). UI modules build them as HTML and CSS with the authoring kit's page controls, styled by
-//! `assets/form-editor.css`: the workbench (`workbench`), the inspectors, and the dialogs. egui only reads the
-//! preview's pointer input.
+//! `assets/form-editor.css`: the workbench (`workbench`), the inspectors, and the dialogs.
 
 // Model.
 pub mod compiler;

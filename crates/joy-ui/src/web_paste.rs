@@ -17,11 +17,7 @@ use std::rc::Rc;
 use wasm_bindgen::JsCast;
 use wasm_bindgen::closure::Closure;
 
-use crate::egui_layer::browser_paste_shortcut;
-use crate::web_input::{
-    apple_platform,
-    canvas_focused,
-};
+use crate::platform::is_apple_platform;
 
 /// Hears text pasted while a page's field has the keyboard. Removes its listeners when dropped.
 pub struct PasteListener {
@@ -36,19 +32,12 @@ impl PasteListener {
     pub fn new() -> Self {
         let typing: Rc<Cell<bool>> = Rc::default();
         let pasted: Rc<RefCell<Vec<String>>> = Rc::default();
-        let apple = apple_platform();
+        let apple = is_apple_platform();
 
         let is_typing = typing.clone();
         let shortcut: Closure<dyn FnMut(web_sys::KeyboardEvent)> =
             Closure::new(move |event: web_sys::KeyboardEvent| {
-                let paste = browser_paste_shortcut(
-                    &event.key(),
-                    &event.code(),
-                    event.ctrl_key(),
-                    event.meta_key(),
-                    event.alt_key(),
-                    apple,
-                );
+                let paste = is_paste_shortcut(&event, apple);
                 if paste && is_typing.get() && canvas_focused() {
                     event.stop_immediate_propagation();
                 }
@@ -59,7 +48,7 @@ impl PasteListener {
             if !is_typing.get() || !canvas_focused() {
                 return;
             }
-            // The page takes it, so the egui layer beneath does not paste too.
+            // The page takes it, so a page beneath does not paste too.
             event.stop_immediate_propagation();
             event.prevent_default();
             if let Some(text) = event.clipboard_data().and_then(|data| data.get_data("text/plain").ok())
@@ -113,6 +102,21 @@ impl Drop for PasteListener {
                 window.remove_event_listener_with_callback_and_bool("paste", listener.as_ref().unchecked_ref(), true);
         }
     }
+}
+
+/// Whether a canvas (the game or tool surface) is the web page's focused element, rather than a form field of the site.
+fn canvas_focused() -> bool {
+    web_sys::window()
+        .and_then(|window| window.document())
+        .and_then(|document| document.active_element())
+        .is_some_and(|element| element.tag_name().eq_ignore_ascii_case("canvas"))
+}
+
+/// Whether a key press is the platform's paste shortcut (⌘V on Apple platforms, Ctrl+V elsewhere, without Alt). The
+/// physical key counts too, so non-Latin layouts still match.
+fn is_paste_shortcut(event: &web_sys::KeyboardEvent, apple: bool) -> bool {
+    let command = if apple { event.meta_key() } else { event.ctrl_key() };
+    command && !event.alt_key() && (event.key().eq_ignore_ascii_case("v") || event.code() == "KeyV")
 }
 
 /// Put `text` on the browser's clipboard. Call it while handling the key press or click that asked for it. It needs a

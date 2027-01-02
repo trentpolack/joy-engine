@@ -6,7 +6,7 @@
 //!
 //! `frame_preparation_benchmark` is ignored by default because its timings only mean something on a quiet machine; run
 //! it with `cargo test -p joy-renderer --release -- --ignored --nocapture frame_preparation_benchmark`. Set
-//! `JOY_RENDER_CAPTURE_DIR` to keep a PNG of the benchmark scene. Native only, like the other headless checks.
+//! `JOY_CAPTURE_DIR` to keep a PNG of the benchmark scene. Native only, like the other headless checks.
 #![cfg(not(target_arch = "wasm32"))]
 
 use std::time::Instant;
@@ -260,7 +260,7 @@ fn frame_preparation_benchmark() {
         );
     }
 
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
+    if let Ok(directory) = std::env::var("JOY_CAPTURE_DIR") {
         let pixels = render_capture(&gpu, &mut renderer, &scene, &still_camera, &inputs, &target);
         std::fs::create_dir_all(&directory).expect("capture directory");
         let path = std::path::Path::new(&directory).join("scaling-crate-field.png");
@@ -373,7 +373,7 @@ fn cached_shadow_maps_render_again_only_where_casters_change() {
     fresh.render(&scene, &camera, &inputs, target.view()).expect("frame renders");
     assert_eq!(fresh.diagnostics().shadow_maps_rendered, 18);
     assert!(cached == target.read_rgba(&gpu).expect("readback"), "cached shadow maps match freshly rendered ones");
-    if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
+    if let Ok(directory) = std::env::var("JOY_CAPTURE_DIR") {
         std::fs::create_dir_all(&directory).expect("capture directory");
         let path = std::path::Path::new(&directory).join("scaling-cached-lanterns.png");
         image::save_buffer(&path, &cached, WIDTH, HEIGHT, image::ColorType::Rgba8).expect("png written");

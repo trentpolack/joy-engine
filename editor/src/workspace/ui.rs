@@ -6,10 +6,10 @@
 //! conflict and return bars; repair views; dialogs; and the status footer.
 //!
 //! It is HTML and CSS, built with the authoring kit's [`page`] controls and `assets/editor-workspace.css`. The active
-//! tab's editor builds its own panels in the document body. What still draws with egui (script text, and a viewport's
-//! gizmos) goes into slots the page leaves, in [`WorkspaceView::show`], which also handles the shortcuts: egui receives
-//! the keys the page did not use.
+//! tab's editor builds its own panels in the document body. [`WorkspaceView::show`] also handles the shortcuts, which
+//! are the keys nothing on the page used.
 
+use joy_engine::development::panel_layout::DIVIDER_KEY_STEP;
 use std::collections::HashMap;
 
 use joy_engine::development::editor_shell::{
@@ -25,6 +25,7 @@ use joy_engine::development::page::{
     EditorPage,
     PageFields,
     PageUi,
+    Shortcut,
     TextField,
     Tone,
     icons,
@@ -38,13 +39,7 @@ use joy_engine::development::{
     ScriptSyntax,
     ToolPreviewState,
 };
-use joy_engine::egui::{
-    self,
-    Key,
-    KeyboardShortcut,
-    Modifiers,
-    Rect,
-};
+use joy_engine::math::Rect;
 use joy_engine::runtime::Storage;
 
 use super::asset_types::{
@@ -56,7 +51,6 @@ use super::constants::{
     CONTENT_BROWSER_DEFAULT_WIDTH,
     CONTENT_BROWSER_MAXIMUM_WIDTH,
     CONTENT_BROWSER_MINIMUM_WIDTH,
-    DIVIDER_KEY_STEP,
 };
 use super::main::{
     Confirmation,
@@ -65,15 +59,17 @@ use super::main::{
     Workspace,
 };
 use super::play::PlayState;
-use crate::interaction::widgets::ControlMap;
 use crate::level::ui::LevelUi;
 
 /// The workspace's own style sheet, for [`EditorPage::new`].
 pub const STYLES: &str = include_str!("../../assets/editor-workspace.css");
 
 /// Keys that, with Alt, switch to the first nine document tabs.
-const TAB_KEYS: [Key; 9] =
-    [Key::Num1, Key::Num2, Key::Num3, Key::Num4, Key::Num5, Key::Num6, Key::Num7, Key::Num8, Key::Num9];
+const TAB_KEYS: [&str; 9] = ["1", "2", "3", "4", "5", "6", "7", "8", "9"];
+/// Shows the Content Browser's search field.
+const SEARCH_SHORTCUT: Shortcut = Shortcut::command("p");
+/// Renames the selected asset.
+const RENAME_SHORTCUT: Shortcut = Shortcut::new("F2");
 /// The search field's name.
 const SEARCH: &str = "search";
 
@@ -115,8 +111,6 @@ pub struct ViewCommands {
 
 /// Owns workspace UI state: dialogs, the New form, focus requests, and the level editor's UI.
 pub struct WorkspaceView {
-    /// The rectangles of what egui drew in the latest frame, by name; the page has its own.
-    pub controls: ControlMap,
     /// The level editor's UI state.
     pub level: LevelUi,
     /// The region the active tab's editor fills, in logical points.
@@ -136,7 +130,6 @@ impl WorkspaceView {
     /// Fresh UI state; editor panel widths persist in `storage`.
     pub fn new(storage: Option<Storage>) -> Self {
         Self {
-            controls: ControlMap::default(),
             level: LevelUi::new(storage.clone()),
             document_rect: Rect::NOTHING,
             file_dialogs: FileDialogs::new(),
@@ -149,9 +142,9 @@ impl WorkspaceView {
         }
     }
 
-    /// Apply the saved editor theme; call during the first UI pass.
-    pub fn restore_theme(&self, context: &egui::Context) {
-        restore_theme(context, self.storage.as_ref());
+    /// Draw with the saved editor theme; call before the first page.
+    pub fn restore_theme(&self) {
+        restore_theme(self.storage.as_ref());
     }
 
     /// Ask the author to confirm quitting with unsaved edits.
@@ -169,27 +162,20 @@ impl WorkspaceView {
         std::mem::take(&mut self.commands)
     }
 
-    /// Build the page for one frame, then draw the active editor's egui content into the slots it leaves.
-    pub fn show(&mut self, context: &egui::Context, page: &mut EditorPage, workspace: &mut Workspace) {
-        self.controls.clear();
+    /// Build the page for one frame, and act on the keys it did not use.
+    pub fn show(&mut self, page: &mut EditorPage, workspace: &mut Workspace) {
         self.poll_dialogs(workspace);
-        self.shortcuts(context, page, workspace);
-        page.build(|ui, fields| self.build(ui, fields, context, workspace));
+        self.shortcuts(page, workspace);
+        page.build(|ui, fields| self.build(ui, fields, workspace));
         if let Some((level, _)) = workspace.active_level() {
-            self.level.show(context, page, level, &mut self.controls);
+            self.level.shortcuts(page, level);
         }
         workspace.route_level_requests();
     }
 
-    fn build(
-        &mut self,
-        ui: &mut PageUi<'_>,
-        fields: &mut PageFields,
-        context: &egui::Context,
-        workspace: &mut Workspace,
-    ) {
+    fn build(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, workspace: &mut Workspace) {
         fields.set_scope("");
-        self.header(ui, context, workspace);
+        self.header(ui, workspace);
         ui.class("workspace-body").id("workspace-body").element("div", |ui| {
             let mut layout = workspace.layout();
             if !layout.content_browser_collapsed && !workspace.maximized {
@@ -197,7 +183,7 @@ impl WorkspaceView {
                     layout.content_browser_width.clamp(CONTENT_BROWSER_MINIMUM_WIDTH, CONTENT_BROWSER_MAXIMUM_WIDTH);
                 self.content_browser(ui, fields, workspace, width);
 
-                let moved = page::Divider::show(ui, fields, "assets-divider");
+                let moved = page::Divider::between_columns(ui, fields, "assets-divider");
                 let next = if moved.reset {
                     CONTENT_BROWSER_DEFAULT_WIDTH
                 } else {
@@ -210,7 +196,7 @@ impl WorkspaceView {
                 }
             }
             ui.class("document-area").id("document-area").element("section", |ui| {
-                self.document_area(ui, fields, context, workspace);
+                self.document_area(ui, fields, workspace);
             });
         });
         self.footer(ui, workspace);
@@ -222,42 +208,38 @@ impl WorkspaceView {
     // Shortcuts
     // -----------------------------------------------------------------------------------------------------------------
 
-    fn shortcuts(&mut self, context: &egui::Context, page: &EditorPage, workspace: &mut Workspace) {
+    fn shortcuts(&mut self, page: &mut EditorPage, workspace: &mut Workspace) {
         if self.dialog.is_some() {
             return;
         }
-        let save = KeyboardShortcut::new(Modifiers::COMMAND, Key::S);
-        let search = KeyboardShortcut::new(Modifiers::COMMAND, Key::P);
-        if context.input_mut(|input| input.consume_shortcut(&save)) {
+        if page.take_shortcut(Shortcut::SAVE) {
             workspace.save_active();
         }
-        if context.input_mut(|input| input.consume_shortcut(&search)) {
+        if page.take_shortcut(SEARCH_SHORTCUT) {
             self.reveal_search(workspace);
         }
-
-        // Ctrl/Cmd+O opens a project folder (native builds); Alt+1 through Alt+9 switch to that document tab. Tab
-        // switching and F2 yield to a focused text field, where macOS Option+digit types a character.
-        let open = KeyboardShortcut::new(Modifiers::COMMAND, Key::O);
-        if cfg!(not(target_arch = "wasm32")) && context.input_mut(|input| input.consume_shortcut(&open)) {
+        // Browsers cannot open a folder of projects.
+        if cfg!(not(target_arch = "wasm32")) && page.take_shortcut(Shortcut::OPEN) {
             self.ask_for_folder();
         }
-        let typing = context.text_edit_focused() || page.is_typing();
-        for (index, key) in TAB_KEYS.iter().enumerate().filter(|_| !typing) {
-            let shortcut = KeyboardShortcut::new(Modifiers::ALT, *key);
-            if !context.input_mut(|input| input.consume_shortcut(&shortcut)) {
-                continue;
-            }
-            if let Some(path) = workspace.tabs().get(index).map(|tab| tab.document.path.clone()) {
+
+        // These keys yield to a focused text field, where macOS Option+digit types a character.
+        if page.is_typing() {
+            return;
+        }
+        for (index, key) in TAB_KEYS.into_iter().enumerate() {
+            if page.take_shortcut(Shortcut::new(key).with_alt())
+                && let Some(path) = workspace.tabs().get(index).map(|tab| tab.document.path.clone())
+            {
                 workspace.activate(&path);
             }
         }
-        if !typing
-            && context.input(|input| input.key_pressed(Key::F2))
+        if page.take_shortcut(RENAME_SHORTCUT)
             && let Some(path) = workspace.selected_asset().map(str::to_owned)
         {
             self.begin_rename(workspace, &path);
         }
-        if !typing && workspace.maximized && context.input(|input| input.key_pressed(Key::Escape)) {
+        if workspace.maximized && page.take_shortcut(Shortcut::new("Escape")) {
             workspace.maximized = false;
         }
     }
@@ -283,7 +265,7 @@ impl WorkspaceView {
 
     /// The header: the mark, Open… (projects, recent folders, and Open Folder), the Content Browser, Run Project, the
     /// theme, the active file's state, and Save.
-    fn header(&mut self, ui: &mut PageUi<'_>, context: &egui::Context, workspace: &mut Workspace) {
+    fn header(&mut self, ui: &mut PageUi<'_>, workspace: &mut Workspace) {
         ui.class("workspace-header bar").id("workspace-header").element("header", |ui| {
             let (brand, ()) = ui.class("brand").id("brand").element("div", |ui| {
                 ui.class("brand-mark").text("J");
@@ -305,7 +287,7 @@ impl WorkspaceView {
                 workspace.set_layout(layout);
             }
             play_button(ui, workspace);
-            page::theme_menu(ui, "theme-menu", context, self.storage.as_ref());
+            page::theme_menu(ui, "theme-menu", self.storage.as_ref());
             save_controls(ui, workspace);
         });
     }
@@ -317,7 +299,13 @@ impl WorkspaceView {
         let mut browse = false;
         page::menu(ui, "open-menu", "Open…", |ui| {
             if cfg!(not(target_arch = "wasm32")) {
-                browse = page::menu_item(ui, "open-folder", "Project folder or .joyproject…", "⌘O", false);
+                browse = page::menu_item(
+                    ui,
+                    "open-folder",
+                    "Project folder or .joyproject…",
+                    &Shortcut::OPEN.to_string(),
+                    false,
+                );
             }
             page::caption(ui, "Projects");
             for project in workspace.projects() {
@@ -420,13 +408,13 @@ impl WorkspaceView {
         let mut create = false;
         let mut cancel = false;
         page::element(ui, "div", "new-asset-form", "new-asset-form", |ui| {
-            field_row(ui, "Type", |ui| {
+            page::field_row(ui, "Type", |ui| {
                 let kinds = NEW_ASSET_KINDS.iter().copied();
                 if let Some(kind) = page::choice(ui, "new-asset-type", &form.kind, kinds) {
                     form.kind = kind.to_owned();
                 }
             });
-            field_row(ui, "Name", |ui| {
+            page::field_row(ui, "Name", |ui| {
                 create = TextField::live("new-asset-name", &mut form.name, "asset-name", ui);
             });
             ui.class("hint").text(new_asset_hint(&form.kind));
@@ -514,39 +502,26 @@ impl WorkspaceView {
     // Documents
     // -----------------------------------------------------------------------------------------------------------------
 
-    fn document_area(
-        &mut self,
-        ui: &mut PageUi<'_>,
-        fields: &mut PageFields,
-        context: &egui::Context,
-        workspace: &mut Workspace,
-    ) {
+    fn document_area(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, workspace: &mut Workspace) {
         self.tab_strip(ui, workspace);
         let Some(path) = workspace.active_path().map(str::to_owned) else {
             self.empty_state(ui, workspace);
             return;
         };
         fields.set_scope(&path);
-        self.toolbar(ui, fields, context, workspace, &path);
+        self.toolbar(ui, fields, workspace, &path);
         self.document_bar(ui, workspace);
 
         // Elements of one document are never another's, so focus and scrolling stay with it.
         let (body, ()) = page::element(ui, "div", "document-body", "document-body", |ui| {
             ui.id(("document", &path)).class("document-body").element("div", |ui| {
-                self.document_body(ui, fields, context, workspace, &path);
+                self.document_body(ui, fields, workspace, &path);
             });
         });
         self.document_rect = page::drawn_rect(ui, body.node()).unwrap_or(Rect::NOTHING);
     }
 
-    fn document_body(
-        &mut self,
-        ui: &mut PageUi<'_>,
-        fields: &mut PageFields,
-        context: &egui::Context,
-        workspace: &mut Workspace,
-        path: &str,
-    ) {
+    fn document_body(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, workspace: &mut Workspace, path: &str) {
         let mut created = false;
         if let Some((level, mut access)) = workspace.active_level() {
             self.level.build(ui, fields, level, &mut access);
@@ -559,7 +534,7 @@ impl WorkspaceView {
             return;
         };
         match &mut tab.content {
-            TabContent::Tool(tool) if tool.started() => tool.tool_mut().build_page(ui, fields, context),
+            TabContent::Tool(tool) if tool.started() => tool.tool_mut().build_page(ui, fields),
             TabContent::Source(view) => {
                 ui.class("source-view").id("source-view").element("div", |ui| {
                     let (classes, heading) = match &view.message {
@@ -599,9 +574,9 @@ impl WorkspaceView {
                         asset_icon(ui, path, kind);
                         ui.text(tab.file_name());
                         if tab.document.conflict.is_some() {
-                            ui.class("tab-marker conflict").element("span", |_| {});
+                            ui.class("unsaved-dot conflict").element("span", |_| {});
                         } else if tab.dirty() {
-                            ui.class("tab-marker").element("span", |_| {});
+                            ui.class("unsaved-dot").element("span", |_| {});
                         }
                     });
                     let title = format!("{} / {path}", workspace.project());
@@ -628,14 +603,7 @@ impl WorkspaceView {
     }
 
     /// The active document's toolbar: its tool, the tool's actions, and Focus Viewport.
-    fn toolbar(
-        &mut self,
-        ui: &mut PageUi<'_>,
-        fields: &mut PageFields,
-        context: &egui::Context,
-        workspace: &mut Workspace,
-        path: &str,
-    ) {
+    fn toolbar(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, workspace: &mut Workspace, path: &str) {
         ui.class("document-toolbar bar").id("document-toolbar").element("div", |ui| {
             ui.class("tool-badge").id("tool-badge").text(document_tool_name(path));
             let mut created = false;
@@ -652,7 +620,7 @@ impl WorkspaceView {
                 return;
             };
             if tool.started() {
-                tool.tool_mut().build_toolbar(ui, fields, context);
+                tool.tool_mut().build_toolbar(ui, fields);
             }
             ui.class("spread").element("div", |_| {});
             if let Some(preview) = tool.preview_state() {
@@ -873,7 +841,8 @@ fn save_controls(ui: &mut PageUi<'_>, workspace: &mut Workspace) {
     if can_download && Action::new("download", "Download").clicked(ui) {
         download_active(workspace);
     }
-    if Action::new("save", "Save File").tone(Tone::Primary).shortcut("⌘ S").enabled(can_save).clicked(ui) {
+    let keys = Shortcut::SAVE.to_string();
+    if Action::new("save", "Save File").tone(Tone::Primary).shortcut(&keys).enabled(can_save).clicked(ui) {
         workspace.save_active();
     }
 }
@@ -927,15 +896,6 @@ fn asset_icon(ui: &mut PageUi<'_>, path: &str, kind: &str) {
     ui.class("asset-icon").class(&format!("kind-{kind}")).text(document_glyph(path));
 }
 
-/// A muted label beside its control.
-fn field_row<Output>(ui: &mut PageUi<'_>, text: &str, build: impl FnOnce(&mut PageUi<'_>) -> Output) -> Output {
-    let (_, output) = ui.class("field-row").id(("field-row", text)).element("div", |ui| {
-        ui.class("field-label").text(text);
-        build(ui)
-    });
-    output
-}
-
 /// Give a dialog's field the keyboard when the dialog opens.
 fn focus_when_new(ui: &mut PageUi<'_>, fields: &mut PageFields, name: &str) {
     if ui.document().element_by_id(name).is_none() {
@@ -959,9 +919,7 @@ fn documentation(ui: &mut PageUi<'_>) -> Option<Option<Dialog>> {
 /// A script editor for a source or repair view, highlighted for the file's language.
 fn source_editor(path: &str) -> ScriptEditor {
     match crate::server::extension_of(path).as_str() {
-        ".form" => ScriptEditor::new(ScriptSyntax::form())
-            .with_catalog(joy_engine::form::form_language_catalog())
-            .with_document_symbols(joy_engine::form::form_document_symbols),
+        ".form" => form_editor::editor::create_editor(),
         ".forminst" | ".materiallab" | ".joyfx" | ".joylevel" | ".joyobject" | ".joyproject" | ".json" => {
             ScriptEditor::new(ScriptSyntax::json())
         }

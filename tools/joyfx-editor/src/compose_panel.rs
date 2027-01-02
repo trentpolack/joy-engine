@@ -10,6 +10,7 @@ use joy_engine::development::page::{
     Action,
     PageFields,
     PageUi,
+    Shortcut,
     Tone,
 };
 
@@ -78,7 +79,7 @@ impl ComposePanel {
                 if !hosted {
                     live_checkbox(ui, lab);
                     let apply = Action::new("apply", "Apply").tone(Tone::Primary);
-                    if apply.tip("Apply (Ctrl/Cmd+Enter)").clicked(ui) {
+                    if apply.tip(&format!("Apply ({})", Shortcut::RUN)).clicked(ui) {
                         requests.push(Request::Apply);
                     }
                 }
@@ -126,7 +127,7 @@ impl ComposePanel {
             }
             ui.class("joyfx-strip").id("compose-hint").element("div", |ui| {
                 ui.class("code spread").text("SPAWN / UPDATE");
-                ui.class("code").text("Ctrl / Cmd + Enter to apply");
+                ui.class("code").text(format!("{} to apply", Shortcut::RUN));
             });
         });
     }

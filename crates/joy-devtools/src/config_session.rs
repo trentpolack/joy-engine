@@ -111,11 +111,6 @@ impl ConfigSession {
         &self.saved
     }
 
-    /// Field defaults.
-    pub fn default_values(&self) -> &ConfigValues {
-        &self.defaults
-    }
-
     /// Whether current values differ from the saved baseline.
     pub fn dirty(&self) -> bool {
         self.current != self.saved

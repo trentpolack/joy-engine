@@ -2,8 +2,8 @@
 // Licensed under the MIT License.
 
 //! The level and reusable-object editor: [`main`] owns the document and its edits, [`property_editor`] describes the
-//! schema-driven inspector, [`viewport`] presents and picks through the engine renderer, and [`ui`] draws all of it
-//! with egui.
+//! schema-driven inspector, [`viewport`] presents and picks through the engine renderer, and [`ui`] builds its
+//! panels.
 
 pub mod constants;
 pub mod main;

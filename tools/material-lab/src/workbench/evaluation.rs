@@ -6,8 +6,8 @@
 //!
 //! The worker owns a caching [`MaterialExecutor`], so a parameter change re-runs only that node and what depends on it.
 //! It always takes the latest request, and a new build cancels the one in flight at its next node. It works on a device
-//! of its own (see [`LabGpu::on_adapter`]), so the previewed maps come back as pixels for the preview to upload on
-//! egui's.
+//! of its own (see [`LabGpu::on_adapter`]), so the previewed maps come back as pixels for the preview to upload to
+//! the renderer's.
 
 use crate::bake::{
     BakeOptions,

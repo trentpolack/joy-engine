@@ -13,6 +13,7 @@
 //! streams instead with `--package=<folder>` natively or `?package=<url prefix>` in browsers, so a browser downloads
 //! only the tiles the view and the props need.
 
+use joy_engine::core::group_thousands;
 use joy_engine::game_ui::GamePage;
 use joy_engine::prelude::*;
 use joy_engine::rendering::{
@@ -24,7 +25,6 @@ use joy_engine::rendering::{
 };
 use joy_engine::runtime::{
     AssetFetcher,
-    development_dock_height,
     launch_parameter,
 };
 use joy_engine::terrain::{
@@ -135,8 +135,6 @@ pub struct TerrainLab {
     stats: String,
     frames: u64,
     hud: Hud,
-    /// The height the development dock covered in the last frame, in logical pixels.
-    dock_height: f32,
 }
 
 impl TerrainLab {
@@ -186,7 +184,6 @@ impl TerrainLab {
             stats: String::new(),
             frames: 0,
             hud: Hud::new()?,
-            dock_height: 0.0,
         };
         lab.overview();
         Ok(lab)
@@ -403,6 +400,18 @@ impl App for TerrainLab {
             self.props_requested = true;
         }
         self.controls.input(&mut self.camera, frame.input);
+
+        // Ctrl, which is also how a browser reports a trackpad's pinch, zooms; Alt and ⌘ pan.
+        let held = frame.input.modifiers();
+        let gesture = WheelGesture {
+            delta: frame.input.scroll(),
+            control: held.ctrl,
+            pan: held.alt || held.meta,
+        };
+        if gesture.delta != Vec2::ZERO {
+            self.controls.wheel(&mut self.camera, gesture, frame.viewport.logical_size.y);
+        }
+        frame.set_cursor_hidden(self.controls.flying());
         Ok(())
     }
 
@@ -440,7 +449,7 @@ impl App for TerrainLab {
             tour: self.tour,
         };
         self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
-        self.hud.publish(settings, &self.stats, self.dock_height);
+        self.hud.publish(settings, &self.stats, frame.dev_tools.dock_height());
         Ok(())
     }
 
@@ -482,20 +491,6 @@ impl App for TerrainLab {
         Ok(())
     }
 
-    fn ui(&mut self, context: &egui::Context, frame: &mut Frame<'_>) {
-        // Scrolling over the viewport zooms or pans; scrolling over UI panels belongs to them.
-        if !context.is_pointer_over_egui() {
-            let height = frame.viewport.logical_size.y;
-            for gesture in wheel_gestures(context, height) {
-                self.controls.wheel(&mut self.camera, gesture, height);
-            }
-        }
-        if self.controls.flying() {
-            context.set_cursor_icon(egui::CursorIcon::None);
-        }
-        self.dock_height = development_dock_height(context);
-    }
-
     fn game_page(&mut self) -> Option<&mut GamePage> {
         Some(self.hud.page_mut())
     }
@@ -535,39 +530,6 @@ pub fn renderer_options() -> RendererOptions {
     }
 }
 
-/// This frame's scroll gestures in DOM conventions (CSS pixels; positive Y scrolls down).
-fn wheel_gestures(context: &egui::Context, viewport_height: f32) -> Vec<WheelGesture> {
-    let line = TERRAIN_CONFIG.camera_controls.wheel_line_pixels;
-    context.input(|input| {
-        input
-            .events
-            .iter()
-            .filter_map(|event| {
-                let egui::Event::MouseWheel {
-                    unit,
-                    delta,
-                    modifiers,
-                    ..
-                } = event
-                else {
-                    return None;
-                };
-                // egui scrolls content (positive Y moves it down); DOM wheel deltas have the opposite sign.
-                let scale = match unit {
-                    egui::MouseWheelUnit::Point => 1.0,
-                    egui::MouseWheelUnit::Line => line,
-                    egui::MouseWheelUnit::Page => viewport_height,
-                };
-                Some(WheelGesture {
-                    delta: Vec2::new(-delta.x, -delta.y) * scale,
-                    control: modifiers.ctrl,
-                    pan: modifiers.alt || modifiers.mac_cmd || (modifiers.command && !modifiers.ctrl),
-                })
-            })
-            .collect()
-    })
-}
-
 /// The statistics block: the terrain's selection and residency, then the frame's renderer totals.
 fn terrain_stats_text(backend: &str, stats: &TerrainStats, diagnostics: &RendererDiagnostics) -> String {
     let mebibyte = 1_048_576.0;
@@ -594,17 +556,4 @@ fn terrain_stats_text(backend: &str, stats: &TerrainStats, diagnostics: &Rendere
         diagnostics.visible,
         diagnostics.culled,
     )
-}
-
-/// `1234567` as `1,234,567`, like JavaScript's `toLocaleString` in English locales.
-fn group_thousands(value: u64) -> String {
-    let digits = value.to_string();
-    let mut grouped = String::with_capacity(digits.len() + digits.len() / 3);
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped
 }

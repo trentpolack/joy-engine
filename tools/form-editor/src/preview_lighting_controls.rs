@@ -17,8 +17,8 @@ use joy_engine::development::page::{
 use joy_engine::rendering::ShadowQuality;
 
 use crate::page_controls::{
-    choice_with_tip,
     guidance,
+    setting,
 };
 use crate::rendering::preview_lighting::{
     DEFAULT_PREVIEW_LIGHTING,
@@ -94,16 +94,9 @@ impl PreviewLightingControls {
 
         setting(ui, "Shadows", |ui| {
             page::checkbox(ui, "cast-shadows", "Cast shadows", &mut next.casts_shadow);
-            ui.class("field-row").element("div", |ui| {
-                ui.class("field-label").text("Shadow quality");
+            page::field_row(ui, "Shadow quality", |ui| {
                 let qualities = [ShadowQuality::Low, ShadowQuality::Balanced, ShadowQuality::Cinematic];
-                let options =
-                    qualities.map(|quality| (quality_name(quality).to_owned(), quality_name(quality).to_owned()));
-                let current = quality_name(next.quality);
-                let chosen = choice_with_tip(ui, "shadow-quality", current, &options, true, Some("Shadow quality"));
-                if let Some(quality) = qualities.into_iter().find(|quality| chosen == Some(quality_name(*quality))) {
-                    next.quality = quality;
-                }
+                page::choose(ui, "shadow-quality", &mut next.quality, &qualities, quality_name);
             });
         });
         if Action::new("reset-lighting", "Reset preview lighting").clicked(ui) {
@@ -127,12 +120,4 @@ impl PreviewLightingControls {
             }
         }
     }
-}
-
-/// One setting under its title, separated from the next like a parameter.
-fn setting(ui: &mut PageUi<'_>, title: &str, build: impl FnOnce(&mut PageUi<'_>)) {
-    ui.class("form-setting").id(title).element("section", |ui| {
-        ui.class("form-parameter-title").text(title);
-        build(ui);
-    });
 }

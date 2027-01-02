@@ -2,13 +2,13 @@
 // Licensed under the MIT License.
 
 //! [`JoyEditor`]: the workspace as a `joy_engine::App`. The shell owns the window (or browser canvas), the renderer,
-//! and input; the editor builds its chrome as an HTML page over egui and drives only the active tab: the level editor renders its
-//! viewport through the shared renderer, and a hosted tool receives its frame phases with the tab area as its hosting
+//! and input; the editor builds its chrome as an HTML page over the scene and drives only the active tab: the level
+//! editor renders its viewport through the shared renderer, and a hosted tool receives its frame phases with the tab area as its hosting
 //! rectangle. Inactive tabs receive nothing, so their previews suspend.
 
 use joy_engine::development::page::EditorPage;
-use joy_engine::egui;
 use joy_engine::game_ui::GamePage;
+use joy_engine::math::Rect;
 use joy_engine::rendering::GpuCapabilities;
 use joy_engine::runtime::{
     App,
@@ -53,7 +53,6 @@ pub struct JoyEditor {
     startup_message: Option<String>,
     quit_confirmed: bool,
     capabilities: Option<GpuCapabilities>,
-    themed: bool,
 }
 
 impl JoyEditor {
@@ -69,7 +68,6 @@ impl JoyEditor {
             startup_message: options.startup_message,
             quit_confirmed: false,
             capabilities: None,
-            themed: false,
         }
     }
 
@@ -90,8 +88,8 @@ impl JoyEditor {
 
     /// The rectangle of a named control from the latest UI pass (logical points), such as `save`, `search`,
     /// `row:assets/level.joylevel`, `add-box`, or `viewport`.
-    pub fn control(&self, name: &str) -> Option<egui::Rect> {
-        self.page.rect(name).or_else(|| self.view.controls.get(name))
+    pub fn control(&self, name: &str) -> Option<Rect> {
+        self.page.rect(name)
     }
 
     /// The editor's page.
@@ -121,6 +119,7 @@ impl JoyEditor {
 impl App for JoyEditor {
     fn start(&mut self, context: &mut StartContext<'_>) -> AppResult {
         self.capabilities = Some(context.capabilities.clone());
+        self.view.restore_theme();
         self.workspace.start(self.requested_project.take().as_deref());
         if let Some(message) = self.startup_message.take() {
             self.workspace.set_status(message);
@@ -186,12 +185,8 @@ impl App for JoyEditor {
         Some(self.page.page())
     }
 
-    fn ui(&mut self, context: &egui::Context, frame: &mut Frame<'_>) {
-        if !self.themed {
-            self.view.restore_theme(context);
-            self.themed = true;
-        }
-        self.view.show(context, &mut self.page, &mut self.workspace);
+    fn ui(&mut self, frame: &mut Frame<'_>) {
+        self.view.show(&mut self.page, &mut self.workspace);
         if self.view.take_commands().quit {
             self.quit_confirmed = true;
             frame.request_exit();
@@ -201,7 +196,7 @@ impl App for JoyEditor {
             && tool.started()
         {
             tool.set_area(area);
-            tool.tool_mut().ui(context, frame);
+            tool.tool_mut().ui(frame);
         }
     }
 

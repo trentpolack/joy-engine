@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Display metrics shared by the shell, the egui layer, and development tools: the logical viewport and how many
+//! Display metrics shared by the shell, pages, and development tools: the logical viewport and how many
 //! physical pixels each logical (CSS) pixel covers.
 
 use joy_core::math::Vec2;

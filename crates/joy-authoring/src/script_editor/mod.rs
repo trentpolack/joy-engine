@@ -16,6 +16,10 @@ use std::cell::RefCell;
 use std::ops::Range;
 use std::rc::Rc;
 
+use joy_core::math::{
+    Rect,
+    Vec2,
+};
 use joy_core::scripting::{
     ScriptLanguageCatalog,
     ScriptLanguageSymbol,
@@ -40,6 +44,7 @@ use self::buffer::{
 use crate::page::{
     self,
     PageFields,
+    TextHighlights,
 };
 use crate::script_language_tools::{
     self as tools,
@@ -99,7 +104,7 @@ const ERROR_HIGHLIGHT: &str = "script-error";
 const WARNING_HIGHLIGHT: &str = "script-warning";
 
 /// Every `::highlight()` the style sheet colors scripts with.
-pub(crate) const HIGHLIGHTS: [&str; 9] = [
+const HIGHLIGHTS: [&str; 9] = [
     "script-comment",
     "script-function",
     "script-number",
@@ -110,9 +115,6 @@ pub(crate) const HIGHLIGHTS: [&str; 9] = [
     ERROR_HIGHLIGHT,
     WARNING_HIGHLIGHT,
 ];
-
-/// The stretches of one script that each of [`HIGHLIGHTS`] colors, in that order.
-pub(crate) type ScriptHighlights = [Vec<PageTextRange>; HIGHLIGHTS.len()];
 
 /// What the editor did this frame.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,7 +175,7 @@ pub struct ScriptEditor {
 struct CachedHighlights {
     revision: u64,
     node: Option<PageNode>,
-    ranges: Rc<ScriptHighlights>,
+    ranges: Rc<TextHighlights>,
 }
 
 /// What the pointer rests on.
@@ -197,9 +199,9 @@ enum HoverContent {
 #[derive(Clone, Copy, Debug)]
 struct Geometry {
     /// The scrolling element's rectangle.
-    view: egui::Rect,
+    view: Rect,
     /// The page's size.
-    page: egui::Vec2,
+    page: Vec2,
     gutter: f32,
     scroll: (f32, f32),
 }
@@ -337,7 +339,7 @@ impl ScriptEditor {
         ui.document().set_translate(gutter_node, Some((self.scroll.0, 0.0)));
         self.build_popups(ui, fields, frame.node(), geometry);
         fields.extend_field(field, Rc::clone(&self.buffer) as SharedFieldEditor);
-        fields.highlight_script(self.highlight(ui, field));
+        fields.highlight(self.highlight(ui, field));
 
         self.report(ui, text, line_count)
     }
@@ -482,7 +484,7 @@ impl ScriptEditor {
     }
 
     /// Where a view of `size` scrolls to show the caret: no further than it must, or to the middle from far away.
-    fn scroll_to_caret(&self, size: egui::Vec2, gutter: f32) -> (f32, f32) {
+    fn scroll_to_caret(&self, size: Vec2, gutter: f32) -> (f32, f32) {
         let buffer = self.buffer.borrow();
         let (line, _) = buffer.line_and_column();
         let (x, y) = (column_x(&buffer.text, buffer.selection.caret), line_top(line));
@@ -504,7 +506,7 @@ impl ScriptEditor {
     // -----------------------------------------------------------------------------------------------------------------
 
     /// What the style sheet colors, made again only after the text, the rules, or the diagnostics changed.
-    fn highlight(&mut self, ui: &mut PageUi<'_>, field: PageNode) -> Rc<ScriptHighlights> {
+    fn highlight(&mut self, ui: &mut PageUi<'_>, field: PageNode) -> Rc<TextHighlights> {
         let buffer = self.buffer.borrow();
         // A new text area has no text until the page has laid it out.
         let node = text_node(ui, field, &buffer.text);
@@ -514,11 +516,11 @@ impl ScriptEditor {
             return Rc::clone(&cached.ranges);
         }
 
-        let mut ranges = ScriptHighlights::default();
+        let mut ranges: TextHighlights = HIGHLIGHTS.iter().map(|name| (*name, Vec::new())).collect();
         if let Some(node) = node {
             for token in buffer.syntax.tokenize(&buffer.text) {
                 if let Some(highlight) = token_highlight(token.kind) {
-                    ranges[highlight].push(PageTextRange::new(node, token.range));
+                    ranges[highlight].1.push(PageTextRange::new(node, token.range));
                 }
             }
             for diagnostic in &self.diagnostics {
@@ -529,7 +531,7 @@ impl ScriptEditor {
                 let highlight = HIGHLIGHTS.iter().position(|known| *known == name);
                 let range = underlined(&buffer.text, diagnostic);
                 if let Some(highlight) = highlight.filter(|_| !range.is_empty()) {
-                    ranges[highlight].push(PageTextRange::new(node, range));
+                    ranges[highlight].1.push(PageTextRange::new(node, range));
                 }
             }
         }
@@ -643,7 +645,7 @@ impl ScriptEditor {
         let buffer = self.buffer.borrow();
         let field = buffer.field?;
         let pointer = ui.document().pointer(AUTHOR)?;
-        let point = egui::pos2(pointer.x, pointer.y);
+        let point = Vec2::new(pointer.x, pointer.y);
         if !geometry.view.contains(point) || !is_over_script(ui, self.view?) {
             return None;
         }

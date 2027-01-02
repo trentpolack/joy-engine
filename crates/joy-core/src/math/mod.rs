@@ -2,8 +2,8 @@
 // Licensed under the MIT License.
 
 //! Engine math: the vector, matrix, and quaternion types every engine crate and app uses, scalar helpers, [`angles`]
-//! (wrapping, turn-limited approach, damping), [`geometry`] (closest-point and sweep tests), and [`deterministic`]
-//! functions for simulations that must replay identically on every target.
+//! (wrapping, turn-limited approach, damping), [`geometry`] (closest-point and sweep tests), screen [`Rect`]s, and
+//! [`deterministic`] functions for simulations that must replay identically on every target.
 //!
 //! The vector, matrix, and quaternion types come from glam and are re-exported here so the engine owns the path:
 //! engine crates and apps name `joy_core::math::Vec3` (`joy_core::math::Vec3` outside the engine), never `glam`
@@ -22,6 +22,7 @@
 pub mod angles;
 pub mod deterministic;
 pub mod geometry;
+mod rect;
 
 pub use angles::{
     angle_difference,
@@ -42,6 +43,7 @@ pub use geometry::{
     segment_circle_entry,
     segment_segment_distance,
 };
+pub use rect::Rect;
 
 pub use glam::{
     DMat4,

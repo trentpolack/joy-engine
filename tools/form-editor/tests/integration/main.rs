@@ -3,7 +3,7 @@
 
 //! FORM EDITOR's Rust integration tests, built as one binary: documents, GLB export, the library, the language and
 //! geometry exports, materials, material integration, runtime parameters, and the viewport's material commit, plus the
-//! compile lifecycle and headless UI tests that drive the real tool with synthetic input. GPU tests skip with a note when no adapter exists; set `JOY_RENDER_CAPTURE_DIR` to keep captures.
+//! compile lifecycle and headless UI tests that drive the real tool with synthetic input. GPU tests skip with a note when no adapter exists; set `JOY_CAPTURE_DIR` to keep captures.
 
 mod compiler;
 mod document;

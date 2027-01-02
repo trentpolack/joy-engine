@@ -7,7 +7,7 @@
 //! and baked mode render.
 //!
 //! The render test needs a GPU adapter (llvmpipe or SwiftShader is enough); without one it prints a note and returns.
-//! Set `JOY_RENDER_CAPTURE_DIR` to keep PNG captures. Native only.
+//! Set `JOY_CAPTURE_DIR` to keep PNG captures. Native only.
 #![cfg(not(target_arch = "wasm32"))]
 
 #[path = "../../examples/form-building/src/mod.rs"]
@@ -28,6 +28,7 @@ use joy_engine::form::{
     CompiledScript,
     GeometryData,
 };
+use joy_engine::game_ui::PageModifiers;
 use joy_engine::render_types::{
     MeshDocument,
     Surface,
@@ -40,12 +41,10 @@ use joy_engine::rendering::{
 use joy_engine::{
     HeadlessOptions,
     HeadlessShell,
+    PageDriver,
 };
 
-use super::page_driver::{
-    PageDriver,
-    WINDOWS,
-};
+use super::WINDOWS;
 use serde_json::{
     Map,
     Value,
@@ -219,19 +218,10 @@ fn presets_and_baked_mode_render() {
         height: 400,
         ..Default::default()
     };
-    let mut shell = match HeadlessShell::new(options) {
-        Ok(shell) => shell,
-        Err(error) => {
-            eprintln!("skipping GPU test: {error}");
-            return;
-        }
-    };
+    let Some(mut shell) = HeadlessShell::new_or_skip(options) else { return };
     let capture = |shell: &mut HeadlessShell, building: &mut BuildingExample, name: &str| -> Vec<u8> {
         shell.run_frames(building, 2).expect("frames render");
-        if let Ok(directory) = std::env::var("JOY_RENDER_CAPTURE_DIR") {
-            std::fs::create_dir_all(&directory).expect("capture directory");
-            shell.save_png(&std::path::Path::new(&directory).join(format!("{name}.png"))).expect("png written");
-        }
+        shell.save_capture(&format!("{name}.png"));
         shell.capture().expect("readback")
     };
     // Pixels that differ from the background (the top-left corner): the building's coverage of the frame.
@@ -281,11 +271,11 @@ fn the_sidebar_edits_the_building() {
         let Some(mut driver) = PageDriver::start(options, building) else {
             return;
         };
-        driver.capture(&format!("page-form-building-{window}.png"));
+        driver.capture(&format!("page-form-building-{window}"));
         let triangles = driver.app.snapshot()["triangles"].clone();
         driver.click("preset");
-        driver.press_key("ArrowDown");
-        driver.press_key("Enter");
+        driver.press("ArrowDown", PageModifiers::NONE);
+        driver.press("Enter", PageModifiers::NONE);
         assert_ne!(driver.app.snapshot()["triangles"], triangles, "another preset builds another building");
         driver.click("frame");
     }

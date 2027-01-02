@@ -1,177 +1,219 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Breakdowns for the development dock. Stable headings keep scroll position and open state as the counts change.
+//! Timing and resource breakdowns formatted once per STATS refresh. The panel can keep the same rows while held,
+//! even when a section first opens after the sample was taken.
 
-use crate::dock;
-use egui::{
-    RichText,
-    Ui,
+use joy_page_controls::{
+    PageUi,
+    collapsible,
 };
 use joy_renderer::{
     FrameProfile,
     RendererDiagnostics,
 };
 
-pub(crate) fn timing(ui: &mut Ui, profile: &FrameProfile, intervals: &[(&str, f64)]) {
-    if !intervals.is_empty() {
-        ui.collapsing("CPU · last displayed frame", |ui| {
-            dock::note(ui, "Elapsed time including waits. Render includes the renderer recording below.");
-            durations(ui, intervals);
-        });
-    }
-    ui.collapsing("Renderer phases", |ui| {
-        dock::note(ui, &format!("Profile #{} · GPU results can arrive several frames later.", profile.frame));
-        egui::Grid::new("phase-times").spacing([10.0, 3.0]).show(ui, |ui| {
-            ui.label("Phase");
-            ui.label("CPU ms");
-            ui.label("GPU ms");
-            ui.end_row();
-            for timing in &profile.phases {
-                ui.label(RichText::new(timing.phase.label()).color(dock::MUTED));
-                ui.monospace(format!("{:.3}", timing.cpu_milliseconds));
-                ui.monospace(timing.gpu_milliseconds.map_or_else(|| "—".to_owned(), |ms| format!("{ms:.3}")));
-                ui.end_row();
-            }
-        });
-    });
-    ui.collapsing("CPU · renderer preparation", |ui| {
-        dock::note(ui, "Included in Prepare. Percentages are shares of preparation time.");
-        durations(ui, &profile.preparation);
-    });
+#[derive(Debug)]
+pub(crate) struct Row {
+    label: String,
+    value: String,
+    highlight: bool,
 }
 
-fn durations(ui: &mut Ui, intervals: &[(&str, f64)]) {
-    let total: f64 = intervals.iter().map(|(_, ms)| ms).sum();
-    let peak = intervals.iter().map(|(_, ms)| *ms).fold(0.0, f64::max);
-    egui::Grid::new("cpu-intervals").spacing([8.0, 2.0]).show(ui, |ui| {
-        ui.label("Work");
-        ui.label("ms");
-        ui.label("Share");
-        ui.end_row();
-        for &(name, ms) in intervals {
-            let color = if ms > 0.0 && ms == peak { dock::ACCENT } else { dock::MUTED };
-            ui.label(RichText::new(name).color(color));
-            ui.monospace(format!("{ms:.3}"));
-            ui.monospace(format!("{:3.0}%", ms * 100.0 / total.max(f64::EPSILON)));
-            ui.end_row();
+pub(crate) fn row(label: impl Into<String>, value: impl Into<String>) -> Row {
+    Row {
+        label: label.into(),
+        value: value.into(),
+        highlight: false,
+    }
+}
+
+/// Labels with their values beside them.
+pub(crate) fn rows(ui: &mut PageUi<'_>, name: &str, rows: &[Row]) {
+    if rows.is_empty() {
+        return;
+    }
+    ui.class("dev-rows").id(name).element("div", |ui| {
+        for (index, row) in rows.iter().enumerate() {
+            let class = if row.highlight { "dev-row-label peak" } else { "dev-row-label" };
+            ui.class(class).id(("label", index)).text(&row.label);
+            ui.class("dev-row-value").id(("value", index)).text(&row.value);
         }
     });
-    ui.label(format!("Total {total:.3} ms"));
 }
 
-pub(crate) fn resources(ui: &mut Ui, stats: &RendererDiagnostics) {
-    let batches = &stats.batches;
-    let passes = stats.passes;
-    let forward = batches.unlit + batches.fallback + batches.forward_only;
-    let path = if stats.deferred { "Deferred" } else { "Forward" };
-    let range = if stats.hdr { "HDR" } else { "SDR" };
-    ui.label(RichText::new(format!("{path} · {range}")).color(dock::ACCENT));
-    counts(
-        ui,
-        "scene",
-        &[
+#[derive(Debug)]
+pub(crate) struct Timing {
+    displayed: Vec<Row>,
+    profile: String,
+    phases: Vec<Row>,
+    preparation: Vec<Row>,
+}
+
+impl Timing {
+    pub fn sample(profile: &FrameProfile, intervals: &[(&str, f64)]) -> Self {
+        let phases = profile
+            .phases
+            .iter()
+            .map(|timing| {
+                let gpu = timing.gpu_milliseconds.map_or_else(|| "—".to_owned(), |ms| format!("{ms:.3}"));
+                row(timing.phase.label(), format!("{:.3} CPU · {gpu} GPU ms", timing.cpu_milliseconds))
+            })
+            .collect();
+        Self {
+            displayed: durations(intervals),
+            profile: format!("Profile #{} · GPU results can arrive several frames later.", profile.frame),
+            phases,
+            preparation: durations(&profile.preparation),
+        }
+    }
+
+    pub fn show(&self, ui: &mut PageUi<'_>) {
+        if !self.displayed.is_empty() {
+            collapsible(ui, "stats-displayed", "CPU · last displayed frame", false, |ui| {
+                ui.class("hint").text("Elapsed time including waits. Render includes the renderer recording below.");
+                rows(ui, "displayed", &self.displayed);
+            });
+        }
+        collapsible(ui, "stats-phases", "Renderer phases", false, |ui| {
+            ui.class("hint").text(&self.profile);
+            rows(ui, "phases", &self.phases);
+        });
+        collapsible(ui, "stats-preparation", "CPU · renderer preparation", false, |ui| {
+            ui.class("hint").text("Included in Prepare. Percentages are shares of preparation time.");
+            rows(ui, "preparation", &self.preparation);
+        });
+    }
+}
+
+fn durations(intervals: &[(&str, f64)]) -> Vec<Row> {
+    if intervals.is_empty() {
+        return Vec::new();
+    }
+    let total: f64 = intervals.iter().map(|(_, ms)| ms).sum();
+    let peak = intervals.iter().map(|(_, ms)| *ms).fold(0.0, f64::max);
+    let mut rows = Vec::with_capacity(intervals.len() + 1);
+    for &(name, ms) in intervals {
+        let share = ms * 100.0 / total.max(f64::EPSILON);
+        let mut interval = row(name, format!("{ms:.3} ms · {share:.0}%"));
+        interval.highlight = ms > 0.0 && ms == peak;
+        rows.push(interval);
+    }
+    rows.push(row("Total", format!("{total:.3} ms")));
+    rows
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Resources {
+    scene: Vec<Row>,
+    batches: Vec<Row>,
+    materials: Vec<Row>,
+    draws: Vec<Row>,
+    shadows: Vec<Row>,
+    lights: Vec<Row>,
+}
+
+impl Resources {
+    pub fn sample(stats: &RendererDiagnostics) -> Self {
+        let batches = &stats.batches;
+        let passes = stats.passes;
+        let forward = batches.unlit + batches.fallback + batches.forward_only;
+        let path = if stats.deferred { "Deferred" } else { "Forward" };
+        let range = if stats.hdr { "HDR" } else { "SDR" };
+        let mut scene = vec![row("Lighting", format!("{path} · {range}"))];
+        scene.extend(counts(&[
             ("Visible", stats.visible),
             ("Culled", stats.culled),
             ("Draw calls", stats.draw_calls),
             ("Color triangles", stats.triangles),
             ("Lighting passes", passes.lighting),
-        ],
-    );
-    ui.separator();
-    ui.label("Material batches");
-    counts(
-        ui,
-        "batches",
-        &[
+        ]));
+        let mut batch_rows = counts(&[
             ("Deferred opaque", batches.deferred),
             ("Forward opaque", forward),
-            ("   Unlit", batches.unlit),
-            ("   Material fallback", batches.fallback),
-            ("   Forward-only frame", batches.forward_only),
+            ("Unlit", batches.unlit),
+            ("Material fallback", batches.fallback),
+            ("Forward-only frame", batches.forward_only),
             ("Transparent", batches.transparent),
-        ],
-    );
-    if stats.unavailable_materials != 0 {
-        ui.label(format!("Skipped submeshes · {}", stats.unavailable_materials));
-    }
-    ui.collapsing("Forward materials", |ui| {
+        ]);
+        if stats.unavailable_materials != 0 {
+            batch_rows.push(row("Skipped submeshes", stats.unavailable_materials.to_string()));
+        }
+        let mut materials = Vec::new();
         if forward == 0 {
-            dock::note(ui, "No forward opaque batches.");
+            materials.push(row("No forward opaque batches.", ""));
         } else if batches.materials.is_empty() {
-            dock::note(ui, "Collecting material details…");
+            materials.push(row("Collecting material details…", ""));
         } else {
-            dock::note(ui, "Opaque only · grouped by asset ID");
             for material in &batches.materials {
                 let name = if material.name.trim().is_empty() { "Unnamed" } else { &material.name };
-                ui.separator();
-                ui.label(RichText::new(format!("{name}  #{}", material.id)).color(dock::ACCENT));
                 let batch = if material.batches == 1 { "batch" } else { "batches" };
                 let instance = if material.instances == 1 { "instance" } else { "instances" };
-                ui.label(format!(
-                    "{} · {} {batch} · {} {instance}",
-                    material.model, material.batches, material.instances
+                materials.push(row(format!("{name} #{}", material.id), &material.model));
+                materials.push(row(
+                    format!("{} {batch} · {} {instance}", material.batches, material.instances),
+                    material.reason,
                 ));
-                dock::note(ui, material.reason);
             }
         }
-    });
-    ui.collapsing("Draw calls by pass", |ui| {
-        counts(
-            ui,
-            "draws",
-            &[
-                ("Shadow maps", passes.shadows),
-                ("Depth pre-pass", passes.depth),
-                ("G-buffer", passes.gbuffer),
-                ("Lighting", passes.lighting),
-                ("Forward opaque", passes.forward),
-                ("Sky", passes.sky),
-                ("Transparency", passes.transparent),
-                ("Total", passes.total()),
-            ],
-        );
-        dock::note(ui, "Includes terrain draws. Excludes post-processing and UI.");
-    });
-    ui.collapsing("Shadows", |ui| {
-        counts(
-            ui,
-            "shadows",
-            &[
-                ("Caster instances", stats.shadow_casters),
-                ("Point lights", stats.shadow_point_lights),
-                ("Views in use", stats.shadow_views),
-                ("Rendered", stats.shadow_maps_rendered),
-            ],
-        );
+        let draws = counts(&[
+            ("Shadow maps", passes.shadows),
+            ("Depth pre-pass", passes.depth),
+            ("G-buffer", passes.gbuffer),
+            ("Lighting", passes.lighting),
+            ("Forward opaque", passes.forward),
+            ("Sky", passes.sky),
+            ("Transparency", passes.transparent),
+            ("Total", passes.total()),
+        ]);
+        let mut shadows = counts(&[
+            ("Caster instances", stats.shadow_casters),
+            ("Point lights", stats.shadow_point_lights),
+            ("Views in use", stats.shadow_views),
+            ("Rendered", stats.shadow_maps_rendered),
+        ]);
         for (index, cascade) in stats.cascades.iter().enumerate() {
             let state = if cascade.rendered { "rendered" } else { "cached" };
-            ui.label(format!("Cascade {} · {} casters · {state}", index + 1, cascade.casters));
+            shadows.push(row(format!("Cascade {}", index + 1), format!("{} casters · {state}", cascade.casters)));
         }
-        dock::note(ui, "Each map counts its own mesh submesh instances, including cached ones.");
-    });
-    ui.collapsing("Lights and particles", |ui| {
-        counts(
-            ui,
-            "lights",
-            &[
-                ("Point lights", stats.point_lights),
-                ("Omitted", stats.point_lights_omitted),
-                ("Cluster references", stats.cluster_light_references),
-                ("Dropped", stats.cluster_references_dropped),
-                ("Particles", stats.particles),
-                ("Particle batches culled", stats.particle_batches_culled),
-            ],
-        );
-    });
+        let lights = counts(&[
+            ("Point lights", stats.point_lights),
+            ("Omitted", stats.point_lights_omitted),
+            ("Cluster references", stats.cluster_light_references),
+            ("Dropped", stats.cluster_references_dropped),
+            ("Particles", stats.particles),
+            ("Particle batches culled", stats.particle_batches_culled),
+        ]);
+        Self {
+            scene,
+            batches: batch_rows,
+            materials,
+            draws,
+            shadows,
+            lights,
+        }
+    }
+
+    pub fn show(&self, ui: &mut PageUi<'_>) {
+        rows(ui, "scene", &self.scene);
+        ui.class("dev-group").text("Material batches");
+        rows(ui, "batches", &self.batches);
+        collapsible(ui, "stats-materials", "Forward materials", false, |ui| {
+            ui.class("hint").text("Opaque only · grouped by asset ID");
+            rows(ui, "materials", &self.materials);
+        });
+        collapsible(ui, "stats-draws", "Draw calls by pass", false, |ui| {
+            rows(ui, "draws", &self.draws);
+            ui.class("hint").text("Includes terrain draws. Excludes post-processing and UI.");
+        });
+        collapsible(ui, "stats-shadows", "Shadows", false, |ui| {
+            rows(ui, "shadows", &self.shadows);
+            ui.class("hint").text("Each map counts its own mesh submesh instances, including cached ones.");
+        });
+        collapsible(ui, "stats-lights", "Lights and particles", false, |ui| rows(ui, "lights", &self.lights));
+    }
 }
 
-fn counts(ui: &mut Ui, id: &str, values: &[(&str, usize)]) {
-    egui::Grid::new(id).min_col_width(ui.available_width() * 0.40).spacing([10.0, 2.0]).show(ui, |ui| {
-        for (label, value) in values {
-            ui.label(RichText::new(*label).color(dock::MUTED));
-            ui.monospace(value.to_string());
-            ui.end_row();
-        }
-    });
+fn counts(values: &[(&str, usize)]) -> Vec<Row> {
+    values.iter().map(|&(label, value)| row(label, value.to_string())).collect()
 }

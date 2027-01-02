@@ -2,7 +2,7 @@
 # Licensed under the MIT License.
 
 # Joy Engine game UI: HTML and CSS pages (HUDs, menus, and panels) laid out and drawn by Ruin over the rendered scene.
-# Development tools stay on egui (`joy-ui`).
+# The editors and the development tools are such pages too.
 #
 #   cargo test -p joy-game-ui
 
@@ -20,7 +20,7 @@ publish = false
 [dependencies]
 joy-core.workspace = true
 joy-renderer.workspace = true
-# The bundled fonts, viewport metrics, and the scRGB interface composite, shared with the egui layer.
+# The bundled fonts, viewport metrics, and the scRGB interface composite, shared by every page.
 joy-ui.workspace = true
 log.workspace = true
 ruin.workspace = true

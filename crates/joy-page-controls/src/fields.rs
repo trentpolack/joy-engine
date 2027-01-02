@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Text entry on the authoring page: what the author has typed but not entered yet, and the input each control took.
+//! Text entry: what the author has typed but not entered yet, and the input each control took.
 
 use std::rc::Rc;
 
@@ -13,31 +13,43 @@ use joy_game_ui::{
     PageEventKind,
     PageKey,
     PageNode,
+    PageTextRange,
     PageUi,
     PageUser,
     SharedFieldEditor,
+    SharedSurface,
+    UnusedKey,
 };
 
-use super::controls::name_part;
-use super::images::PageImages;
+use crate::DOUBLE_CLICK_SECONDS;
+use crate::controls::{
+    name_part,
+    set_attribute,
+};
+use crate::images::{
+    PageImages,
+    PagePicture,
+};
 use crate::lab_values::{
     REPAIR_DRAFTS_MESSAGE,
     RejectedDraft,
     StepScale,
 };
-use crate::script_editor::{
-    HIGHLIGHTS,
-    ScriptHighlights,
+use crate::shortcut::{
+    HistoryStep,
+    Shortcut,
+    take_history_step,
+    take_shortcut,
 };
-
-/// Most seconds between the presses of a double click.
-const DOUBLE_CLICK_SECONDS: f64 = 0.4;
 
 /// Ends a scope in a draft's key; no document path contains it.
 const SCOPE_SEPARATOR: char = '\n';
 
-/// One page's drafts and the input its controls took since the last frame. An [`EditorPage`](super::EditorPage) owns one
-/// and hands it to the application with the page.
+/// Stretches of one text by the `::highlight()` name the style sheet colors them with.
+pub type TextHighlights = Vec<(&'static str, Vec<PageTextRange>)>;
+
+/// One page's drafts and the input its controls took since the last frame. A [`ControlPage`](crate::ControlPage) owns
+/// one and hands it to the code that builds its regions.
 #[derive(Default)]
 pub struct PageFields {
     cursor: PageEventCursor,
@@ -53,20 +65,28 @@ pub struct PageFields {
     /// The popover that is open.
     popover: Option<String>,
     /// The slider, number, or picker being dragged.
-    pub(super) gesture: Option<Gesture>,
+    pub(crate) gesture: Option<Gesture>,
     /// The control pressed last and when, in seconds, to tell a double click by.
     last_press: Option<(String, f64)>,
+    /// The latest press was the second of a double click.
+    pressed_twice: bool,
     images: PageImages,
-    /// The script editors on the page this frame, by their text areas.
+    /// What extends fields on the page this frame, such as script editors, by their text areas.
     field_editors: Vec<(PageNode, SharedFieldEditor)>,
-    /// What those scripts color, and what the page shows colored.
-    highlights: Vec<Rc<ScriptHighlights>>,
-    shown_highlights: Vec<Rc<ScriptHighlights>>,
+    /// The elements on the page this frame that read input themselves.
+    surfaces: Vec<(PageNode, SharedSurface)>,
+    /// The keys that nothing on the page used since the last frame, for shortcuts.
+    pub(crate) keys: Vec<UnusedKey>,
+    /// What to put on the clipboard once the frame is built.
+    copied: Option<String>,
+    /// The text to color, and what the page shows colored.
+    highlights: Vec<Rc<TextHighlights>>,
+    shown_highlights: Vec<Rc<TextHighlights>>,
 }
 
 /// A drag that changes a value until the pointer comes up.
 #[derive(Clone, Debug, PartialEq)]
-pub(super) struct Gesture {
+pub(crate) struct Gesture {
     /// The control being dragged.
     pub name: String,
     /// The value when the drag began.
@@ -77,7 +97,7 @@ pub(super) struct Gesture {
 
 /// What a text field did this frame.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub(super) struct Entry {
+pub(crate) struct Entry {
     /// The text to show.
     pub text: String,
     /// The author entered it: Enter, or leaving the field.
@@ -135,8 +155,8 @@ impl<'a> TextField<'a> {
     pub fn show(self, ui: &mut PageUi<'_>, fields: &mut PageFields) -> Option<String> {
         let entry = fields.entry(ui, self.name, self.value, self.hint);
         if let Some(node) = entry.node {
-            super::set_attribute(ui, node, "aria-label", self.label);
-            super::set_attribute(ui, node, "disabled", (!self.enabled).then_some(""));
+            set_attribute(ui, node, "aria-label", self.label);
+            set_attribute(ui, node, "disabled", (!self.enabled).then_some(""));
         }
         if !entry.entered {
             return None;
@@ -149,7 +169,7 @@ impl<'a> TextField<'a> {
     pub fn live(name: &str, text: &mut String, hint: &str, ui: &mut PageUi<'_>) -> bool {
         let response = ui.class("joy-text").id(name).input_text("##field", text);
         if let Some(node) = name_part(ui, response.node(), &[0], name) {
-            super::set_attribute(ui, node, "placeholder", Some(hint));
+            set_attribute(ui, node, "placeholder", Some(hint));
         }
         response.submitted()
     }
@@ -221,8 +241,8 @@ impl<'a> DraftField<'a> {
             return event;
         };
         let focused = ui.document().focused(PageUser::FIRST) == Some(node);
-        super::set_attribute(ui, node, "placeholder", (!self.hint.is_empty()).then_some(self.hint));
-        super::set_attribute(ui, node, "title", self.error);
+        set_attribute(ui, node, "placeholder", (!self.hint.is_empty()).then_some(self.hint));
+        set_attribute(ui, node, "title", self.error);
 
         if response.changed() {
             event.changed = Some(text);
@@ -255,7 +275,7 @@ impl<'a> DraftField<'a> {
 
 impl PageFields {
     /// Take the input since the last frame. Called as a frame's build begins.
-    pub(super) fn begin_frame(&mut self, ui: &mut PageUi<'_>) {
+    pub(crate) fn begin_frame(&mut self, ui: &mut PageUi<'_>) {
         self.events.clear();
         self.events.extend_from_slice(self.cursor.read(ui.document()));
         self.images.begin_frame(ui);
@@ -269,59 +289,97 @@ impl PageFields {
         self.images.show(ui, source, read)
     }
 
+    /// The address, for an `img` or a CSS `url()`, of a picture made of pixels. The page forgets a picture once a frame
+    /// goes by without this call.
+    pub fn picture(&mut self, ui: &mut PageUi<'_>, picture: &PagePicture) -> Option<&str> {
+        self.images.show_picture(ui, picture)
+    }
+
+    /// Whether `shortcut` was pressed since the last frame, with nothing on the page having a use for it. Only the first
+    /// caller to ask is told, so a host's own shortcuts come before those of the tool it hosts.
+    pub fn take_shortcut(&mut self, shortcut: Shortcut) -> bool {
+        take_shortcut(&mut self.keys, shortcut)
+    }
+
+    /// Whether undo or redo was pressed since the last frame, with no text field having a use for it. Like
+    /// [`take_shortcut`](Self::take_shortcut), it tells only the first caller.
+    pub fn take_history_step(&mut self) -> Option<HistoryStep> {
+        take_history_step(&mut self.keys)
+    }
+
+    /// Put `text` on the clipboard. Browsers allow it only soon after the key press or click that asked for it.
+    pub fn copy(&mut self, text: String) {
+        self.copied = Some(text);
+    }
+
+    /// Let `surface` hear all pointer and keyboard input over the element `node` while it is on the page.
+    pub fn add_surface(&mut self, node: PageNode, surface: SharedSurface) {
+        self.surfaces.push((node, surface));
+    }
+
     /// Give the control called `name` the keyboard at the end of this frame's build.
     pub fn request_focus(&mut self, name: &str) {
         self.focus = Some(name.to_owned());
     }
 
-    pub(super) fn take_focus(&mut self) -> Option<String> {
+    pub(crate) fn take_focus(&mut self) -> Option<String> {
         self.focus.take()
     }
 
     /// Let `editor` hear what the author types in the text area `field` while it is on the page.
-    pub(crate) fn extend_field(&mut self, field: PageNode, editor: SharedFieldEditor) {
+    pub fn extend_field(&mut self, field: PageNode, editor: SharedFieldEditor) {
         self.field_editors.push((field, editor));
     }
 
-    /// Color a script on the page this frame.
-    pub(crate) fn highlight_script(&mut self, highlights: Rc<ScriptHighlights>) {
+    /// Color stretches of a text on the page this frame. Share the same `highlights` between frames while they are
+    /// unchanged, which costs the page nothing.
+    pub fn highlight(&mut self, highlights: Rc<TextHighlights>) {
         self.highlights.push(highlights);
     }
 
-    /// Hand the page the script editors that were built, and their colors when those changed.
-    pub(super) fn end_frame(&mut self, page: &mut GamePage) {
+    /// Hand the page the field editors and surfaces that were built, what was copied, and the text's colors when those
+    /// changed.
+    pub(crate) fn end_frame(&mut self, page: &mut GamePage) {
         page.set_field_editors(std::mem::take(&mut self.field_editors));
+        page.set_surfaces(std::mem::take(&mut self.surfaces));
+        if let Some(text) = self.copied.take() {
+            page.copy_text(&text);
+        }
         let highlights = std::mem::take(&mut self.highlights);
         let unchanged = (highlights.len() == self.shown_highlights.len())
             && highlights.iter().zip(&self.shown_highlights).all(|(new, shown)| Rc::ptr_eq(new, shown));
         if unchanged {
             return;
         }
-        for (index, name) in HIGHLIGHTS.iter().enumerate() {
-            // One name colors every script on the page.
-            let ranges: Vec<_> = highlights.iter().flat_map(|script| &script[index]).copied().collect();
-            page.highlight(name, &ranges);
+        // One name colors every text on the page, and names nothing uses any more lose their color.
+        let mut by_name: IndexMap<&str, Vec<PageTextRange>> =
+            self.shown_highlights.iter().flat_map(|text| text.iter().map(|(name, _)| (*name, Vec::new()))).collect();
+        for (name, ranges) in highlights.iter().flat_map(|text| text.iter()) {
+            by_name.entry(name).or_default().extend(ranges.iter().copied());
+        }
+        for (name, ranges) in &by_name {
+            page.highlight(name, ranges);
         }
         self.shown_highlights = highlights;
     }
 
     /// Whether the author pressed `node` or anything in it since the last frame.
-    pub(crate) fn is_pressed(&self, ui: &mut PageUi<'_>, node: PageNode) -> bool {
+    pub fn is_pressed(&self, ui: &mut PageUi<'_>, node: PageNode) -> bool {
         self.events_on(ui, node).iter().any(is_press)
     }
 
     /// Whether the popover called `name` is open.
-    pub(super) fn is_popover_open(&self, name: &str) -> bool {
+    pub(crate) fn is_popover_open(&self, name: &str) -> bool {
         self.popover.as_deref() == Some(name)
     }
 
     /// Open the popover called `name`, closing any other, or close it.
-    pub(super) fn toggle_popover(&mut self, name: &str) {
+    pub(crate) fn toggle_popover(&mut self, name: &str) {
         self.popover = if self.is_popover_open(name) { None } else { Some(name.to_owned()) };
     }
 
     /// Whether the author pressed outside `node`, or Escape, since the last frame: what closes a popover.
-    pub(super) fn dismissed(&self, ui: &mut PageUi<'_>, node: PageNode) -> bool {
+    pub fn dismissed(&self, ui: &mut PageUi<'_>, node: PageNode) -> bool {
         let inside = self.events_on(ui, node).iter().filter(|event| is_press(event)).count();
         let presses = self.events.iter().filter(|event| is_press(event)).count();
         let escape = |event: &PageEvent| {
@@ -366,7 +424,14 @@ impl PageFields {
         if !double {
             self.last_press = Some((name.to_owned(), now));
         }
+        self.pressed_twice = double;
         double
+    }
+
+    /// Whether the press that [`is_double_press`](Self::is_double_press) heard last was the second of a double click, so a
+    /// hand that is not quite still does not drag what the double click just put back.
+    pub(crate) fn pressed_twice(&self) -> bool {
+        self.pressed_twice
     }
 
     /// The input that landed on `node` or anything in it since the last frame, oldest first.
@@ -420,28 +485,28 @@ impl PageFields {
         self.rejected.shift_remove(&key);
     }
 
-    pub(super) fn reject(&mut self, name: &str, draft: RejectedDraft) {
+    pub(crate) fn reject(&mut self, name: &str, draft: RejectedDraft) {
         self.rejected.insert(self.key(name), draft);
     }
 
     /// Drop the complaint about a number without dropping what is being typed.
-    pub(super) fn forget_rejection(&mut self, name: &str) {
+    pub(crate) fn forget_rejection(&mut self, name: &str) {
         self.rejected.shift_remove(&self.key(name));
     }
 
-    pub(super) fn stop_typing(&mut self, name: &str) {
+    pub(crate) fn stop_typing(&mut self, name: &str) {
         self.typing.shift_remove(&self.key(name));
     }
 
     /// Build the text field called `name`, showing its draft or else `value`. The caller drops or keeps the draft once it
     /// is entered.
-    pub(super) fn entry(&mut self, ui: &mut PageUi<'_>, name: &str, value: &str, hint: &str) -> Entry {
+    pub(crate) fn entry(&mut self, ui: &mut PageUi<'_>, name: &str, value: &str, hint: &str) -> Entry {
         let mut text = self.typing.get(&self.key(name)).map_or_else(|| value.to_owned(), Clone::clone);
         let response = ui.class("joy-text").id(name).input_text("##field", &mut text);
         let node = name_part(ui, response.node(), &[0], name);
         let focused = node.is_some() && ui.document().focused(PageUser::FIRST) == node;
         if let Some(node) = node {
-            super::set_attribute(ui, node, "placeholder", (!hint.is_empty()).then_some(hint));
+            set_attribute(ui, node, "placeholder", (!hint.is_empty()).then_some(hint));
             let escaped = |event: &PageEvent| {
                 matches!(
                     event.kind,

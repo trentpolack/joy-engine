@@ -9,6 +9,10 @@
 //! schema keep generic controls (records, arrays, booleans, numbers, and text), so any JSON stays editable without
 //! source. The UI renders the tree and reports edits as paths and JSON values; the level editor commits them.
 
+use joy_engine::core::{
+    format_number,
+    json_number,
+};
 use std::collections::HashMap;
 
 use joy_engine::gameplay::{
@@ -23,10 +27,7 @@ use joy_engine::serde_json::{
     Value,
 };
 
-use crate::interaction::numeric_controls::{
-    NumberBounds,
-    format_number,
-};
+use crate::interaction::numeric_controls::NumberBounds;
 use crate::server::AssetEntry;
 
 /// Inspector rows rendered before large data is left to Advanced Source.
@@ -251,7 +252,7 @@ pub fn initial_field_value(field: &ComponentFieldSchema) -> Value {
         ComponentFieldKind::Number => {
             let minimum = field.min.unwrap_or(0.0);
             let value = if field.min_exclusive { minimum + field.step.unwrap_or(1.0) } else { minimum };
-            crate::interaction::numeric_controls::json_number(value)
+            json_number(value)
         }
         ComponentFieldKind::Boolean => Value::Bool(false),
         ComponentFieldKind::Choice => Value::from(field.choices.first().cloned().unwrap_or_default()),

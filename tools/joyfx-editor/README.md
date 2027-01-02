@@ -10,7 +10,7 @@ npm run test --workspace @joy-games/joyfx-editor
 `dev` runs the native `joyfx-editor` Cargo application; `build` writes browser output to `dist/`. The shared [authoring kit](../../docs/rust-authoring.md) supplies the page's controls, resizable panels, script editing, history, file dialogs, and viewport gestures.
 
 ## Interface
-The interface is a page drawn with Joy Engine's game UI: panels, toolbars, inspectors, and dialogs are page controls styled by the shared editor style sheet and `assets/joyfx-editor.css`. Standalone, the tool owns its page and adds the header, Live and Apply, and the footer; hosted, it builds the same panels into Joy Editor's page. egui only reads the preview viewport's camera input, in a space the page leaves. Every control's name is its element's `id`, which the style sheet and tests use.
+The interface is a page drawn with Joy Engine's game UI: panels, toolbars, inspectors, and dialogs are page controls styled by the shared editor style sheet and `assets/joyfx-editor.css`. Standalone, the tool owns its page and adds the header, Live and Apply, and the footer; hosted, it builds the same panels into Joy Editor's page. Every control's name is its element's `id`, which the style sheet and tests use.
 
 ## Editing
 Live applies valid edits after a debounce; turning it off cancels queued work, while explicit Apply remains available. Compilation, effect startup, and texture decoding happen synchronously. Rejected drafts never replace the accepted effect. Scripts show language highlighting, completion, hover help, and source-located diagnostics.

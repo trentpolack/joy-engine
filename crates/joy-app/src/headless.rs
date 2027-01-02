@@ -5,14 +5,25 @@
 //!
 //! Runs the same phases as the windowed shell with a fixed elapsed time per frame and an offscreen target, so app
 //! behavior and rendering can be verified without a display. [`HeadlessShell::step`] skips the UI phase;
-//! [`HeadlessShell::step_with_ui`] runs it with synthetic egui input (pointer, keys, text) and paints the app's game page
-//! and UI over the capture, so games and tools can be driven and screenshotted through their real interface. Native only.
+//! [`HeadlessShell::step_with_ui`] runs it and draws the app's page and the development tools over the capture, and
+//! [`HeadlessShell::press_pointer`], [`HeadlessShell::type_text`], and their like give it input, so games and tools can be
+//! driven and screenshotted through their real interface (see `PageDriver`). Native only.
 
-use crate::development::DevTools;
+#[cfg(feature = "game-ui")]
+use joy_core::math::Vec2;
+#[cfg(feature = "game-ui")]
+use joy_game_ui::{
+    PageButton,
+    PageModifiers,
+};
 use joy_input::{
     InputManager,
     InputMap,
-    WHEEL_NOTCH_PIXELS,
+};
+#[cfg(feature = "game-ui")]
+use joy_input::{
+    KeyModifiers,
+    KeyPress,
 };
 use joy_renderer::{
     BackendPreference,
@@ -35,8 +46,11 @@ use crate::app::{
     StartContext,
 };
 use crate::clock::FrameClock;
+use crate::development::DevTools;
 use crate::fixed_tick::FixedTicker;
-use crate::game_ui::GameUi;
+use crate::interface::Interface;
+#[cfg(feature = "game-ui")]
+use crate::page_host::PageInput;
 use crate::shell::ShellError;
 
 /// Headless runner configuration.
@@ -56,6 +70,9 @@ pub struct HeadlessOptions {
     pub input: InputMap,
     /// Preferred graphics API.
     pub backend: BackendPreference,
+    /// Run the development tools, which [`HeadlessShell::step_with_ui`] then draws and offers input first, as the
+    /// windowed shell's option of the same name does. Off by default, so captures show the game alone.
+    pub development: bool,
 }
 
 impl Default for HeadlessOptions {
@@ -68,13 +85,10 @@ impl Default for HeadlessOptions {
             renderer: RendererOptions::default(),
             input: InputMap::new(),
             backend: BackendPreference::Auto,
+            development: false,
         }
     }
 }
-
-/// DOM index of the primary mouse button.
-#[cfg(feature = "game-ui")]
-const PRIMARY_BUTTON: u16 = 0;
 
 /// Environment variable naming the folder [`HeadlessShell::save_capture`] writes review captures to.
 pub const CAPTURE_DIRECTORY_VARIABLE: &str = "JOY_CAPTURE_DIR";
@@ -111,14 +125,7 @@ pub struct HeadlessShell {
     requests: ShellRequests,
     frame_seconds: f64,
     time_seconds: f64,
-    game_ui: GameUi,
-    ui: Option<HeadlessUi>,
-}
-
-/// The UI context and painter, created on the first UI frame.
-struct HeadlessUi {
-    context: egui::Context,
-    painter: joy_ui::UiPainter,
+    interface: Interface,
 }
 
 impl HeadlessShell {
@@ -133,14 +140,13 @@ impl HeadlessShell {
             target,
             gpu,
             input: InputManager::new(options.input),
-            dev_tools: DevTools::new("headless", false),
+            dev_tools: DevTools::new("headless", options.development),
             clock: FrameClock::new(f32::MAX),
             ticker: FixedTicker::new(options.fixed_updates_per_second),
             requests: ShellRequests::default(),
             frame_seconds: f64::from(options.frame_seconds),
             time_seconds: 0.0,
-            game_ui: GameUi::new(joy_renderer::CAPTURE_FORMAT, DisplayOutput::default()),
-            ui: None,
+            interface: Interface::new(joy_renderer::CAPTURE_FORMAT, DisplayOutput::default()),
         })
     }
 
@@ -188,30 +194,9 @@ impl HeadlessShell {
         &mut self.input
     }
 
-    /// Press the primary mouse button at `position` (logical pixels) as the windowed shell does: the app's game page
-    /// hears it first, and gameplay only when the page leaves it. Returns whether the page took it. Call between frames;
-    /// page layout is the last [`step_with_ui`](Self::step_with_ui) frame's.
-    #[cfg(feature = "game-ui")]
-    pub fn press_pointer(&mut self, app: &mut impl App, position: joy_core::math::Vec2) -> bool {
-        let taken = app.game_page().is_some_and(|page| {
-            page.pointer_move(position);
-            page.pointer_press(position)
-        });
-        self.input.handle_pointer_move(position);
-        if !taken {
-            self.input.handle_mouse_button(PRIMARY_BUTTON, true);
-        }
-        taken
-    }
-
-    /// Release the primary mouse button at `position` (logical pixels). Releases reach both the page and gameplay.
-    #[cfg(feature = "game-ui")]
-    pub fn release_pointer(&mut self, app: &mut impl App, position: joy_core::math::Vec2) {
-        if let Some(page) = app.game_page() {
-            page.pointer_release(position);
-        }
-        self.input.handle_pointer_move(position);
-        self.input.handle_mouse_button(PRIMARY_BUTTON, false);
+    /// The development tools, which run when [`HeadlessOptions::development`] asks for them.
+    pub fn dev_tools(&mut self) -> &mut DevTools {
+        &mut self.dev_tools
     }
 
     /// The renderer, for diagnostics and display settings.
@@ -219,57 +204,25 @@ impl HeadlessShell {
         &self.renderer
     }
 
-    /// Run one frame's phases and render it offscreen. The UI phase is skipped.
+    /// Run one frame's phases and render it offscreen, without the interface: [`App::ui`] is skipped and no page is drawn.
     pub fn step(&mut self, app: &mut impl App) -> AppResult {
-        self.run_frame(app, None).map(|_| ())
+        self.run_frame(app, false)
     }
 
-    /// Run one frame including the UI phase with synthetic `input` (logical points; a missing `screen_rect` covers
-    /// the whole target) and paint the app's game page and UI over the capture, as the windowed shell does. Returns
-    /// egui's platform output (copied text, cursor, opened URLs). UI text entry suspends gameplay input, as in the
-    /// windowed shell. A page drawn over egui hears the input first and keeps what it takes.
-    pub fn step_with_ui(&mut self, app: &mut impl App, input: egui::RawInput) -> AppResult<egui::PlatformOutput> {
-        self.run_frame(app, Some(input)).map(Option::unwrap_or_default)
+    /// Run one frame with its interface: [`App::ui`] runs, and the app's page and the development tools are drawn over the
+    /// scene. Input given since the last frame ([`press_pointer`](Self::press_pointer), [`type_text`](Self::type_text), and
+    /// the others) has reached the page, as in a window.
+    pub fn step_with_ui(&mut self, app: &mut impl App) -> AppResult {
+        self.run_frame(app, true)
     }
 
-    /// The UI context [`step_with_ui`](Self::step_with_ui) runs (created on first use with the engine theme), for
-    /// inspecting focus, memory, and layout in tests.
-    pub fn ui_context(&mut self) -> &egui::Context {
-        &self.ensure_ui().context
-    }
-
-    fn ensure_ui(&mut self) -> &mut HeadlessUi {
-        let gpu = &self.gpu;
-        self.ui.get_or_insert_with(|| {
-            let context = egui::Context::default();
-            joy_ui::theme::apply(&context);
-            let painter = joy_ui::UiPainter::new(gpu.device(), joy_renderer::CAPTURE_FORMAT);
-            HeadlessUi {
-                context,
-                painter,
-            }
-        })
-    }
-
-    fn run_frame(
-        &mut self,
-        app: &mut impl App,
-        mut ui_input: Option<egui::RawInput>,
-    ) -> AppResult<Option<egui::PlatformOutput>> {
-        if let Some(input) = &mut ui_input {
-            let context = self.ensure_ui().context.clone();
-            self.game_ui.offer_synthetic_input(app, &context, input);
-            if !context.is_pointer_over_egui() {
-                self.scroll(&input.events);
-            }
-        }
+    fn run_frame(&mut self, app: &mut impl App, with_interface: bool) -> AppResult {
         let mut time = self.clock.tick(self.time_seconds);
         time.fixed_ticks = self.ticker.advance(time.elapsed_seconds);
         time.fixed_interpolation = self.ticker.interpolation();
         self.time_seconds += self.frame_seconds;
-        self.game_ui.begin_frame(app, time.time_seconds);
-        let egui_typing = self.ui.as_ref().is_some_and(|ui| ui.context.egui_wants_keyboard_input());
-        self.input.set_typing(egui_typing || self.game_ui.is_typing(app));
+        Interface::begin_frame(app, &mut self.dev_tools, time.time_seconds);
+        self.input.set_typing(Interface::is_typing(app, &self.dev_tools));
         self.input.update(f64::from(time.elapsed_seconds));
         let viewport = self.viewport();
         let mut frame = Frame {
@@ -293,6 +246,7 @@ impl HeadlessShell {
             elapsed_seconds: time.elapsed_seconds,
         });
         let mut encoder = self.gpu.device().create_command_encoder(&Default::default());
+        frame.dev_tools.apply_to_renderer(&mut self.renderer);
         let mut target = RenderTarget {
             renderer: &mut self.renderer,
             encoder: &mut encoder,
@@ -302,48 +256,17 @@ impl HeadlessShell {
         app.render(&mut frame, &mut target)?;
         target.finish();
 
-        let mut platform_output = None;
-        if let (Some(mut input), Some(ui)) = (ui_input, self.ui.as_mut()) {
-            let (width, height) = self.target.size();
-            let size = [width, height];
-            let page_over = GameUi::is_over_interface(app);
-            if !page_over {
-                self.game_ui.paint(app, &self.gpu, viewport, &mut encoder, self.target.view(), size);
-            }
-            input
-                .screen_rect
-                .get_or_insert(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(width as f32, height as f32)));
-            input.time.get_or_insert(time.time_seconds);
-            input.predicted_dt = time.elapsed_seconds.max(1.0 / 60.0);
-            let mut full_output = ui.context.run_ui(input, |root| app.ui(root.ctx(), &mut frame));
-            platform_output = Some(std::mem::take(&mut full_output.platform_output));
-            ui.painter.paint(&self.gpu, &ui.context, &mut encoder, self.target.view(), size, full_output);
-            if page_over {
-                self.game_ui.paint(app, &self.gpu, viewport, &mut encoder, self.target.view(), size);
-            }
+        if with_interface {
+            app.ui(&mut frame);
+            let diagnostics = self.renderer.diagnostics().clone();
+            let profile = self.renderer.frame_profile().cloned();
+            frame.dev_tools.show(&diagnostics, profile.as_ref(), viewport);
+            self.interface.paint(app, frame.dev_tools, &self.gpu, viewport, &mut encoder, self.target.view());
         }
         self.gpu.queue().submit([encoder.finish()]);
         app.after_frame(&mut frame)?;
-        Ok(platform_output)
-    }
-
-    /// Pass wheel events that no page took to gameplay.
-    fn scroll(&mut self, events: &[egui::Event]) {
-        for event in events {
-            if let egui::Event::MouseWheel {
-                unit,
-                delta,
-                ..
-            } = event
-            {
-                let pixels = match unit {
-                    egui::MouseWheelUnit::Point => 1.0,
-                    egui::MouseWheelUnit::Line => WHEEL_NOTCH_PIXELS,
-                    egui::MouseWheelUnit::Page => self.target.size().1 as f32,
-                };
-                self.input.handle_scroll(-joy_core::math::Vec2::new(delta.x, delta.y) * pixels);
-            }
-        }
+        frame.dev_tools.frame(time.elapsed_seconds);
+        Ok(())
     }
 
     /// Run `count` frames.
@@ -372,5 +295,147 @@ impl HeadlessShell {
             logical_size: self.renderer.logical_size(),
             scale_factor: 1.0,
         }
+    }
+}
+
+/// Player input, given as a window gives it: the development tools hear it first, then the app's page, and gameplay only
+/// what neither kept. Call these between frames; the page's layout is the last [`HeadlessShell::step_with_ui`] frame's.
+/// Each returns whether a page kept the input.
+#[cfg(feature = "game-ui")]
+impl HeadlessShell {
+    /// Move the mouse to `position` (logical pixels).
+    pub fn move_pointer(&mut self, app: &mut impl App, position: Vec2) -> bool {
+        self.input.handle_pointer_move(position);
+        self.offer(app, PageInput::PointerMove, |page| page.pointer_move(position))
+    }
+
+    /// Press the primary mouse button at `position`, moving the mouse there first.
+    pub fn press_pointer(&mut self, app: &mut impl App, position: Vec2) -> bool {
+        self.press_button(app, position, PageButton::Primary)
+    }
+
+    /// Release the primary mouse button at `position`.
+    pub fn release_pointer(&mut self, app: &mut impl App, position: Vec2) -> bool {
+        self.release_button(app, position, PageButton::Primary)
+    }
+
+    /// Press `button` at `position`, moving the mouse there first.
+    pub fn press_button(&mut self, app: &mut impl App, position: Vec2, button: PageButton) -> bool {
+        self.move_pointer(app, position);
+        let kept = self.offer(app, PageInput::ButtonDown, |page| page.button_press(position, button));
+        if !kept && let Some(index) = button_index(button) {
+            self.input.handle_mouse_button(index, true);
+        }
+        kept
+    }
+
+    /// Release `button` at `position`, moving the mouse there first.
+    pub fn release_button(&mut self, app: &mut impl App, position: Vec2, button: PageButton) -> bool {
+        self.move_pointer(app, position);
+        if let Some(index) = button_index(button) {
+            self.input.handle_mouse_button(index, false);
+        }
+        self.offer(app, PageInput::ButtonUp, |page| page.button_release(position, button))
+    }
+
+    /// Turn the wheel at the mouse's place by `delta` logical pixels, positive scrolling down and right.
+    pub fn scroll(&mut self, app: &mut impl App, delta: Vec2) -> bool {
+        let kept = self.offer(app, PageInput::Scroll, |page| page.wheel(delta));
+        if !kept {
+            self.input.handle_scroll(delta);
+        }
+        kept
+    }
+
+    /// Pinch at the mouse's place, spreading the fingers by `scale` (above 1 zooms in).
+    pub fn pinch(&mut self, app: &mut impl App, scale: f32) -> bool {
+        self.offer(app, PageInput::Scroll, |page| page.pinch(scale))
+    }
+
+    /// Hold `modifiers` for the input that follows.
+    pub fn hold_modifiers(&mut self, app: &mut impl App, modifiers: PageModifiers) {
+        self.input.handle_modifiers(KeyModifiers {
+            shift: modifiers.shift,
+            ctrl: modifiers.ctrl,
+            alt: modifiers.alt,
+            meta: modifiers.meta,
+        });
+        self.offer(app, PageInput::Shared, |page| {
+            page.set_modifiers(modifiers);
+            false
+        });
+    }
+
+    /// Press and release the key with DOM code name `code` (`"KeyS"`, `"Enter"`, or `"ArrowUp"`) on a US keyboard, with
+    /// `modifiers` held. It types nothing; see [`type_text`](Self::type_text).
+    pub fn press_key(&mut self, app: &mut impl App, code: &str, modifiers: PageModifiers) -> bool {
+        self.hold_modifiers(app, modifiers);
+        let key = key_on_us_keyboard(code, modifiers.shift);
+        let press = KeyPress {
+            code,
+            repeat: false,
+            modifiers: self.input.modifiers(),
+        };
+        let kept = self.offer(app, PageInput::KeyDown(press), |page| page.key(&key, code, true, modifiers));
+        if !kept {
+            self.input.handle_key(code, true);
+        }
+        self.input.handle_key(code, false);
+        self.offer(app, PageInput::KeyUp, |page| page.key(&key, code, false, modifiers));
+        self.hold_modifiers(app, PageModifiers::NONE);
+        kept
+    }
+
+    /// Type `text` into the field with the keyboard, a character at a time as a keyboard sends it.
+    pub fn type_text(&mut self, app: &mut impl App, text: &str) -> bool {
+        text.chars().fold(false, |kept, character| {
+            let typed = character.to_string();
+            self.offer(app, PageInput::Text, |page| page.type_text(&typed)) || kept
+        })
+    }
+
+    /// Paste `text` over the selection of the field with the keyboard.
+    pub fn paste(&mut self, app: &mut impl App, text: &str) -> bool {
+        self.offer(app, PageInput::Text, |page| page.paste(text))
+    }
+
+    /// Drop the file at `path` on the window.
+    pub fn drop_file(&mut self, app: &mut impl App, path: &std::path::Path) {
+        self.offer(app, PageInput::Shared, |page| {
+            page.drop_file(path);
+            false
+        });
+    }
+
+    fn offer(
+        &mut self,
+        app: &mut impl App,
+        input: PageInput<'_>,
+        deliver: impl Fn(&mut joy_game_ui::GamePage) -> bool,
+    ) -> bool {
+        self.interface.offer(app, &mut self.dev_tools, input, deliver)
+    }
+}
+
+/// The DOM index gameplay knows a mouse button by.
+#[cfg(feature = "game-ui")]
+fn button_index(button: PageButton) -> Option<u16> {
+    match button {
+        PageButton::Primary => Some(0),
+        PageButton::Middle => Some(1),
+        PageButton::Secondary => Some(2),
+        _ => None,
+    }
+}
+
+/// What the key at `code` is called on a US keyboard: `s` for `KeyS`, `1` for `Digit1`, and its own name for most others.
+#[cfg(feature = "game-ui")]
+fn key_on_us_keyboard(code: &str, shift: bool) -> String {
+    match (code.strip_prefix("Key"), code.strip_prefix("Digit"), code) {
+        (Some(letter), ..) if shift => letter.to_owned(),
+        (Some(letter), ..) => letter.to_lowercase(),
+        (_, Some(digit), _) => digit.to_owned(),
+        (.., "Space") => " ".to_owned(),
+        _ => code.to_owned(),
     }
 }

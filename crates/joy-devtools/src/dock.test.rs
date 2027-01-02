@@ -5,45 +5,54 @@
 
 use super::*;
 
-fn run(context: &Context, ui: impl FnMut(&Context)) {
-    let mut ui = ui;
-    let mut output = context.run_ui(egui::RawInput::default(), |root| ui(root.ctx()));
-    // egui requires texture updates to be consumed; these tests never paint.
-    output.textures_delta.clear();
+const KEY: &str = "KeyP";
+
+/// One frame in which `tools` show their launchers.
+fn frame(dock: &mut Dock, tools: &[DockTool]) {
+    dock.begin_frame();
+    for tool in tools {
+        dock.launch(*tool, Launcher::default());
+    }
+    dock.end_frame();
 }
 
 #[test]
-fn one_panel_opens_at_a_time_and_escape_closes_it() {
-    let context = Context::default();
-    run(&context, |context| {
-        launcher(context, DockTool::Stats, RichText::new("STATS"));
-        launcher(context, DockTool::PostProcessing, RichText::new("JOY-ENGINE"));
-    });
-    assert_eq!(open_tool(&context), None);
-    assert!(reserved_height(&context) > 0.0);
-    set_open(&context, DockTool::Stats, true);
-    set_open(&context, DockTool::PostProcessing, true);
-    assert_eq!(open_tool(&context), Some(DockTool::PostProcessing));
-    set_open(&context, DockTool::Stats, false);
-    assert_eq!(open_tool(&context), Some(DockTool::PostProcessing), "closing another tool keeps this one");
-    assert!(close_open_panel(&context));
-    assert!(!close_open_panel(&context));
+fn launchers_keep_their_order_and_reserve_room_until_they_are_gone() {
+    let mut dock = Dock::default();
+    assert_eq!(dock.height(), 0.0);
+    frame(&mut dock, &[DockTool::Stats, DockTool::PostProcessing]);
+    let shown: Vec<DockTool> = dock.launchers().map(|(tool, _)| tool).collect();
+    assert_eq!(shown, [DockTool::PostProcessing, DockTool::Stats]);
+    let height = dock.height();
+    assert!(height > 0.0);
+    dock.set_bottom_inset(48.0);
+    assert_eq!(dock.height(), height + 48.0);
+
+    // A tool that stops showing its launcher takes its open panel with it.
+    dock.toggle(DockTool::PostProcessing);
+    frame(&mut dock, &[DockTool::Stats]);
+    assert_eq!(dock.open(), Some(DockTool::PostProcessing), "a tool may ask for its launcher later in the frame");
+    frame(&mut dock, &[DockTool::Stats]);
+    assert_eq!(dock.open(), None);
 }
 
 #[test]
-fn steps_round_values_to_their_precision() {
-    assert_eq!(step_decimals(0.01), 2);
-    assert_eq!(step_decimals(0.5), 1);
-    assert_eq!(step_decimals(1.0), 0);
-    assert_eq!(round_to_step(0.123_456, 0.001), 0.123);
-}
+fn claimed_keys_reach_their_tool_once_and_expire() {
+    let mut dock = Dock::default();
+    dock.begin_frame();
+    assert!(!dock.press_claimed(KEY, true), "nothing claims it yet");
+    assert!(!dock.claim_key(KEY));
+    dock.end_frame();
 
-#[test]
-fn claimed_keys_expire_when_tools_stop_claiming_them() {
-    let context = Context::default();
-    run(&context, |context| claim_key(context, "KeyP"));
-    assert!(key_claimed(&context, "KeyP") && !key_claimed(&context, "KeyQ"));
-    run(&context, |_| {});
-    run(&context, |_| {});
-    assert!(!key_claimed(&context, "KeyP"));
+    assert!(dock.press_claimed(KEY, true) && dock.press_claimed(KEY, false));
+    dock.begin_frame();
+    assert!(dock.claim_key(KEY));
+    dock.end_frame();
+    dock.begin_frame();
+    assert!(!dock.claim_key(KEY), "a press counts once");
+    dock.end_frame();
+
+    frame(&mut dock, &[]);
+    frame(&mut dock, &[]);
+    assert!(!dock.press_claimed(KEY, true), "unclaimed keys go back to the game");
 }

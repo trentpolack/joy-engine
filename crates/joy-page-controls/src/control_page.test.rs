@@ -1,12 +1,26 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Unit tests for `src/page/`: menus, drafts, and drags, built and clicked without a renderer.
+//! Unit tests for the controls: menus, drafts, and drags, built and clicked without a renderer.
 
 use joy_core::math::Vec2;
 use joy_game_ui::PageModifiers;
 
+use joy_ui::theme::palettes::JOY;
+
 use super::*;
+use crate::{
+    Action,
+    PageNumber,
+    checkbox,
+    element,
+    menu,
+    menu_item,
+    popover,
+};
+
+/// The page's only region.
+const REGION_ID: &str = "app";
 
 const WINDOW: Vec2 = Vec2::new(800.0, 600.0);
 
@@ -17,14 +31,14 @@ const PIXEL_PNG: &[u8] = b"\x89PNG\x0d\x0a\x1a\x0a\x00\x00\x00\x0dIHDR\x00\x00\x
 
 /// Builds a page the way an application does, one frame per input.
 struct Harness {
-    page: EditorPage,
+    page: ControlPage,
     time: f64,
 }
 
 impl Harness {
     fn new() -> Self {
         Self {
-            page: EditorPage::new(&[]),
+            page: ControlPage::new("test", &[REGION_ID], &[]),
             time: 0.0,
         }
     }
@@ -32,10 +46,11 @@ impl Harness {
     fn frame<Output>(&mut self, build: impl FnOnce(&mut PageUi<'_>, &mut PageFields) -> Output) -> Output {
         self.time += 1.0 / 60.0;
         self.page.page().begin_frame(self.time);
-        let output = self.page.build(|ui, fields| {
+        let output = self.page.region(REGION_ID, &JOY, |ui, fields| {
             let (_, output) = element(ui, "div", "panel", "test-panel", |ui| build(ui, fields));
             output
         });
+        self.page.finish();
         self.page.page().layout(WINDOW);
         output
     }

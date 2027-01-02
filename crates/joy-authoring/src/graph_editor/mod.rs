@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The node graph editor authoring tools build on, over `joy-node-graph` documents. The library and inspector are built on
-//! an [authoring page](crate::page); the canvas is egui's, drawn in a slot of that page.
+//! The node graph editor authoring tools build on, over `joy-node-graph` documents. Everything is built on an
+//! [authoring page](crate::page).
 //!
 //! - [`EditorSession`]: the document, selection, the pinned preview node, undo with coalescing, the clipboard, dirty
 //!   tracking, and every edit as one labeled undo step.
@@ -20,9 +20,8 @@
 //! ```ignore
 //! // While the page builds:
 //! library.build(ui, fields, &mut session, &mut canvas, &host);
+//! canvas.build(ui, fields, &mut session, &host);
 //! if !inspector.build(ui, fields, &mut session, &mut host) { /* the document's settings */ }
-//! // During the egui pass, in the slot the page left:
-//! canvas.ui(ui, &mut session, &mut host);
 //! for event in session.take_events() { /* re-evaluate on Graph and Settings changes */ }
 //! ```
 
@@ -38,7 +37,6 @@ mod style;
 pub use canvas::{
     GraphCanvas,
     PortSide,
-    pan_modifier,
     pan_modifier_label,
 };
 pub use controls::{
@@ -55,13 +53,8 @@ pub use session::{
     asset_id,
 };
 
+use joy_core::color::Color;
 use std::path::Path;
-
-use egui::{
-    Color32,
-    TextureId,
-    Ui,
-};
 
 use joy_node_graph::io::bytes_to_base64;
 use joy_node_graph::{
@@ -78,7 +71,9 @@ use crate::file_dialogs::{
     OpenedFile,
 };
 use crate::page::{
+    HistoryStep,
     PageFields,
+    PagePicture,
     PageUi,
 };
 
@@ -97,7 +92,7 @@ const IMAGE_TYPES: &[(&str, &[&str])] = &[
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct NodeStatus {
     /// The node's output as a small image, drawn in the node.
-    pub thumbnail: Option<TextureId>,
+    pub thumbnail: Option<PagePicture>,
     /// Why the node failed; shown on the node and in the inspector.
     pub error: Option<String>,
     /// How long the node took to build.
@@ -219,7 +214,7 @@ impl ParamEdit {
 /// their own.
 pub trait EditorHost<S> {
     /// The accent for a node category: the stripe on a node's header and the category's heading in the library.
-    fn category_color(&self, _category: &str) -> Color32 {
+    fn category_color(&self, _category: &str) -> Color {
         colors::muted()
     }
 
@@ -276,23 +271,14 @@ pub trait EditorHost<S> {
 
 impl<S> EditorHost<S> for () {}
 
-/// Handles Ctrl/⌘-Z (undo) and Shift-Ctrl/⌘-Z or Ctrl-Y (redo) for the session, unless a text field has focus (it has
-/// its own undo). Call it once per frame. egui matches shortcuts ignoring an extra Shift, so redo has to be checked
-/// first, which this does.
-pub fn undo_shortcuts<S: Clone + PartialEq, T>(ui: &Ui, session: &mut EditorSession<S, T>) {
-    if ui.ctx().text_edit_focused() {
-        return;
-    }
-    let (redo, undo) = ui.input_mut(|input| {
-        let redo = input.consume_key(egui::Modifiers::COMMAND | egui::Modifiers::SHIFT, egui::Key::Z)
-            || input.consume_key(egui::Modifiers::CTRL, egui::Key::Y);
-        (redo, !redo && input.consume_key(egui::Modifiers::COMMAND, egui::Key::Z))
-    });
-    if redo {
-        session.redo();
-    } else if undo {
-        session.undo();
-    }
+/// Undo or redo in `session` when its keys were pressed and no text field had a use for them, as one with its own history
+/// does. Call it once per frame.
+pub fn undo_shortcuts<S: Clone + PartialEq, T>(fields: &mut PageFields, session: &mut EditorSession<S, T>) {
+    match fields.take_history_step() {
+        Some(HistoryStep::Undo) => session.undo(),
+        Some(HistoryStep::Redo) => session.redo(),
+        None => false,
+    };
 }
 
 #[cfg(test)]

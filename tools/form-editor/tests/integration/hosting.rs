@@ -10,18 +10,21 @@ use joy_engine::development::{
     ToolDocument,
     ToolHosting,
 };
-use joy_engine::egui;
+use joy_engine::math::{
+    Rect,
+    Vec2,
+};
 use joy_engine::serde_json::json;
 
 fn hosted() -> FormEditor {
     let mut lab = FormEditor::with_storage(
         ToolHosting::Hosted {
-            area: egui::Rect::NOTHING,
+            area: Rect::NOTHING,
         },
         None,
     );
     lab.set_hosting(ToolHosting::Hosted {
-        area: egui::Rect::from_min_size(egui::pos2(0.0, 40.0), egui::vec2(1200.0, 700.0)),
+        area: Rect::from_min_size(Vec2::new(0.0, 40.0), Vec2::new(1200.0, 700.0)),
     });
     lab
 }

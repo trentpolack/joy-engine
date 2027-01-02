@@ -67,7 +67,7 @@ impl Harness {
 
     /// Whether the text on the page has its colors.
     fn is_colored(&self) -> bool {
-        self.editor.highlights.as_ref().is_some_and(|cached| cached.ranges.iter().any(|ranges| !ranges.is_empty()))
+        self.editor.highlights.as_ref().is_some_and(|cached| cached.ranges.iter().any(|(_, ranges)| !ranges.is_empty()))
     }
 
     fn go_to_line(&mut self, line: usize) {

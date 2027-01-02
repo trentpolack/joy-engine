@@ -2,9 +2,9 @@
 // Licensed under the MIT License.
 
 //! The preview panel: camera actions, the playback toolbar, the space the engine renders into, and below it the preview
-//! options, the replay window, the emitter timeline, diagnostics, and the performance monitor. Camera input over the
-//! viewport comes from egui; everything else is page controls.
+//! options, the replay window, the emitter timeline, diagnostics, and the performance monitor.
 
+use joy_engine::core::group_thousands;
 use joy_engine::development::page::{
     self,
     Action,
@@ -15,40 +15,32 @@ use joy_engine::development::page::{
     icons,
 };
 use joy_engine::development::{
-    PaneSide,
-    ViewportGesture,
+    PanelLayout,
+    ViewportActions,
+    ViewportInput,
     ViewportShortcut,
-    viewport_input,
 };
-use joy_engine::egui;
-use joy_engine::math::Vec2;
+use joy_engine::math::{
+    Rect,
+    Vec2,
+};
 use joy_engine::particles::ParticleEmitterAsset;
-use joy_engine::runtime::theme::{
-    colors,
-    layout,
-};
 
 use crate::constants::{
     DEFAULT_SEED,
     PerformanceMode,
     SPEEDS,
 };
-use crate::interface::{
-    Request,
-    in_slot,
-};
+use crate::interface::Request;
 use crate::session::{
     JoyfxEditor,
     PreviewState,
     ReplayWindow,
 };
-use crate::viewport::{
-    CameraGesture,
-    PREVIEW_BACKGROUNDS,
-};
+use crate::viewport::PREVIEW_BACKGROUNDS;
 
-/// The space the engine renders the effect into.
-const VIEWPORT_SLOT: &str = "preview-viewport";
+/// What the effect shows through.
+const VIEWPORT: &str = "preview-viewport";
 /// Seconds between the timeline slider's stops.
 const TIMELINE_STEP: f64 = 0.01;
 /// Shortest timeline the lanes divide by, in seconds.
@@ -95,8 +87,9 @@ pub struct PreviewPanel {
     custom_replay: f64,
     seed_draft: f64,
     backend: String,
+    viewport_input: ViewportInput,
     /// The viewport's place on the page this frame.
-    viewport: Option<egui::Rect>,
+    viewport: Option<Rect>,
 }
 
 impl Default for PreviewPanel {
@@ -106,6 +99,7 @@ impl Default for PreviewPanel {
             custom_replay: 2.0,
             seed_draft: DEFAULT_SEED as f64,
             backend: "GPU …".to_owned(),
+            viewport_input: ViewportInput::default(),
             viewport: None,
         }
     }
@@ -113,8 +107,8 @@ impl Default for PreviewPanel {
 
 /// What the panel shows that belongs to the rest of the interface.
 pub struct PreviewContext<'a> {
-    /// Which side panels are hidden: the compose and parameter panels.
-    pub hidden: [bool; 2],
+    /// The panels beside this one, for the buttons that hide them.
+    pub layout: &'a PanelLayout,
     /// The last render failure.
     pub render_error: Option<&'a str>,
 }
@@ -125,8 +119,8 @@ impl PreviewPanel {
         self.backend = label;
     }
 
-    /// Where the page left space for the preview when it was last laid out.
-    pub fn viewport(&self) -> Option<egui::Rect> {
+    /// Where the page has the preview.
+    pub fn viewport(&self) -> Option<Rect> {
         self.viewport
     }
 
@@ -142,13 +136,15 @@ impl PreviewPanel {
         ui.class("joyfx-preview-bar bar").id("preview-bar").element("div", |ui| {
             page::panel_heading(ui, Some("02"), "Preview", |ui| {
                 state_badge(ui, lab);
-                self.camera_controls(ui, lab, context.hidden, requests);
+                self.camera_controls(ui, lab, context.layout, requests);
             });
             self.playback(ui, fields, lab);
         });
 
         ui.class("joyfx-viewport").id("viewport").element("div", |ui| {
-            self.viewport = page::slot(ui, VIEWPORT_SLOT);
+            let actions = self.viewport_input.build(ui, fields, VIEWPORT);
+            self.viewport = actions.rect;
+            self.apply_viewport_actions(&actions, lab);
             ui.class("joyfx-viewport-hint wide").text("DRAG TO ORBIT · SHIFT + DRAG TO PAN · SCROLL TO ZOOM");
             ui.class("joyfx-viewport-hint narrow").text("DRAG TO ORBIT · SCROLL TO ZOOM");
             if let Some(message) = context.render_error {
@@ -169,39 +165,16 @@ impl PreviewPanel {
         });
     }
 
-    /// Read camera input over the viewport and outline it while it has the keyboard.
-    pub fn show_viewport(&self, context: &egui::Context, lab: &mut JoyfxEditor) {
-        let Some(rect) = self.viewport.filter(egui::Rect::is_positive) else {
-            return;
-        };
-        in_slot(context, "joyfx-editor-preview", rect, |ui| {
-            let actions = viewport_input(ui, rect, egui::Id::new("joyfx-editor-viewport"));
-            if let Some((gesture, delta)) = actions.drag {
-                let gesture = if gesture == ViewportGesture::Pan { CameraGesture::Pan } else { CameraGesture::Orbit };
-                lab.viewport.drag(gesture, Vec2::new(delta.x, delta.y), rect.height());
+    /// Move the camera as the author's gestures ask.
+    fn apply_viewport_actions(&self, actions: &ViewportActions, lab: &mut JoyfxEditor) {
+        lab.viewport.steer(actions);
+        for shortcut in &actions.shortcuts {
+            match shortcut {
+                ViewportShortcut::Frame => self.frame_effect(lab),
+                ViewportShortcut::Reset => lab.viewport.reset_camera(),
+                _ => {}
             }
-            if actions.zoom != 0.0 {
-                lab.viewport.zoom(actions.zoom);
-            }
-            for shortcut in actions.shortcuts {
-                match shortcut {
-                    ViewportShortcut::Frame => self.frame_effect(lab),
-                    ViewportShortcut::Reset => lab.viewport.reset_camera(),
-                    ViewportShortcut::Left => lab.viewport.nudge(-1.0, 0.0),
-                    ViewportShortcut::Right => lab.viewport.nudge(1.0, 0.0),
-                    ViewportShortcut::Up => lab.viewport.nudge(0.0, 1.0),
-                    ViewportShortcut::Down => lab.viewport.nudge(0.0, -1.0),
-                }
-            }
-            if actions.response.has_focus() {
-                ui.painter().rect_stroke(
-                    rect.shrink(1.0),
-                    egui::CornerRadius::ZERO,
-                    egui::Stroke::new(layout::BORDER_FOCUS, colors::accent()),
-                    egui::StrokeKind::Inside,
-                );
-            }
-        });
+        }
     }
 
     fn frame_effect(&self, lab: &mut JoyfxEditor) {
@@ -214,7 +187,7 @@ impl PreviewPanel {
         &self,
         ui: &mut PageUi<'_>,
         lab: &mut JoyfxEditor,
-        hidden: [bool; 2],
+        layout: &PanelLayout,
         requests: &mut Vec<Request>,
     ) {
         ui.class("code joyfx-axes").text("Y-UP / PERSPECTIVE");
@@ -224,14 +197,7 @@ impl PreviewPanel {
         if Action::new("reset-camera", "Reset").shortcut("0").tip("Reset camera").clicked(ui) {
             lab.viewport.reset_camera();
         }
-        for (side, label, hidden) in [(PaneSide::Left, "Script", hidden[0]), (PaneSide::Right, "Inspector", hidden[1])]
-        {
-            let verb = if hidden { "Show" } else { "Hide" };
-            let (name, tip) = (format!("panel:{label}"), format!("{verb} {} panel", label.to_lowercase()));
-            if Action::new(&name, label).pressed(!hidden).tip(&tip).clicked(ui) {
-                requests.push(Request::TogglePane(side));
-            }
-        }
+        requests.extend(layout.build_toggles(ui).map(Request::TogglePane));
     }
 
     fn playback(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, lab: &mut JoyfxEditor) {
@@ -257,11 +223,9 @@ impl PreviewPanel {
                 }
             });
             labeled(ui, "Speed", "joyfx-speed", |ui| {
-                let current = SPEEDS.iter().find(|(speed, _)| *speed == lab.speed).map_or("1×", |(_, label)| *label);
-                let chosen = page::choice(ui, "speed", current, SPEEDS.map(|(_, label)| (label, label)));
-                if let Some((speed, _)) = SPEEDS.iter().find(|(_, label)| Some(*label) == chosen) {
-                    lab.speed = *speed;
-                }
+                let speeds = SPEEDS.map(|(speed, _)| speed);
+                let label = |speed| SPEEDS.iter().find(|(other, _)| *other == speed).map_or("1×", |(_, label)| *label);
+                page::choose(ui, "speed", &mut lab.speed, &speeds, label);
             });
             page::checkbox(ui, "loop", "Loop", &mut lab.looping);
         });
@@ -309,10 +273,8 @@ impl PreviewPanel {
             figure(ui, "dropped", &dropped.to_string(), "DROPPED");
             page::label(ui, "joyfx-backend", "backend", &self.backend);
             labeled(ui, "MONITOR", "joyfx-monitor", |ui| {
-                let mode = lab.performance_mode();
-                let options = PerformanceMode::ALL.map(|mode| (mode.label(), mode.label()));
-                let chosen = page::choice(ui, "performance-mode", mode.label(), options);
-                if let Some(mode) = PerformanceMode::ALL.into_iter().find(|mode| Some(mode.label()) == chosen) {
+                let mut mode = lab.performance_mode();
+                if page::choose(ui, "performance-mode", &mut mode, &PerformanceMode::ALL, PerformanceMode::label) {
                     lab.set_performance_mode(mode);
                 }
             });
@@ -399,7 +361,7 @@ fn timeline(ui: &mut PageUi<'_>, lab: &mut JoyfxEditor) {
         page::label(ui, "joyfx-time", "timeline-time", &format!("{time:.2} s"));
         let shown = time.min(duration) as f32;
         let mut value = shown;
-        let (slider, ()) = page::element(ui, "div", "joyfx-timeline-slider", "timeline", |ui| {
+        let (slider, ()) = page::element(ui, "div", "", "timeline", |ui| {
             let slider = ui.class("lab-range").id("slider").slider("Timeline", &mut value, 0.0..=(duration as f32));
             lab.scrubbing = slider.held();
             if slider.changed() && value != shown {
@@ -445,7 +407,7 @@ fn performance(ui: &mut PageUi<'_>, lab: &JoyfxEditor) {
             }
         });
         if lab.performance_mode() == PerformanceMode::Detailed {
-            ui.class("joyfx-payload").text(format!(
+            ui.text(format!(
                 "Instances {} · Instance and vertex payload {:.1} KiB (excludes uniforms and textures)",
                 group_thousands(stats.particles as u64),
                 stats.upload_bytes as f64 / 1024.0
@@ -497,17 +459,4 @@ fn figure(ui: &mut PageUi<'_>, name: &str, value: &str, label: &str) {
         ui.element("b", |ui| ui.text(value));
         ui.text(label);
     });
-}
-
-/// `1033` as `1,033`.
-fn group_thousands(value: u64) -> String {
-    let digits = value.to_string();
-    let mut grouped = String::new();
-    for (index, digit) in digits.chars().enumerate() {
-        if index > 0 && (digits.len() - index).is_multiple_of(3) {
-            grouped.push(',');
-        }
-        grouped.push(digit);
-    }
-    grouped
 }
