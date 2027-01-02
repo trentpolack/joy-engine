@@ -75,6 +75,11 @@ use crate::camera::{
 };
 use crate::debug_view::DebugView;
 use crate::deferred::GBuffer;
+use crate::diagnostics::{
+    BatchStats,
+    CascadeStats,
+    PassDraws,
+};
 use crate::display_output::DisplayOutput;
 use crate::draw_items::{
     DrawGeometry,
@@ -278,6 +283,12 @@ pub struct RendererDiagnostics {
     pub culled: usize,
     /// Draw calls recorded for the shadow, depth pre-pass, G-buffer, deferred lighting, scene, and transparency passes.
     pub draw_calls: usize,
+    /// Breakdown of the scene draw calls above.
+    pub passes: PassDraws,
+    /// Opaque and transparent camera batches.
+    pub batches: BatchStats,
+    /// Directional cascades in near-to-far order.
+    pub cascades: Vec<CascadeStats>,
     /// Triangles submitted to the G-buffer, scene, and transparency passes.
     pub triangles: usize,
     /// Caster instances across every shadow view in use, after culling each view's casters to it: drawn this frame,
@@ -304,7 +315,7 @@ pub struct RendererDiagnostics {
     pub deferred: bool,
     /// Full-screen deferred lighting passes drawn this frame, one per shading model with visible surfaces.
     pub lighting_passes: usize,
-    /// Opaque batches shaded forward while deferred lighting ran: materials the G-buffer cannot hold, or models
+    /// Opaque mesh batches shaded forward while deferred lighting ran: materials the G-buffer cannot hold, or models
     /// without deferred support.
     pub forward_opaque_batches: usize,
     /// Submeshes and transient opaque streams left out because their material names an unregistered shading model.
@@ -408,6 +419,8 @@ struct FrameUniformInputs<'a> {
 
 /// GPU copy of one asset, released when the asset is dropped everywhere.
 struct GpuMesh {
+    // Only the wireframe view needs distinct triangle corners on backends without polygon line mode.
+    wire_vertices: Option<wgpu::Buffer>,
     vertices: wgpu::Buffer,
     indices: wgpu::Buffer,
     asset: Weak<dyn std::any::Any + Send + Sync>,
@@ -493,6 +506,7 @@ pub struct Renderer {
     shadow_planner: ShadowPlanner,
     scratch: FrameScratch,
     diagnostics: RendererDiagnostics,
+    inspect_materials: bool,
     // Buffer Overview: whether frames draw as the buffer grid, and its resources once first used.
     overview_enabled: bool,
     overview: Option<BufferOverview>,
@@ -645,6 +659,7 @@ impl Renderer {
             shadow_planner: ShadowPlanner::default(),
             scratch: FrameScratch::default(),
             diagnostics,
+            inspect_materials: false,
             overview_enabled: false,
             overview: None,
         };
@@ -940,7 +955,7 @@ impl Renderer {
         self.profiler.latest()
     }
 
-    /// What mesh surfaces draw as: the lit scene, or one surface attribute.
+    /// Current surface view, including lighting, wireframe, and attribute inspection.
     pub fn debug_view(&self) -> DebugView {
         self.resources.debug_view
     }
@@ -961,7 +976,18 @@ impl Renderer {
 
     /// Draw mesh and terrain surfaces as `view` from the next frame ([`DebugView::Lit`] restores the lit scene).
     pub fn set_debug_view(&mut self, view: DebugView) {
+        if self.resources.debug_view == DebugView::Wireframe && view != DebugView::Wireframe {
+            for mesh in self.resources.meshes.values_mut() {
+                mesh.wire_vertices = None;
+            }
+        }
         self.resources.debug_view = view;
+    }
+
+    /// Collect per-material forward batch details from the next frame. Off by default to avoid grouping and
+    /// copying names when no inspector is open. Aggregate counters are always available.
+    pub fn set_material_inspection(&mut self, enabled: bool) {
+        self.inspect_materials = enabled;
     }
 
     /// Statistics from the most recent frame.
@@ -1172,6 +1198,7 @@ impl Renderer {
         queue.submit([lit.finish()]);
 
         // Every other view, with effects set aside so temporal history and exposure see only the lit frames.
+        let lit_diagnostics = self.diagnostics.clone();
         let effects = self.effects.take();
         let mut result = Ok(());
         for (index, tile) in BUFFER_OVERVIEW_TILES.iter().copied().enumerate() {
@@ -1207,6 +1234,7 @@ impl Renderer {
             );
             queue.submit([encoder.finish()]);
         }
+        self.diagnostics = lit_diagnostics;
         self.effects = effects;
         self.resources.debug_view = saved_view;
         self.overview = Some(overview);
@@ -1255,6 +1283,7 @@ impl Renderer {
         let logical_height = output_size.1 as f32 / resources.scale_factor;
         let terrain =
             resources.terrain.prepare(&resources.gpu, &resources.pipelines, scene, &camera_frame, logical_height)?;
+        profiler.prepared("Camera and terrain");
 
         // Lights: the strongest point lights that can reach the view, and the key directional light when usable.
         let selected = select_point_lights(inputs.lights, &camera_frame);
@@ -1264,12 +1293,15 @@ impl Renderer {
             ambient: inputs.resolved_ambient(),
             points: selected.lights,
         };
+        profiler.prepared("Light selection");
 
         // Render proxies, refreshed for the edits since the last frame, and the instances the camera sees. Every mesh
         // and material they draw gets a GPU copy before anything is laid out.
         let proxies = scene.proxies();
         let view_depth = ViewDepth::new(&camera_frame);
         let culled_meshes = batcher.cull_camera(&proxies, scene, camera_frame.view_projection());
+        profiler.prepared("Proxies and culling");
+
         resources.prepare_default_materials()?;
         if let Some(material) = inputs.opaque_material {
             resources.materials.prepare(&resources.gpu, &mut resources.mipmaps, &resources.models, material)?;
@@ -1279,6 +1311,14 @@ impl Renderer {
         }
         resources.upload_assets(instance_assets(scene, batcher.visible().iter().copied()))?;
 
+        if resources.debug_view == DebugView::Wireframe {
+            for index in batcher.visible() {
+                if let Some((_, instance)) = scene.instance_at(*index) {
+                    resources.prepare_wireframe(&instance.asset)?;
+                }
+            }
+        }
+        profiler.prepared("Visible asset uploads");
         // Camera batches. Instances: identity (for transient triangles), opaque batches, blended meshes in queue order,
         // then each rendering shadow view's casters.
         let raws = &mut scratch.raws;
@@ -1293,6 +1333,7 @@ impl Renderer {
         };
         batcher.batch_camera(camera_inputs, raws, &mut scratch.camera);
         let camera_batches = &scratch.camera;
+        profiler.prepared("Camera batching");
 
         // Transient opaque triangles lead the transient vertex stream; the transparent queue appends its colored
         // triangles after them.
@@ -1340,6 +1381,7 @@ impl Renderer {
                     .collect(),
             )
         };
+        profiler.prepared("Transient geometry");
 
         // Particle integration (1 of 2): particles cull and sort for the stable camera, and their images upload before
         // any pass opens, like meshes and materials; each surviving batch then joins the transparent queue at one depth
@@ -1369,6 +1411,7 @@ impl Renderer {
         let blend_start = raws.len() as u32;
         raws.extend(transparent.mesh_order.iter().map(|index| camera_batches.blends[*index].raw));
         let transparent_items = resources.transparent_items(&transparent, &camera_batches.blends, blend_start);
+        profiler.prepared("Particles and transparency");
 
         // Shadows: which maps render, and each rendering view's casters, batched once their materials are prepared.
         let transient_bounds = triangle_bounds(&opaque_triangles);
@@ -1400,6 +1443,8 @@ impl Renderer {
             },
         };
         let mut shadows = shadow_planner.plan(&shadow_frame, &mut resources.shadows, &device, &queue);
+        profiler.prepared("Shadow planning");
+
         // Views share most casters (cascades nest), so each caster uploads once.
         scratch.caster_slots.clear();
         scratch.caster_slots.extend(shadows.views.iter().flat_map(|view| view.casters.iter().copied()));
@@ -1420,6 +1465,7 @@ impl Renderer {
             view.items.push(terrain_item());
         }
         let caster_instances = shadow_planner.record_casters(&shadows, &view_casters);
+        profiler.prepared("Caster uploads and batching");
 
         // Terrain selects its tiles once, then keeps the ones each view (the camera and every rendering shadow view)
         // reaches.
@@ -1432,6 +1478,7 @@ impl Renderer {
             })
             .collect();
         resources.terrain.prepare_draws(&resources.gpu, camera_frame.view_projection(), &terrain_shadows)?;
+        profiler.prepared("Terrain draws");
 
         // The opaque queue: terrain first, as the largest occluder, then mesh batches front to back, then transient
         // opaque triangles.
@@ -1444,6 +1491,7 @@ impl Renderer {
         let opaque = OpaqueQueues::new(depth_order, resources.options.depth_prepass);
         resources.write_instances(raws);
         resources.write_transient(transient);
+        profiler.prepared("Sorting and buffer writes");
 
         // Light clusters for the stable camera, carrying each light's shadow slot.
         let clusters = LightClusters::build(&lighting.points, &shadows.light_slots, &camera_frame);
@@ -1474,6 +1522,7 @@ impl Renderer {
         if draw_sky {
             resources.write_atmosphere_uniforms(inputs, &cameras.raster);
         }
+        profiler.prepared("Clusters and uniforms");
 
         // Scene targets: with effects that read motion, opaque materials write it beside their color. Transparency joins
         // the last opaque pass unless fog must apply between opaque surfaces and transparency, or the pass writes
@@ -1496,6 +1545,7 @@ impl Renderer {
         if deferred && resources.gbuffer.as_ref().is_none_or(|gbuffer| gbuffer.size() != render_size) {
             resources.gbuffer = Some(GBuffer::new(&device, render_size));
         }
+        profiler.prepared("Pipelines and targets");
 
         // The frame's passes, with every attachment's operations derived from their order.
         let plan = FramePlan::new(&FrameShape {
@@ -1538,10 +1588,15 @@ impl Renderer {
             frame_targets: &frame_targets,
         };
 
-        // Shadow maps that render, then fog's volume, then the depth pre-pass.
         let effects_frame = effects.as_deref().map(|state| resources.effects_frame(state, &cameras, render_size));
+        profiler.prepared("Pass planning");
+
+        // Shadow maps that render, then fog's volume, then the depth pre-pass.
         profiler.mark(encoder, FramePhase::Shadows);
-        let mut draw_calls = resources.encode_shadow_views(encoder, &shadows, &draws);
+        let mut passes = PassDraws {
+            shadows: resources.encode_shadow_views(encoder, &shadows, &draws),
+            ..Default::default()
+        };
         if let (Some(state), Some(frame)) = (effects.as_deref_mut(), &effects_frame)
             && state.runtime.has_lighting_effects()
         {
@@ -1550,39 +1605,37 @@ impl Renderer {
         }
         if let Some(planned) = plan.pass(FramePass::DepthPrepass) {
             profiler.mark(encoder, FramePhase::DepthPrepass);
-            draw_calls += resources.encode_depth_prepass(encoder, planned, &draws);
+            passes.depth = resources.encode_depth_prepass(encoder, planned, &draws);
         }
 
         // Opaque shading: deferred surfaces, their lighting, then whatever shades forward; or one forward pass.
         let mut triangles = 0;
-        let mut lighting_passes = 0;
+
         if let Some(planned) = plan.pass(FramePass::GBuffer) {
             profiler.mark(encoder, FramePhase::GBuffer);
             let (calls, drawn) = resources.encode_gbuffer_pass(encoder, planned, &draws);
-            draw_calls += calls;
+            passes.gbuffer = calls;
             triangles += drawn;
         }
         if let Some(planned) = plan.pass(FramePass::DeferredLighting) {
             profiler.mark(encoder, FramePhase::Lighting);
-            lighting_passes = resources.encode_lighting_passes(encoder, planned, &draws);
-            draw_calls += lighting_passes;
+            passes.lighting = resources.encode_lighting_passes(encoder, planned, &draws);
         }
         profiler.mark(encoder, FramePhase::Scene);
         let scene_pass = plan.pass(FramePass::Scene).expect("every frame plans a scene pass");
-        let (calls, drawn) = resources.encode_scene_pass(encoder, scene_pass, &draws, deferred, transparency_in_scene);
-        draw_calls += calls;
-        triangles += drawn;
+        triangles +=
+            resources.encode_scene_pass(encoder, scene_pass, &draws, deferred, transparency_in_scene, &mut passes);
         // Without scene effects, only soft particles move transparency out of the scene pass; it draws here instead.
         if effects.is_none() && !transparency_in_scene {
             profiler.mark(encoder, FramePhase::Transparency);
             let (calls, drawn) = resources.encode_transparency_pass(encoder, &draws);
-            draw_calls += calls;
+            passes.transparent += calls;
             triangles += drawn;
         }
 
         if let (Some(state), Some(frame)) = (effects, &effects_frame) {
             let (calls, drawn) = resources.encode_effects(encoder, state, frame, &draws, profiler);
-            draw_calls += calls;
+            passes.transparent += calls;
             triangles += drawn;
             state.previous_models.clear();
             state.previous_models.extend(camera_batches.models.iter().copied());
@@ -1597,7 +1650,30 @@ impl Renderer {
 
         diagnostics.visible = camera_batches.visible + terrain.visible;
         diagnostics.culled = culled_meshes + terrain.culled;
-        diagnostics.draw_calls = draw_calls;
+        diagnostics.passes = passes;
+        diagnostics.draw_calls = passes.total();
+        let forward_only = if resources.deferred_active() {
+            None
+        } else if resources.debug_view != DebugView::Lit {
+            Some("Debug view uses forward shading")
+        } else if !resources.options.deferred {
+            Some("Deferred lighting switched off")
+        } else {
+            Some("Device lacks deferred support")
+        };
+        diagnostics.batches.record(
+            &opaque,
+            transparent_items.len(),
+            &resources.materials,
+            &resources.models,
+            forward_only,
+            self.inspect_materials,
+        );
+        diagnostics.cascades.clear();
+        diagnostics.cascades.extend((0..shadows.cascades).map(|index| CascadeStats {
+            casters: shadow_planner.cascade_casters(index),
+            rendered: shadows.views.iter().any(|view| cascade_index(view.target) == Some(index)),
+        }));
         diagnostics.triangles = triangles;
         diagnostics.shadow_casters = caster_instances;
         diagnostics.shadows_active = shadows.cascades > 0;
@@ -1609,7 +1685,7 @@ impl Renderer {
         diagnostics.cluster_light_references = clusters.reference_count();
         diagnostics.cluster_references_dropped = clusters.dropped;
         diagnostics.deferred = deferred;
-        diagnostics.lighting_passes = lighting_passes;
+        diagnostics.lighting_passes = passes.lighting;
         diagnostics.forward_opaque_batches = if deferred { opaque.forward_batches() } else { 0 };
         diagnostics.render_size = render_size;
         diagnostics.unavailable_materials = camera_batches.unavailable
@@ -1755,6 +1831,14 @@ impl FrameResources {
                     return (0, 0);
                 };
                 self.bind_item(pass, bound, item, draw_pass, image_lighting);
+                if self.debug_view == DebugView::Wireframe
+                    && matches!(draw_pass, DrawPass::Scene(_) | DrawPass::Transparent)
+                    && let Some(vertices) = &mesh.wire_vertices
+                {
+                    pass.set_vertex_buffer(0, vertices.slice(..));
+                    pass.draw(indices.clone(), item.instances.clone());
+                    return (1, item.triangles());
+                }
                 pass.set_vertex_buffer(0, mesh.vertices.slice(..));
                 pass.set_index_buffer(mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
                 pass.draw_indexed(indices.clone(), 0, item.instances.clone());
@@ -1995,7 +2079,7 @@ impl FrameResources {
     /// A scene pass into the HDR target (and the effect attachments, when the frame writes them). Forward, it draws
     /// terrain, every opaque batch, and transient opaque triangles over the cleared background; after the deferred
     /// passes, only the batches that shade forward, over what those passes wrote. Either way it ends with the sky and,
-    /// with `transparency`, the transparent queue. Returns draw calls and triangles.
+    /// with `transparency`, the transparent queue. Returns submitted triangles.
     fn encode_scene_pass(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -2003,7 +2087,8 @@ impl FrameResources {
         draws: &FrameDraws<'_>,
         after_deferred: bool,
         transparency: bool,
-    ) -> (usize, usize) {
+        passes: &mut PassDraws,
+    ) -> usize {
         let mut pass = draws.frame_targets.begin(encoder, planned);
         pass.set_bind_group(0, &self.frame_bind_group, &[]);
         pass.set_bind_group(1, self.shadows.receiver(), &[]);
@@ -2011,23 +2096,24 @@ impl FrameResources {
 
         // Opaque items, each with its shading model's pipeline and its material's group (terrain binds its own).
         let forward = draws.opaque.shading_order.iter().filter(|item| !(after_deferred && item.deferred));
-        let (mut draw_calls, mut triangles) =
+        let (calls, mut triangles) =
             self.draw_items(&mut pass, forward, DrawPass::Scene(draws.targets), Some(draws.image_lighting));
+        passes.forward = calls;
 
         // The sky last, on the far plane, so it shades only the pixels no surface covered.
         if draws.draw_sky {
             pass.set_pipeline(self.pipelines.atmosphere(draws.targets));
             pass.set_bind_group(0, &self.atmosphere_bind_group, &[]);
             pass.draw(0..3, 0..1);
-            draw_calls += 1;
+            passes.sky = 1;
         }
 
         if transparency {
             let (calls, drawn) = self.draw_transparent(&mut pass, draws);
-            draw_calls += calls;
+            passes.transparent += calls;
             triangles += drawn;
         }
-        (draw_calls, triangles)
+        triangles
     }
 
     /// Transparency in its own pass over the lit scene color and opaque depth; returns draw calls and triangles.
@@ -2202,7 +2288,7 @@ impl FrameResources {
         } else {
             needed.push((LIT_MODEL_ID, ModelPass::Scene(targets)));
         }
-        for item in opaque.depth_order.iter().filter(|item| item.is_mesh()) {
+        for item in opaque.depth_order.iter().filter(|item| item.material != OWN_MATERIAL) {
             if deferred && item.deferred {
                 needed.extend([(item.model, ModelPass::GBuffer(targets)), (item.model, ModelPass::Lighting)]);
             } else {
@@ -2267,11 +2353,35 @@ impl FrameResources {
         self.meshes.insert(
             asset.id(),
             GpuMesh {
+                wire_vertices: None,
                 vertices,
                 indices,
                 asset: asset.downgrade(),
             },
         );
+    }
+
+    /// Preserve submesh ranges but expand shared vertices so vertex_index % 3 identifies each corner. Shadows
+    /// and the depth pre-pass keep the original indexed buffers. Transient triangles are already non-indexed.
+    fn prepare_wireframe(&mut self, asset: &MeshAsset) -> Result<(), RenderError> {
+        let Some(mesh) = self.meshes.get_mut(&asset.id()) else {
+            return Ok(());
+        };
+        if mesh.wire_vertices.is_some() {
+            return Ok(());
+        }
+        let device = self.gpu.device();
+        let size = asset.indices().len() as u64 * std::mem::size_of::<MeshVertex>() as u64;
+        if size > device.limits().max_buffer_size {
+            return Err(RenderError::InvalidFrame("Wireframe geometry exceeds the device buffer limit".into()));
+        }
+        let vertices: Vec<_> = asset.indices().iter().map(|&index| asset.vertices()[index as usize]).collect();
+        mesh.wire_vertices = Some(device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+            label: Some("wireframe triangle corners"),
+            contents: bytemuck::cast_slice(&vertices),
+            usage: wgpu::BufferUsages::VERTEX,
+        }));
+        Ok(())
     }
 
     /// Release uploads whose assets no longer exist anywhere.

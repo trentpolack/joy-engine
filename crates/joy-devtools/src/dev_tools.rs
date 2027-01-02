@@ -43,6 +43,14 @@ const SAMPLE_COUNT: usize = 60;
 /// Distance of the stat overlays from the screen's top-right corner, in logical pixels.
 const STAT_MARGIN: f32 = 12.0;
 
+/// Readings held together while the game continues. Console controls and runtime values remain live.
+struct HeldSample {
+    diagnostics: RendererDiagnostics,
+    profile: Option<FrameProfile>,
+    intervals: Vec<(&'static str, f64)>,
+    milliseconds: f32,
+}
+
 /// Development diagnostics overlay owned by the shell.
 pub struct DevTools {
     // Configuration.
@@ -55,6 +63,9 @@ pub struct DevTools {
     // Rolling frame samples in seconds.
     intervals: Vec<f32>,
     cursor: usize,
+    cpu_intervals: Vec<(&'static str, f64)>,
+    inspect_materials: bool,
+    held: Option<HeldSample>,
 
     // App-published key/value diagnostics, in insertion order.
     values: IndexMap<String, String>,
@@ -73,6 +84,9 @@ impl DevTools {
             toggle_requested: false,
             intervals: Vec::with_capacity(SAMPLE_COUNT),
             cursor: 0,
+            cpu_intervals: Vec::new(),
+            inspect_materials: false,
+            held: None,
             values: IndexMap::new(),
             console: Console::new(),
             render_variables: RenderVariables::default(),
@@ -115,10 +129,17 @@ impl DevTools {
         if !self.enabled {
             return;
         }
+        renderer.set_material_inspection(self.inspect_materials && self.held.is_none());
         let refusals = self.render_variables.apply(self.console.variables_mut(), renderer);
         for refusal in refusals {
             self.console.print(LineKind::Error, refusal);
         }
+    }
+
+    /// Store the shell's completed frame intervals (milliseconds) for the next overlay.
+    #[doc(hidden)]
+    pub fn set_cpu_intervals(&mut self, intervals: Vec<(&'static str, f64)>) {
+        self.cpu_intervals = intervals;
     }
 
     /// Write a development message to the log; disabled overlays stay silent.
@@ -175,20 +196,40 @@ impl DevTools {
             dock::set_open(context, DockTool::Stats, !open);
         }
         let milliseconds = self.frame_milliseconds();
-        let fps = if milliseconds > 0.0 { 1000.0 / milliseconds } else { 0.0 };
         let label = if context.content_rect().width() <= COMPACT_WIDTH {
             "STATS".to_owned()
         } else if milliseconds > 0.0 {
-            format!("STATS | {fps:.0} FPS")
+            format!("STATS | {:.0} FPS", 1000.0 / milliseconds)
         } else {
             "STATS | -- FPS".to_owned()
         };
         dock::launcher(context, DockTool::Stats, RichText::new(label));
+        let open = dock::open_tool(context) == Some(DockTool::Stats);
+        if !open {
+            self.held = None;
+        }
+        let has_sample = self.inspect_materials;
+        self.inspect_materials = open;
         let title = self.title.clone();
         dock::panel(context, DockTool::Stats, &title, |ui| {
-            ui.label(RichText::new(format!("{milliseconds:.1} MS")).color(dock::ACCENT))
-                .on_hover_text("Frame interval, including waits; not CPU or GPU execution time");
-            dock::note(ui, "Press ` for the console; stat unit and stat gpu show timing overlays.");
+            ui.horizontal(|ui| {
+                ui.label(RichText::new(format!("{milliseconds:.1} MS")).color(dock::ACCENT))
+                    .on_hover_text("Live frame interval including waits");
+                let mut hold = self.held.is_some();
+                if ui
+                    .add_enabled(has_sample, egui::Checkbox::new(&mut hold, "Hold readings"))
+                    .on_hover_text("Freeze Timing and GPU Resources while the game continues")
+                    .changed()
+                {
+                    self.held = hold.then(|| HeldSample {
+                        diagnostics: diagnostics.clone(),
+                        profile: profile.cloned(),
+                        intervals: self.cpu_intervals.clone(),
+                        milliseconds,
+                    });
+                }
+            });
+            dock::note(ui, "Press ` for the console. Try stat unit or stat gpu.");
             let rows = |ui: &mut egui::Ui, id: &str, rows: Vec<(String, String)>| {
                 // Long values (adapter names) wrap inside the dock's panel width instead of widening it.
                 let value_width = (ui.available_width() * 0.6).max(120.0);
@@ -203,7 +244,7 @@ impl DevTools {
                     }
                 });
             };
-            egui::CollapsingHeader::new("Runtime").default_open(true).show(ui, |ui| {
+            egui::CollapsingHeader::new("Runtime").default_open(false).show(ui, |ui| {
                 let mut values = vec![
                     ("mode".to_owned(), "development".to_owned()),
                     ("backend".to_owned(), diagnostics.backend.to_string()),
@@ -225,6 +266,14 @@ impl DevTools {
                 values.extend(self.values.iter().map(|(key, value)| (key.clone(), value.clone())));
                 rows(ui, "joy-dev-runtime", values);
             });
+            egui::CollapsingHeader::new("Rendering").default_open(false).show(ui, |ui| {
+                self.rendering_controls(ui);
+            });
+            let (diagnostics, profile, intervals, milliseconds) = match &self.held {
+                Some(sample) => (&sample.diagnostics, sample.profile.as_ref(), &sample.intervals, sample.milliseconds),
+                None => (diagnostics, profile, &self.cpu_intervals, milliseconds),
+            };
+            let fps = if milliseconds > 0.0 { 1000.0 / milliseconds } else { 0.0 };
             egui::CollapsingHeader::new("Timing").default_open(true).show(ui, |ui| {
                 let (cpu, gpu) = match profile {
                     Some(profile) => (format!("{:.2} ms recording", profile.cpu_milliseconds), gpu_label(profile)),
@@ -235,73 +284,17 @@ impl DevTools {
                     "joy-dev-timing",
                     vec![
                         ("FPS".to_owned(), format!("{fps:.0}")),
-                        ("frame interval".to_owned(), format!("{milliseconds:.1} ms")),
-                        ("CPU time".to_owned(), cpu),
-                        ("GPU time".to_owned(), gpu),
+                        ("Frame interval".to_owned(), format!("{milliseconds:.1} ms")),
+                        ("Renderer CPU".to_owned(), cpu),
+                        ("Renderer GPU".to_owned(), gpu),
                     ],
                 );
                 if let Some(profile) = profile {
-                    let phases = profile
-                        .phases
-                        .iter()
-                        .map(|timing| {
-                            let gpu =
-                                timing.gpu_milliseconds.map_or_else(|| "--".to_owned(), |gpu| format!("{gpu:.2}"));
-                            (
-                                timing.phase.label().to_owned(),
-                                format!("{gpu} GPU · {:.2} CPU ms", timing.cpu_milliseconds),
-                            )
-                        })
-                        .collect();
-                    rows(ui, "joy-dev-phases", phases);
+                    crate::statistics::timing(ui, profile, intervals);
                 }
             });
-            egui::CollapsingHeader::new("Rendering").default_open(false).show(ui, |ui| {
-                self.rendering_controls(ui);
-            });
-            egui::CollapsingHeader::new("GPU Resources").default_open(false).show(ui, |ui| {
-                let shadows = if diagnostics.shadows_active || diagnostics.shadow_point_lights > 0 {
-                    format!(
-                        "{} casters, {} point lights, {} views ({} rendered)",
-                        diagnostics.shadow_casters,
-                        diagnostics.shadow_point_lights,
-                        diagnostics.shadow_views,
-                        diagnostics.shadow_maps_rendered
-                    )
-                } else {
-                    "off".to_owned()
-                };
-                let lighting = if diagnostics.deferred {
-                    format!(
-                        "deferred, {} lighting passes, {} forward batches",
-                        diagnostics.lighting_passes, diagnostics.forward_opaque_batches
-                    )
-                } else {
-                    "forward".to_owned()
-                };
-                let lights = format!(
-                    "{} drawn, {} omitted, {} cluster references ({} dropped)",
-                    diagnostics.point_lights,
-                    diagnostics.point_lights_omitted,
-                    diagnostics.cluster_light_references,
-                    diagnostics.cluster_references_dropped
-                );
-                rows(
-                    ui,
-                    "joy-dev-gpu",
-                    vec![
-                        ("HDR scene".to_owned(), diagnostics.hdr.to_string()),
-                        (
-                            "this scene visible / culled".to_owned(),
-                            format!("{} / {}", diagnostics.visible, diagnostics.culled),
-                        ),
-                        ("draw calls".to_owned(), diagnostics.draw_calls.to_string()),
-                        ("triangles".to_owned(), diagnostics.triangles.to_string()),
-                        ("lighting".to_owned(), lighting),
-                        ("point lights".to_owned(), lights),
-                        ("shadows".to_owned(), shadows),
-                    ],
-                );
+            egui::CollapsingHeader::new("GPU Resources").default_open(true).show(ui, |ui| {
+                crate::statistics::resources(ui, diagnostics);
             });
         });
     }

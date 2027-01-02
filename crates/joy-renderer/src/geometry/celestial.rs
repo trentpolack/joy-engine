@@ -209,7 +209,8 @@ pub fn orbital_planet_mesh(planet: OrbitalPlanet) -> Result<crate::MeshAsset, cr
         }
     }
     let texture = TextureAsset::from_rgba8(EDGE, EDGE, pixels)?;
-    let mut material = Material::unlit(LinearColor::rgb(RADIANCE_SCALE, RADIANCE_SCALE, RADIANCE_SCALE));
+    let mut material =
+        Material::unlit(LinearColor::rgb(RADIANCE_SCALE, RADIANCE_SCALE, RADIANCE_SCALE)).with_name("Orbital planet");
     if let joy_render_types::Shading::Unlit(ref mut unlit) = material.shading {
         unlit.base_color_map = Some("orbital-radiance".into());
     }
@@ -348,7 +349,7 @@ pub fn starfield_mesh(radius: f32, seed: i64) -> Result<crate::MeshAsset, crate:
         }
     }
     let texture = TextureAsset::from_rgba8(WIDTH, HEIGHT, pixels)?;
-    let mut material = Material::unlit(LinearColor::WHITE);
+    let mut material = Material::unlit(LinearColor::WHITE).with_name("Nebula");
     if let joy_render_types::Shading::Unlit(ref mut unlit) = material.shading {
         unlit.base_color_map = Some("nebula-radiance".into());
     }

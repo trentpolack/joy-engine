@@ -45,8 +45,8 @@ struct UploadedTexture {
 /// A material's GPU copy, released once every handle to the material drops.
 struct MaterialEntry {
     model: ModelId,
-    /// Whether opaque surfaces with this material shade in the deferred passes when they run.
-    deferred: bool,
+    name: String,
+    forward_reason: Option<&'static str>,
     // The group references the buffer; drop it first.
     group: wgpu::BindGroup,
     _parameters: wgpu::Buffer,
@@ -153,7 +153,8 @@ impl MaterialCache {
             material.id(),
             MaterialEntry {
                 model,
-                deferred: models.deferred_material(model, material),
+                name: material.material().name.clone(),
+                forward_reason: models.forward_reason(model, material),
                 group,
                 _parameters: buffer,
                 material: material.downgrade(),
@@ -167,9 +168,15 @@ impl MaterialCache {
         self.entries.get(&material).map(|entry| (entry.model, &entry.group))
     }
 
-    /// Whether a prepared material shades deferred (see `ShadingModels::deferred_material`).
+    /// Whether a prepared material shades deferred (see `ShadingModels::forward_reason`).
     pub(crate) fn deferred(&self, material: u64) -> bool {
-        self.entries.get(&material).is_some_and(|entry| entry.deferred)
+        self.entries.get(&material).is_some_and(|entry| entry.forward_reason.is_none())
+    }
+
+    /// Name and routing decision for a prepared material, without retaining the asset.
+    pub(crate) fn description(&self, material: u64) -> (&str, Option<&'static str>) {
+        let entry = &self.entries[&material];
+        (&entry.name, entry.forward_reason)
     }
 
     /// Release entries and images whose assets were dropped.

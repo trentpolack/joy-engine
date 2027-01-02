@@ -21,6 +21,7 @@ struct SurfaceVarying {
   @location(4) receivesShadow: f32,
   @location(5) currentClip: vec4f,
   @location(6) previousClip: vec4f,
+  @location(7) barycentric: vec3f,
 };
 
 // Debug views (`DebugView` in Rust). Zero is the lit scene.
@@ -37,12 +38,18 @@ const DEBUG_SHADING_MODEL: u32 = 10u;
 const DEBUG_SHADOW_CASCADES: u32 = 11u;
 const DEBUG_UV: u32 = 12u;
 const DEBUG_LIGHT_COMPLEXITY: u32 = 13u;
+const DEBUG_WIREFRAME: u32 = 14u;
+
+// Interpolation of the three unit vectors gives distance to the opposite edge in barycentric coordinates.
+fn wireCorner(index: u32) -> vec3f {
+  return select(vec3f(0.0), vec3f(1.0), vec3u(index % 3u) == vec3u(0u, 1u, 2u));
+}
 
 /**
  * Transform an instanced mesh vertex and carry its attributes to the fragment stage. The cofactor normal transform
  * keeps lighting correct under non-uniform scale; zero (unauthored) normals stay zero.
  */
-@vertex fn vertexMain(vertex: MeshVertex, instance: Instance) -> SurfaceVarying {
+@vertex fn vertexMain(vertex: MeshVertex, instance: Instance, @builtin(vertex_index) index: u32) -> SurfaceVarying {
   let model = instanceModel(instance);
   let world = model*vec4f(vertex.position, 1.0);
   let clips = motionClips(world, instancePreviousModel(instance)*vec4f(vertex.position, 1.0));
@@ -59,6 +66,7 @@ const DEBUG_LIGHT_COMPLEXITY: u32 = 13u;
   output.receivesShadow = instance.flags.x;
   output.currentClip = clips[0];
   output.previousClip = clips[1];
+  output.barycentric = wireCorner(index);
   return output;
 }
 
@@ -69,7 +77,7 @@ const DEBUG_LIGHT_COMPLEXITY: u32 = 13u;
   let input = surfaceInput(interpolated, frontFacing);
   let surface = materialSurface(input);
   alphaTest(materialAlpha(surface));
-  return vec4f(surfaceColor(surface, input, interpolated.receivesShadow), 1.0);
+  return vec4f(surfaceColor(surface, input, interpolated), 1.0);
 }
 
 /**
@@ -80,7 +88,7 @@ const DEBUG_LIGHT_COMPLEXITY: u32 = 13u;
   let surface = materialSurface(input);
   let alpha = materialAlpha(surface);
   alphaTest(alpha);
-  return applyFog(vec4f(surfaceColor(surface, input, interpolated.receivesShadow), alpha), interpolated.worldPosition);
+  return applyFog(vec4f(surfaceColor(surface, input, interpolated), alpha), interpolated.worldPosition);
 }
 
 /**
@@ -90,7 +98,7 @@ const DEBUG_LIGHT_COMPLEXITY: u32 = 13u;
   let input = surfaceInput(interpolated, frontFacing);
   let surface = materialSurface(input);
   alphaTest(materialAlpha(surface));
-  let color = vec4f(surfaceColor(surface, input, interpolated.receivesShadow), 1.0);
+  let color = vec4f(surfaceColor(surface, input, interpolated), 1.0);
   return sceneTargets(color, interpolated.worldPosition, mat2x4f(interpolated.currentClip, interpolated.previousClip));
 }
 
@@ -129,10 +137,18 @@ fn alphaTest(alpha: f32) {
 /**
  * The surface's lit color, or the active debug view.
  */
-fn surfaceColor(surface: MaterialSurface, input: SurfaceInput, receivesShadow: f32) -> vec3f {
+fn surfaceColor(surface: MaterialSurface, input: SurfaceInput, interpolated: SurfaceVarying) -> vec3f {
+  let receivesShadow = interpolated.receivesShadow;
   let view = u32(frame.debug.x);
   if(view == 0u) {
     return shadeSurface(surface, input.worldPosition, receivesShadow);
+  }
+  if(view == DEBUG_WIREFRAME) {
+    // Convert edge distances to pixels for a consistent, antialiased stroke regardless of triangle size.
+    let bary = interpolated.barycentric;
+    let pixels = bary/max(fwidth(bary), vec3f(0.000001));
+    let edge = min(pixels.x, min(pixels.y, pixels.z));
+    return mix(vec3f(0.22, 0.83, 1.0), vec3f(0.003, 0.008, 0.015), smoothstep(0.1, 1.0, edge));
   }
   return debugColor(view, surface, input, receivesShadow);
 }

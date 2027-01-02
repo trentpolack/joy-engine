@@ -3,6 +3,12 @@
 This changelog summarizes meaningful work on Joy Engine, Joy Editor, FORM EDITOR (formerly FORM LAB), JOYFX EDITOR (formerly PARTICLE LAB), and the engine examples. Entries are grouped by day, newest first, using America/Detroit dates. Work before 10-08-2026 happened inside [JoyGames](https://github.com/trentpolack/JoyGames); its [CHANGELOG](https://github.com/trentpolack/JoyGames/blob/develop/CHANGELOG.md) is the historical record for that period.
 
 ## 01-01-2027
+### Renderer Diagnostics
+- Added scene draw counts by pass, opaque and transparent batch counts, per-cascade caster counts and cache state, and forward material inspection in STATS. Buffer Overview now reports its lit frame.
+- Added CPU timing for the displayed frame and renderer preparation. The latter travels with the frame’s GPU measurements.
+- Added a depth-tested Wireframe debug view for meshes, transient triangles, and terrain on native and browser backends.
+- Added fields to `RendererDiagnostics` and `FrameProfile`, and a `Wireframe` variant to `DebugView`. Update exhaustive matches and struct literals that specify every field.
+
 ### Game UI
 - Added HTML and CSS game pages behind the new `game-ui` feature: games return a `GamePage` from `App::game_page`, publish values to it, and read its actions. [Ruin](https://github.com/Azazel-Labs/Ruin) draws it between the scene and the egui development tools on native, WebGPU, and WebGL 2. See [Game UI](docs/game-ui.md).
 - Web builds of games that use pages add Ruin's notices, and those of what it embeds, to `THIRD-PARTY-NOTICES.txt`. Native builds should ship `crates/joy-game-ui/THIRD-PARTY-NOTICES.txt`.

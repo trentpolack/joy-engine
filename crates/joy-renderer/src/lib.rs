@@ -31,6 +31,7 @@ mod capture;
 mod culling;
 mod debug_view;
 mod deferred;
+mod diagnostics;
 mod display;
 mod display_output;
 mod draw_items;
@@ -91,6 +92,12 @@ pub use capture::{
     OffscreenTarget,
 };
 pub use debug_view::DebugView;
+pub use diagnostics::{
+    BatchStats,
+    CascadeStats,
+    ForwardMaterial,
+    PassDraws,
+};
 pub use display::{
     BackingLimits,
     backing_pixel_ratio,

@@ -36,6 +36,7 @@ use joy_renderer::{
     BackendPreference,
     CAPTURE_FORMAT,
     Camera,
+    DebugView,
     DirectionalLight,
     FrameInputs,
     GpuContext,
@@ -202,7 +203,10 @@ fn studio() -> RenderScene {
     for (index, layer) in layers.into_iter().enumerate() {
         let x = (index as f32 - 2.0) * 2.4;
         let transform = Transform::new(Vec3::new(x, 1.0, 0.0), Vec3::ZERO, Vec3::ONE);
-        scene.insert(MeshInstance::new(asset(&sphere, Material::layered(layer))).with_transform(transform));
+        scene.insert(
+            MeshInstance::new(asset(&sphere, Material::layered(layer).with_name(format!("Sphere {index}"))))
+                .with_transform(transform),
+        );
     }
     scene
 }
@@ -245,6 +249,7 @@ fn deferred_lighting_matches_forward_shading() {
     };
 
     let mut renderer = Renderer::new(&gpu, CAPTURE_FORMAT, RendererOptions::default());
+    renderer.set_material_inspection(true);
     let deferred = render(&gpu, &mut renderer, &scene, &camera, &inputs, "lighting-deferred");
     let diagnostics = renderer.diagnostics().clone();
     if !renderer.deferred_supported() {
@@ -255,10 +260,33 @@ fn deferred_lighting_matches_forward_shading() {
     assert_eq!(diagnostics.lighting_passes, 2, "the lit ground and the layered spheres each light in one pass");
     assert_eq!(diagnostics.forward_opaque_batches, 1, "the thin-film sphere shades forward");
     assert_eq!(diagnostics.shadow_point_lights, 2);
+    assert_eq!(diagnostics.batches.deferred, 5);
+    assert_eq!(diagnostics.batches.fallback, 1);
+    assert_eq!(diagnostics.batches.materials.len(), 1);
+    let film = &diagnostics.batches.materials[0];
+    assert_eq!(film.name, "Sphere 4");
+    assert!(film.reason.contains("Thin film"));
+    assert_eq!(diagnostics.passes.forward, 1);
+    assert_eq!(diagnostics.passes.gbuffer, 5);
+    assert_eq!(diagnostics.passes.depth, 6);
 
     renderer.set_deferred(false);
     let forward = render(&gpu, &mut renderer, &scene, &camera, &inputs, "lighting-forward");
     assert!(!renderer.diagnostics().deferred);
+
+    assert_eq!(renderer.diagnostics().batches.forward_only, 5);
+    assert_eq!(renderer.diagnostics().batches.materials.len(), 6);
+    renderer.set_material_inspection(false);
+    renderer.set_deferred(true);
+    renderer.set_debug_view(DebugView::Wireframe);
+    let wire = render(&gpu, &mut renderer, &scene, &camera, &inputs, "lighting-wireframe");
+    assert!(renderer.diagnostics().batches.materials.is_empty());
+    assert_eq!(renderer.diagnostics().passes.forward, 6);
+    assert_eq!(renderer.diagnostics().passes.gbuffer, 0);
+    assert_ne!(wire, forward);
+    renderer.set_debug_view(DebugView::Lit);
+    let restored = render(&gpu, &mut renderer, &scene, &camera, &inputs, "lighting-restored");
+    assert_eq!(restored, deferred);
 
     // The G-buffer quantizes colors, F0, roughness, and normals, and positions come back from depth, so pixels differ
     // by a few levels at most, and on average by far less than one.

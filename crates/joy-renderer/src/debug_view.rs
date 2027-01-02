@@ -17,6 +17,8 @@ use serde::{
 /// What the scene pass draws for surfaces (meshes and terrain). Serialized in camelCase for console variables and saved settings.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+// Keep the discriminants aligned with DEBUG_* in surface-scene.wgsl, independent of the menu order.
+#[repr(u32)]
 pub enum DebugView {
     /// The lit scene.
     #[default]
@@ -48,12 +50,15 @@ pub enum DebugView {
     /// How many point lights the light cluster under each surface lists, as a heat map from blue (one) to red
     /// (32 or more); black where none reach.
     LightComplexity,
+    /// Visible triangle edges on dark faces, with occlusion and alpha masking preserved.
+    Wireframe,
 }
 
 impl DebugView {
     /// Every view, in menu order.
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Lit,
+        Self::Wireframe,
         Self::BaseColor,
         Self::DiffuseAlbedo,
         Self::SpecularColor,
@@ -73,6 +78,7 @@ impl DebugView {
     pub fn label(self) -> &'static str {
         match self {
             Self::Lit => "Lit",
+            Self::Wireframe => "Wireframe",
             Self::BaseColor => "Base color",
             Self::DiffuseAlbedo => "Diffuse albedo",
             Self::SpecularColor => "Specular color",
@@ -93,6 +99,7 @@ impl DebugView {
     pub fn name(self) -> &'static str {
         match self {
             Self::Lit => "lit",
+            Self::Wireframe => "wireframe",
             Self::BaseColor => "baseColor",
             Self::DiffuseAlbedo => "diffuseAlbedo",
             Self::SpecularColor => "specularColor",
@@ -116,6 +123,6 @@ impl DebugView {
 
     /// The view's index in the scene shaders (`DEBUG_*` in `surface-scene.wgsl`).
     pub(crate) fn shader_index(self) -> u32 {
-        Self::ALL.iter().position(|view| *view == self).unwrap_or(0) as u32
+        self as u32
     }
 }

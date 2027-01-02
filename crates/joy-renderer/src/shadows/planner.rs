@@ -203,6 +203,11 @@ impl ShadowPlanner {
         self.cache.invalidate();
     }
 
+    /// Caster instances from the current or retained map, after recording this frame.
+    pub(crate) fn cascade_casters(&self, index: usize) -> usize {
+        self.cache.cascade_casters(index)
+    }
+
     /// Record the caster instances each rendering view of `plan` drew (`casters`, in view order), and return the caster
     /// instances every map in use holds, rendered this frame or kept.
     pub(crate) fn record_casters(&mut self, plan: &ShadowPlan, casters: &[usize]) -> usize {

@@ -24,6 +24,7 @@ mod post_process_editor;
 mod post_process_session;
 pub mod render_variables;
 mod scene_effects_controls;
+mod statistics;
 #[cfg(not(target_arch = "wasm32"))]
 mod volume_file;
 

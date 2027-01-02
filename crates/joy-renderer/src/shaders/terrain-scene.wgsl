@@ -34,5 +34,8 @@ const TERRAIN_TINT_RATE: f32 = 1.2;
   output.receivesShadow = terrainModel.flags.x;
   output.currentClip = clips[0];
   output.previousClip = clips[1];
+  // Each cell splits along the (0,0) to (1,1) diagonal. Summing grid coordinates gives three distinct
+  // consecutive integers on both triangles, even across shared vertices at a coarser LOD.
+  output.barycentric = wireCorner(u32(round(output.uv.x + output.uv.y)));
   return output;
 }
