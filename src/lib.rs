@@ -17,13 +17,13 @@
 //! | simulation | [`environment`] (`joy-environment`), [`terrain`] (`joy-terrain`), [`physics`] (`joy-physics`), [`gameplay`] (`joy-gameplay`), `game_script` (`joy-game-script`) | Solar time and wind, terrain heightfields, tile pyramids, streaming, detail, and craters, rigid bodies, entities, controllers, levels, sandboxed Lua game scripts (`game-script` feature) |
 //! | content | [`dcc`] (`joy-dcc-gltf`), [`form`] (`joy-form`), [`particles`] (`joy-fx`), [`project`] (`joy-project`), [`node_graph`] (`joy-node-graph`) | GLB and glTF mesh import, the FORM procedural modeling language (renderer-free geometry), `.joyfx` particle documents, scripts, and simulation, project manifests, node graphs and their documents |
 //! | rendering | [`rendering`] (`joy-renderer`, `joy-scene`), `compute` (`joy-compute`, native only) | The wgpu renderer every game, tool, and preview draws with, including particle drawing, the scene presentation of levels, FORM meshes, and effects, and GPU compute for authoring tools |
-//! | platform | [`runtime`] (`joy-app`, `joy-input`, `joy-audio`, `joy-storage`, `joy-ui`), `game_ui` (`joy-game-ui`), [`development`] (`joy-devtools`, `joy-authoring`) | The game shell, frame phases, embedded game assets, input and gamepads, audio, storage, egui UI and theme, HTML and CSS game pages (`game-ui` feature), dev tools, the authoring kit, browser glue |
+//! | platform | [`runtime`] (`joy-app`, `joy-input`, `joy-audio`, `joy-storage`, `joy-ui`), `game_ui` (`joy-game-ui`), [`development`] (`joy-devtools`, `joy-page-controls`, `joy-authoring`) | The game shell, frame phases, embedded game assets, input and gamepads, audio, storage, theme, HTML and CSS game pages (`game-ui` feature), dev tools, the authoring kit, browser glue |
 //!
 //! Cargo features decide what a build ships:
 //! - `devtools` (default): [`development`]'s dock (the CONFIG and JOY-EDITOR menus), statistics overlay, console, config
 //!   panels, live tuning, and effect editors. Without it the shell compiles no development UI; [`Frame::dev_tools`] is an
-//!   inert [`DevTools`] that accepts published values, and [`runtime::development_dock_height`] is zero, so game code
-//!   needs `#[cfg(feature = "devtools")]` only around the editors it attaches.
+//!   inert [`DevTools`] that accepts published values and whose dock takes no room, so game code needs
+//!   `#[cfg(feature = "devtools")]` only around the editors it shows.
 //! - `authoring`: the authoring kit, native file dialogs, [`node_graph`], `compute`, and `project` manifests behind Joy
 //!   Editor, FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB (implies `devtools`).
 //! - `game-script`: sandboxed Lua game scripts (`game_script`). `game-ui`: HUDs and menus written as HTML and CSS
@@ -44,7 +44,7 @@
 //!   causes a panic.
 //!
 //! Games and tools depend on this crate only, never on wgpu, winit, rapier, or egui directly (egui is re-exported for
-//! UI). A game, tool, or example implements [`App`] and hands it to [`run`]:
+//! synthetic input in tests and editors' shortcuts). A game, tool, or example implements [`App`] and hands it to [`run`]:
 //!
 //! ```no_run
 //! use joy_engine::prelude::*;
@@ -126,7 +126,7 @@ pub mod rendering {
 }
 
 /// Game UI (`joy-game-ui`): HUDs, menus, and panels written as HTML and CSS pages, drawn over the scene and under the
-/// egui development tools. Open an [`AuthoredPage`](game_ui::AuthoredPage) from the game's assets and return it from
+/// development tools. Open an [`AuthoredPage`](game_ui::AuthoredPage) from the game's assets and return it from
 /// [`App::game_page`].
 #[cfg(feature = "game-ui")]
 pub mod game_ui {

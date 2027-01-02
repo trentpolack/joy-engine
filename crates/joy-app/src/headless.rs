@@ -8,7 +8,6 @@
 //! [`HeadlessShell::step_with_ui`] runs it with synthetic egui input (pointer, keys, text) and paints the app's game page
 //! and UI over the capture, so games and tools can be driven and screenshotted through their real interface. Native only.
 
-use crate::development::DevTools;
 use joy_input::{
     InputManager,
     InputMap,
@@ -35,6 +34,8 @@ use crate::app::{
     StartContext,
 };
 use crate::clock::FrameClock;
+use crate::dev_layer::DevLayer;
+use crate::development::DevTools;
 use crate::fixed_tick::FixedTicker;
 use crate::game_ui::GameUi;
 use crate::shell::ShellError;
@@ -56,6 +57,9 @@ pub struct HeadlessOptions {
     pub input: InputMap,
     /// Preferred graphics API.
     pub backend: BackendPreference,
+    /// Run the development tools, which [`HeadlessShell::step_with_ui`] then draws and offers input first, as the
+    /// windowed shell's option of the same name does. Off by default, so captures show the game alone.
+    pub development: bool,
 }
 
 impl Default for HeadlessOptions {
@@ -68,6 +72,7 @@ impl Default for HeadlessOptions {
             renderer: RendererOptions::default(),
             input: InputMap::new(),
             backend: BackendPreference::Auto,
+            development: false,
         }
     }
 }
@@ -112,6 +117,7 @@ pub struct HeadlessShell {
     frame_seconds: f64,
     time_seconds: f64,
     game_ui: GameUi,
+    dev_layer: DevLayer,
     ui: Option<HeadlessUi>,
 }
 
@@ -133,13 +139,14 @@ impl HeadlessShell {
             target,
             gpu,
             input: InputManager::new(options.input),
-            dev_tools: DevTools::new("headless", false),
+            dev_tools: DevTools::new("headless", options.development),
             clock: FrameClock::new(f32::MAX),
             ticker: FixedTicker::new(options.fixed_updates_per_second),
             requests: ShellRequests::default(),
             frame_seconds: f64::from(options.frame_seconds),
             time_seconds: 0.0,
             game_ui: GameUi::new(joy_renderer::CAPTURE_FORMAT, DisplayOutput::default()),
+            dev_layer: DevLayer::new(joy_renderer::CAPTURE_FORMAT, DisplayOutput::default()),
             ui: None,
         })
     }
@@ -188,15 +195,16 @@ impl HeadlessShell {
         &mut self.input
     }
 
-    /// Press the primary mouse button at `position` (logical pixels) as the windowed shell does: the app's game page
-    /// hears it first, and gameplay only when the page leaves it. Returns whether the page took it. Call between frames;
-    /// page layout is the last [`step_with_ui`](Self::step_with_ui) frame's.
+    /// Press the primary mouse button at `position` (logical pixels) as the windowed shell does: the development tools
+    /// hear it first, then the app's game page, and gameplay only when both leave it. Returns whether either took it. Call
+    /// between frames; page layout is the last [`step_with_ui`](Self::step_with_ui) frame's.
     #[cfg(feature = "game-ui")]
     pub fn press_pointer(&mut self, app: &mut impl App, position: joy_core::math::Vec2) -> bool {
-        let taken = app.game_page().is_some_and(|page| {
-            page.pointer_move(position);
-            page.pointer_press(position)
-        });
+        let taken = self.offer_button_to_tools(app, position, true)
+            || app.game_page().is_some_and(|page| {
+                page.pointer_move(position);
+                page.pointer_press(position)
+            });
         self.input.handle_pointer_move(position);
         if !taken {
             self.input.handle_mouse_button(PRIMARY_BUTTON, true);
@@ -204,14 +212,41 @@ impl HeadlessShell {
         taken
     }
 
-    /// Release the primary mouse button at `position` (logical pixels). Releases reach both the page and gameplay.
+    /// Release the primary mouse button at `position` (logical pixels). Releases reach whichever layer took the press, and
+    /// gameplay.
     #[cfg(feature = "game-ui")]
     pub fn release_pointer(&mut self, app: &mut impl App, position: joy_core::math::Vec2) {
-        if let Some(page) = app.game_page() {
+        if !self.offer_button_to_tools(app, position, false)
+            && let Some(page) = app.game_page()
+        {
             page.pointer_release(position);
         }
         self.input.handle_pointer_move(position);
         self.input.handle_mouse_button(PRIMARY_BUTTON, false);
+    }
+
+    /// Offer the primary button to the development tools; returns whether they took it.
+    #[cfg(feature = "game-ui")]
+    fn offer_button_to_tools(&mut self, app: &mut impl App, at: joy_core::math::Vec2, pressed: bool) -> bool {
+        let pos = egui::pos2(at.x, at.y);
+        let button = egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers: egui::Modifiers::NONE,
+        };
+        let mut input = egui::RawInput {
+            events: vec![egui::Event::PointerMoved(pos), button],
+            ..egui::RawInput::default()
+        };
+        let context = self.ensure_ui().context.clone();
+        self.dev_layer.offer_synthetic_input(&mut self.dev_tools, app, &context, &mut input);
+        !input.events.iter().any(|event| matches!(event, egui::Event::PointerButton { .. }))
+    }
+
+    /// The development tools, which run when [`HeadlessOptions::development`] asks for them.
+    pub fn dev_tools(&mut self) -> &mut DevTools {
+        &mut self.dev_tools
     }
 
     /// The renderer, for diagnostics and display settings.
@@ -258,6 +293,7 @@ impl HeadlessShell {
     ) -> AppResult<Option<egui::PlatformOutput>> {
         if let Some(input) = &mut ui_input {
             let context = self.ensure_ui().context.clone();
+            self.dev_layer.offer_synthetic_input(&mut self.dev_tools, app, &context, input);
             self.game_ui.offer_synthetic_input(app, &context, input);
             if !context.is_pointer_over_egui() {
                 self.scroll(&input.events);
@@ -268,8 +304,9 @@ impl HeadlessShell {
         time.fixed_interpolation = self.ticker.interpolation();
         self.time_seconds += self.frame_seconds;
         self.game_ui.begin_frame(app, time.time_seconds);
+        self.dev_tools.begin_frame(time.time_seconds);
         let egui_typing = self.ui.as_ref().is_some_and(|ui| ui.context.egui_wants_keyboard_input());
-        self.input.set_typing(egui_typing || self.game_ui.is_typing(app));
+        self.input.set_typing(egui_typing || GameUi::is_typing(app) || self.dev_tools.is_typing());
         self.input.update(f64::from(time.elapsed_seconds));
         let viewport = self.viewport();
         let mut frame = Frame {
@@ -293,6 +330,7 @@ impl HeadlessShell {
             elapsed_seconds: time.elapsed_seconds,
         });
         let mut encoder = self.gpu.device().create_command_encoder(&Default::default());
+        frame.dev_tools.apply_to_renderer(&mut self.renderer);
         let mut target = RenderTarget {
             renderer: &mut self.renderer,
             encoder: &mut encoder,
@@ -321,9 +359,14 @@ impl HeadlessShell {
             if page_over {
                 self.game_ui.paint(app, &self.gpu, viewport, &mut encoder, self.target.view(), size);
             }
+            let diagnostics = self.renderer.diagnostics().clone();
+            let profile = self.renderer.frame_profile().cloned();
+            frame.dev_tools.show(&diagnostics, profile.as_ref(), viewport);
+            self.dev_layer.paint(frame.dev_tools, &self.gpu, viewport, &mut encoder, self.target.view(), size);
         }
         self.gpu.queue().submit([encoder.finish()]);
         app.after_frame(&mut frame)?;
+        frame.dev_tools.frame(time.elapsed_seconds);
         Ok(platform_output)
     }
 

@@ -1582,11 +1582,11 @@ dependencies = [
  "indexmap",
  "joy-app",
  "joy-core",
- "joy-devtools",
  "joy-form",
  "joy-fx",
  "joy-game-ui",
  "joy-node-graph",
+ "joy-page-controls",
  "joy-storage",
  "joy-ui",
  "js-sys",
@@ -1648,11 +1648,12 @@ dependencies = [
 name = "joy-devtools"
 version = "1.0.0"
 dependencies = [
- "egui",
  "indexmap",
  "joy-core",
+ "joy-game-ui",
  "joy-gameplay",
  "joy-input",
+ "joy-page-controls",
  "joy-renderer",
  "joy-scene",
  "joy-ui",
@@ -1813,6 +1814,17 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.21",
  "web-time",
+]
+
+[[package]]
+name = "joy-page-controls"
+version = "1.0.0"
+dependencies = [
+ "egui",
+ "indexmap",
+ "joy-core",
+ "joy-game-ui",
+ "joy-ui",
 ]
 
 [[package]]

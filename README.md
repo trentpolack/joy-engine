@@ -3,7 +3,7 @@
 # Joy Engine
 Joy Engine is a Rust game engine for native applications and browser WebAssembly. It provides rendering, simulation, procedural content, audio, input, and authoring tools through the `joy-engine` crate, a facade over the engine's system crates in `crates/` (`joy-core`, `joy-physics`, `joy-gameplay`, `joy-form`, `joy-renderer`, `joy-app`, and others). Games and tools use one implementation on Windows, macOS, Linux, WebGPU, and the WebGL 2 fallback.
 
-The renderer uses wgpu, the window and canvas shell uses winit, physics uses rapier, and the editors, game HUDs, and menus are HTML and CSS pages drawn with [Ruin](https://github.com/Azazel-Labs/Ruin). egui draws the development tools. Consumers depend on `joy-engine` and its public exports in `src/lib.rs`, never on the system crates or backend crates directly. FORM EDITOR, JOYFX EDITOR, [MATERIAL LAB](tools/material-lab/README.md), and [Joy Editor](editor/README.md) share that renderer and the engine's authoring kit.
+The renderer uses wgpu, the window and canvas shell uses winit, physics uses rapier, and the editors, game HUDs, menus, and development tools are HTML and CSS pages drawn with [Ruin](https://github.com/Azazel-Labs/Ruin). Consumers depend on `joy-engine` and its public exports in `src/lib.rs`, never on the system crates or backend crates directly. FORM EDITOR, JOYFX EDITOR, [MATERIAL LAB](tools/material-lab/README.md), and [Joy Editor](editor/README.md) share that renderer and the engine's authoring kit.
 
 ## Setup and Commands
 Requires Rust 1.95 or newer, Node.js 24.18.0 or newer for repository tooling, and the WebAssembly target for browser builds. Linux native builds need `pkg-config`, `libudev-dev`, and `libasound2-dev`; native GPU tests also need a Vulkan driver, such as Debian/Ubuntu's `mesa-vulkan-drivers`.
@@ -33,7 +33,7 @@ Games and tools use the `joy-engine` facade (`src/lib.rs`): `run` and the `App` 
 
 | Feature | Default | Adds |
 | --- | --- | --- |
-| `devtools` | Yes | `development`: the CONFIG and JOY-EDITOR dock, statistics overlay, console, config panels, live tuning, and effect editors, plus the shell's development UI. Without it, `Frame::dev_tools` is an inert `DevTools` and `runtime::development_dock_height` is zero. |
+| `devtools` | Yes | `development`: the CONFIG and JOY-EDITOR dock, statistics overlay, console, config panels, live tuning, and effect editors, plus the shell's development UI. Without it, `Frame::dev_tools` is an inert `DevTools` whose dock takes no room. |
 | `authoring` | No | The authoring kit, native file dialogs, `node_graph`, `compute` (native only), and `project` manifests that Joy Editor, FORM EDITOR, JOYFX EDITOR, and MATERIAL LAB enable (implies `devtools`). |
 | `game-script` | No | Sandboxed Lua game scripts (`game_script`). |
 | `game-ui` | No | HUDs, menus, and panels written as HTML and CSS (`game_ui`). |

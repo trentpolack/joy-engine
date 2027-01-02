@@ -66,7 +66,8 @@ pub struct Frame<'a> {
     pub viewport: Viewport,
     /// Player input, already updated for this frame.
     pub input: &'a mut InputManager,
-    /// Development overlay; publish diagnostic values with [`DevTools::set`].
+    /// Development tools: publish diagnostic values with [`DevTools::set`], and keep a HUD clear of the dock with
+    /// [`DevTools::dock_height`].
     pub dev_tools: &'a mut DevTools,
     pub(crate) requests: &'a mut ShellRequests,
 }
@@ -212,7 +213,8 @@ pub trait App: 'static {
         None
     }
 
-    /// Build immediate-mode HUD and tool UI. Runs after rendering and draws over the scene and the game page.
+    /// Read egui's input, such as an editor's shortcuts, or draw with it. Runs after rendering; what it draws goes over the
+    /// scene and the game page. Interfaces belong on the game page.
     fn ui(&mut self, _context: &egui::Context, _frame: &mut Frame<'_>) {}
 
     /// Work after the frame is submitted (diagnostics, captures).

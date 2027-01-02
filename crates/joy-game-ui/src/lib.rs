@@ -8,7 +8,7 @@
 //! named values with [`GamePage::set`], which the page's markup shows (`{{score}}`, `data-if="paused"`), and reads what
 //! the player did from [`GamePage::take_actions`] (`data-on-activated="start()"`). Returning the page from the app's
 //! `game_page` hook makes the shell do the rest: it offers the page input before gameplay, draws it over the scene and
-//! under the egui development tools, and compiles its shaders at startup.
+//! under the development tools, which are a page of the engine's own, and compiles its shaders at startup.
 //!
 //! [Ruin](https://github.com/Azazel-Labs/Ruin) lays out and draws pages. It is an implementation detail of this crate:
 //! games use the types here and never name it.

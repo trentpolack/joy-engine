@@ -7,6 +7,8 @@
 
 // Modules that drive the authoring kit, development panels, the console, or interface pages need the features that
 // provide them.
+#[cfg(feature = "devtools")]
+mod development_tools;
 #[cfg(feature = "authoring")]
 #[cfg(feature = "game-ui")]
 mod example_form_building;

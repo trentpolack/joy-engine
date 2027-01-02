@@ -1,8 +1,8 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! The authoring page's stateless controls: actions, checks, choices, menus, dialogs, headings, and status text. Each
-//! builds plain elements with the editor style sheet's classes.
+//! Stateless controls: actions, checks, choices, menus, dialogs, headings, and status text. Each
+//! builds plain elements with the shared style sheet's classes.
 
 use joy_game_ui::{
     PageEventKind,
@@ -14,13 +14,10 @@ use joy_game_ui::{
     Selected,
 };
 
-use joy_storage::Storage;
+use crate::fields::PageFields;
 
-use super::fields::PageFields;
-use crate::editor_shell::{
-    StatusTone,
-    THEME_STORAGE_KEY,
-};
+/// The attribute that holds an element's name.
+pub(crate) const ELEMENT_ID: &str = "id";
 
 /// Elements of the default fonts cannot draw every glyph, so icons are inline SVG in the text color.
 pub mod icons {
@@ -53,6 +50,19 @@ pub mod icons {
     pub const UP: &str = r#"<svg viewBox="0 0 16 16"><path d="M3.5 10L8 5.5l4.5 4.5"/></svg>"#;
     /// Down.
     pub const DOWN: &str = r#"<svg viewBox="0 0 16 16"><path d="M3.5 6L8 10.5 12.5 6"/></svg>"#;
+}
+
+/// How a status label reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusTone {
+    /// Everything is current (saved, preview up to date).
+    Good,
+    /// Something waits on the author (unsaved edits, a stale preview).
+    Pending,
+    /// Something needs attention (a disk conflict, a failed build).
+    Problem,
+    /// Informational.
+    Quiet,
 }
 
 /// Space between a popover and its button, in logical points.
@@ -190,7 +200,7 @@ impl<'a> Action<'a> {
 
 /// Give the element behind `response` the DOM id `name`.
 pub fn name_element(ui: &mut PageUi<'_>, response: &PageResponse, name: &str) {
-    set_attribute(ui, response.node(), "id", Some(name));
+    set_attribute(ui, response.node(), ELEMENT_ID, Some(name));
 }
 
 /// Set or remove an attribute, touching the page only when it changes.
@@ -317,24 +327,6 @@ pub fn choice_with_tips<'o>(
     });
     name_part(ui, wrapper.node(), &[0, 0], name);
     chosen
-}
-
-/// The menu of every bundled palette, called `name`; choosing one restyles the page and `context`, and remembers it in
-/// `storage`.
-pub fn theme_menu(ui: &mut PageUi<'_>, name: &str, context: &egui::Context, storage: Option<&Storage>) {
-    menu(ui, name, "Theme", |ui| {
-        let active = joy_ui::theme::active_palette();
-        for palette in joy_ui::theme::palettes::ALL {
-            let chosen = menu_item(ui, &format!("{name}:{}", palette.name), palette.name, "", palette == active);
-            if chosen {
-                joy_ui::theme::set_palette(context, palette);
-                if let Some(storage) = storage {
-                    // A preference that cannot be stored still applies for this session.
-                    let _ = storage.save(THEME_STORAGE_KEY, palette.name);
-                }
-            }
-        }
-    });
 }
 
 /// A button that opens a menu built by `build` from [`menu_item`]s and other controls; `None` while it is closed.
@@ -467,7 +459,7 @@ pub fn dialog<Output>(
 }
 
 /// The page's size, in logical points, once it has been laid out.
-pub(crate) fn page_size(ui: &mut PageUi<'_>) -> Option<egui::Vec2> {
+pub fn page_size(ui: &mut PageUi<'_>) -> Option<egui::Vec2> {
     let body = ui.document().body()?;
     drawn_rect(ui, body).map(|page| page.size())
 }
@@ -523,17 +515,17 @@ impl Divider {
 }
 
 /// Give the element at `path` (child positions, from `node`) the DOM id `name`.
-pub(super) fn name_part(ui: &mut PageUi<'_>, node: PageNode, path: &[usize], name: &str) -> Option<PageNode> {
+pub(crate) fn name_part(ui: &mut PageUi<'_>, node: PageNode, path: &[usize], name: &str) -> Option<PageNode> {
     let mut at = node;
     for &index in path {
         at = ui.document().tree().children(at).nth(index)?;
     }
-    set_attribute(ui, at, "id", Some(name));
+    set_attribute(ui, at, ELEMENT_ID, Some(name));
     Some(at)
 }
 
 /// The Latin letter of a shortcut, from the key's place on layouts that type another script.
-pub(crate) fn shortcut_letter(key: &PageKeyEvent<'_>) -> Option<char> {
+pub fn shortcut_letter(key: &PageKeyEvent<'_>) -> Option<char> {
     let single = |text: &str| {
         let mut characters = text.chars();
         characters.next().filter(|letter| letter.is_ascii_alphabetic() && characters.next().is_none())

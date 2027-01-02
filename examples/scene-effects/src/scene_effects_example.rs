@@ -21,10 +21,7 @@ use joy_engine::rendering::{
     RendererDiagnostics,
     ShiftedCamera,
 };
-use joy_engine::runtime::{
-    Stopwatch,
-    development_dock_height,
-};
+use joy_engine::runtime::Stopwatch;
 
 use super::config::{
     AMBIENT,
@@ -172,8 +169,6 @@ pub struct SceneEffectsExample {
     capabilities: String,
 
     hud: Hud,
-    /// The height the development dock covered in the last frame, in logical pixels.
-    dock_height: f32,
 }
 
 impl SceneEffectsExample {
@@ -212,7 +207,6 @@ impl SceneEffectsExample {
             stats: "Initializing renderer…".to_owned(),
             capabilities: "Awaiting device…".to_owned(),
             hud: Hud::new()?,
-            dock_height: 0.0,
         })
     }
 
@@ -490,16 +484,12 @@ impl App for SceneEffectsExample {
             capabilities: &self.capabilities,
         };
         self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
-        self.hud.publish(&view, self.dock_height);
+        self.hud.publish(&view, frame.dev_tools.dock_height());
         Ok(())
     }
 
     fn game_page(&mut self) -> Option<&mut GamePage> {
         Some(self.hud.page_mut())
-    }
-
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        self.dock_height = development_dock_height(context);
     }
 }
 

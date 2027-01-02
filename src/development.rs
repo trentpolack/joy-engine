@@ -3,7 +3,7 @@
 
 //! Development tooling (platform layer, `devtools` feature): the development dock and its tools: the runtime statistics
 //! overlay, the post-processing editor, scene effect preview controls, config panels, and live tuning (`joy-devtools`).
-//! Release and browser production builds leave the feature off, so this module does not exist there; games attach
+//! Release and browser production builds leave the feature off, so this module does not exist there; games show
 //! their editors under `#[cfg(feature = "devtools")]`, while [`DevTools`] and the game asset table stay in
 //! [`runtime`](crate::runtime) for every build.
 //!
@@ -76,6 +76,7 @@ pub use joy_devtools::{
     DevEditors,
     DevEditorsOptions,
     DevTools,
+    DockTool,
     EffectPreset,
     EffectQuality,
     EffectTuning,
@@ -97,6 +98,5 @@ pub use joy_devtools::{
     VariableKind,
     VariableValue,
     development_file,
-    dock,
     render_variables,
 };

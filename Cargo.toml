@@ -111,7 +111,8 @@ authoring = ["devtools", "game-ui", "dep:joy-authoring", "dep:joy-compute", "dep
 # Only consumers using gameplay scripts need the Lua VM and browser WASI runtime.
 game-script = ["dep:joy-game-script", "joy-gameplay/game-script", "joy-app/lua"]
 # HTML and CSS game pages (`game_ui`): HUDs and menus laid out and drawn by Ruin. Opt-in because it roughly doubles a
-# small game's browser download (SPACE SCUFFLES: 4.6 to 9.0 MB gzipped); development tools stay on egui either way.
+# small game's browser download (SPACE SCUFFLES: 4.6 to 9.0 MB gzipped). Development tools draw with
+# Ruin too, so development builds link it either way.
 game-ui = ["dep:joy-game-ui", "joy-app/game-ui"]
 # Games enable this in `[dev-dependencies]` only (`joy-engine = { workspace = true, features = ["test-support"] }`),
 # so test helpers never reach game builds.
@@ -156,6 +157,7 @@ default-members = [
   "crates/joy-gameplay",
   "crates/joy-input",
   "crates/joy-node-graph",
+  "crates/joy-page-controls",
   "crates/joy-physics",
   "crates/joy-project",
   "crates/joy-render-types",
@@ -197,6 +199,7 @@ joy-game-ui = { path = "crates/joy-game-ui" }
 joy-gameplay = { path = "crates/joy-gameplay" }
 joy-input = { path = "crates/joy-input" }
 joy-node-graph = { path = "crates/joy-node-graph" }
+joy-page-controls = { path = "crates/joy-page-controls" }
 joy-physics = { path = "crates/joy-physics" }
 joy-project = { path = "crates/joy-project" }
 joy-render-types = { path = "crates/joy-render-types" }

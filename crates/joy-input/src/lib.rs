@@ -517,6 +517,7 @@ pub struct InputManager {
     polled_gamepads: Vec<GamepadState>,
     gamepads: Vec<GamepadState>,
     block_gamepads: bool,
+    touched: bool,
 
     // Suspension sources.
     typing: bool,
@@ -565,6 +566,7 @@ impl InputManager {
             polled_gamepads: Vec::new(),
             gamepads: Vec::new(),
             block_gamepads: false,
+            touched: false,
             typing: false,
             blurred: false,
             hidden: false,
@@ -692,6 +694,17 @@ impl InputManager {
         self.touches.iter().map(|(id, position)| (*id, *position))
     }
 
+    /// Record that the screen was touched, whatever took the touch; the shell calls this for every one.
+    pub fn handle_touch_contact(&mut self) {
+        self.touched = true;
+    }
+
+    /// Whether anyone has touched the screen yet, including touches a page or panel took, for switching an interface to
+    /// its touch layout.
+    pub fn was_touched(&self) -> bool {
+        self.touched
+    }
+
     /// Hold or release a virtual button; `value` is clamped to `[0, 1]` (non-finite values release) and zero releases
     /// it. Ignored while suspended.
     pub fn set_virtual(&mut self, name: &str, value: f32) {
@@ -741,6 +754,11 @@ impl InputManager {
         if !focused {
             self.clear();
         }
+    }
+
+    /// Whether the window has the keyboard focus.
+    pub fn focused(&self) -> bool {
+        !self.blurred
     }
 
     /// Record window or page visibility; any change releases every hold, and hidden windows suspend input.

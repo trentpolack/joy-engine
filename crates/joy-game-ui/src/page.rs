@@ -86,6 +86,9 @@ const PLAYER: User = User::FIRST;
 /// The attribute holding a link's address.
 const LINK_ADDRESS: &str = "href";
 
+/// The attribute holding an element's classes.
+const CLASSES: &str = "class";
+
 /// The key that pastes with Ctrl or Command.
 const PASTE_KEY: &str = "v";
 
@@ -130,6 +133,9 @@ pub struct GamePage {
     document: Document,
     bindings: PageBindings,
     window_input: WindowInput,
+    /// What the window last showed for this page. Apart from `window_input`, so that it can start over when the window was
+    /// another page's meanwhile.
+    window_output: WindowInput,
     /// Where the pointer last was, in logical pixels.
     pointer: Vec2,
     /// Published values by name, kept outside the bindings so that a reloaded page starts from them.
@@ -222,6 +228,7 @@ impl GamePage {
             document,
             bindings,
             window_input: WindowInput::new(1.0),
+            window_output: WindowInput::new(1.0),
             pointer: Vec2::splat(-1.0),
             values: BTreeMap::new(),
             events: EventCursor::default(),
@@ -403,6 +410,24 @@ impl GamePage {
         if let Some(node) = self.document.element_by_id(id) {
             self.document.focus(PLAYER, Some(node), FocusFrom::Script);
         }
+    }
+
+    /// Take the keyboard focus from whatever has it, which ends text entry.
+    pub fn blur(&mut self) {
+        self.document.focus(PLAYER, None, FocusFrom::Script);
+    }
+
+    /// Whether the element with the keyboard focus, or one around it, has `class`.
+    pub fn focus_is_within(&self, class: &str) -> bool {
+        let mut at = self.document.focused(PLAYER);
+        while let Some(node) = at {
+            let classes = self.document.attr(node, CLASSES).unwrap_or_default();
+            if classes.split_whitespace().any(|name| name == class) {
+                return true;
+            }
+            at = self.document.tree().get(node).and_then(|node| node.parent());
+        }
+        false
     }
 
     /// The id of the element with the keyboard focus, or `None` without one. For tests and tools.
@@ -761,9 +786,15 @@ impl GamePage {
         self.prepare().update(page_viewport(size));
     }
 
-    /// Give `window` the cursor and input method the page wants, when they changed.
-    pub fn show_cursor(&mut self, window: &Window) {
-        self.window_input.show(&self.document, window);
+    /// Give `window` the cursor and input method the page wants, when they changed. Only one page of a window can have
+    /// these at a time: pass `regained` when another page or layer had them since the last call.
+    pub fn show_cursor(&mut self, window: &Window, regained: bool) {
+        if regained {
+            self.window_output = WindowInput::new(window.scale_factor());
+            window.set_ime_allowed(false);
+        }
+        self.window_output.scale = window.scale_factor() as f32;
+        self.window_output.show(&self.document, window);
     }
 
     fn log_problems(&self) {

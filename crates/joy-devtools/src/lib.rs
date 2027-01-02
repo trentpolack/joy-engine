@@ -1,9 +1,10 @@
 // Copyright (c) 2026 Trent Polack. All Rights Reserved.
 // Licensed under the MIT License.
 
-//! Joy Engine development tools: the development dock games and tools share (the standard CONFIG and JOY-EDITOR
-//! menus), the runtime statistics overlay and console ([`DevTools`], [`Console`], and [`ConsoleVariables`]), config
-//! panels and [`LiveTuning`], the [`PostProcessEditor`] for post-process volumes, and [`SceneEffectsControls`].
+//! Joy Engine development tools: the development dock games share (the standard CONFIG and JOY-EDITOR menus), the
+//! runtime statistics and console ([`DevTools`], [`Console`], and [`ConsoleVariables`]), config panels and
+//! [`LiveTuning`], the [`PostProcessEditor`] for post-process volumes, and [`SceneEffectsControls`]. They are one HTML and
+//! CSS page that [`DevTools`] owns and the shell draws over the game, styled by `assets/devtools.css`.
 //! Development builds that turn the overlay off use the shell's development option; release and browser production
 //! builds leave this crate out entirely (the facade's `devtools` feature), and the shell hands games an inert
 //! `DevTools` instead.
@@ -15,8 +16,9 @@ mod config_session;
 mod console;
 mod console_variables;
 mod dev_editors;
+mod dev_page;
 mod dev_tools;
-pub mod dock;
+mod dock;
 #[cfg(not(target_arch = "wasm32"))]
 mod files;
 mod live_tuning;
@@ -24,6 +26,7 @@ mod post_process_editor;
 mod post_process_session;
 pub mod render_variables;
 mod scene_effects_controls;
+mod stats_panel;
 #[cfg(not(target_arch = "wasm32"))]
 mod volume_file;
 
@@ -58,7 +61,10 @@ pub use dev_editors::{
     TuningPanel,
     development_file,
 };
+#[doc(hidden)]
+pub use dev_page::DevKey;
 pub use dev_tools::DevTools;
+pub use dock::DockTool;
 pub use live_tuning::{
     LiveTuning,
     TuningError,

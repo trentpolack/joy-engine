@@ -4,6 +4,7 @@
 //! What every authoring host's chrome says the same way: a document's type glyph and tool name, how a status reads, and
 //! the saved theme. The chrome itself is built on the page (see [`page`](crate::page)).
 
+pub use joy_page_controls::StatusTone;
 use joy_storage::Storage;
 
 /// The short type glyph shown before a document's name in its tab (`F`, `M`, `FX`, `L`, `O`), from its file extension.
@@ -32,19 +33,6 @@ pub fn document_tool_name(path: &str) -> &'static str {
         "joyobject" => "OBJECT",
         _ => "SOURCE",
     }
-}
-
-/// How a status label reads.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StatusTone {
-    /// Everything is current (saved, preview up to date).
-    Good,
-    /// Something waits on the author (unsaved edits, a stale preview).
-    Pending,
-    /// Something needs attention (a disk conflict, a failed build).
-    Problem,
-    /// Informational.
-    Quiet,
 }
 
 /// Storage key of the editors' chosen palette (its name), shared by Joy Editor and the standalone tool editors.

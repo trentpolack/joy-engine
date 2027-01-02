@@ -896,7 +896,7 @@ fn level_settings(ui: &mut PageUi<'_>, fields: &mut PageFields, level: &mut Leve
     ui.class("hint").text(format!("{entities}. Authored scene settings are saved in this level."));
 
     ui.class("inspector-heading").text("Viewport only");
-    page::scene_effects(ui, &mut level.viewport.effects);
+    level.viewport.effects.show(ui);
     ui.class("hint").text("Preview enablement does not change the saved scene.");
 }
 

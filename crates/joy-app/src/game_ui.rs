@@ -2,10 +2,10 @@
 // Licensed under the MIT License.
 
 //! The shell's side of game UI: offers the app's page each window event before gameplay, and draws the page between the
-//! scene and the egui development tools, or over egui for an application whose page asks for it.
+//! scene and the app's egui areas, or over them for an application whose page asks for it.
 //!
 //! Without the `game-ui` feature `GameUi` is a stand-in that takes no input and draws nothing, so the shell has one
-//! control path and games that keep their HUDs on egui pay no download cost for Ruin.
+//! control path and games without a page pay no download cost for Ruin.
 
 #[cfg(not(feature = "game-ui"))]
 pub(crate) use disabled::GameUi;
@@ -18,13 +18,7 @@ mod enabled {
 
     use joy_game_ui::{
         GamePage,
-        GameUiLayer,
         PageLayer,
-    };
-    #[cfg(not(target_arch = "wasm32"))]
-    use joy_game_ui::{
-        PageButton,
-        PageModifiers,
     };
     use joy_renderer::{
         DisplayOutput,
@@ -41,57 +35,55 @@ mod enabled {
     };
     use winit::window::Window;
 
-    #[cfg(not(target_arch = "wasm32"))]
-    use super::browser_key_name;
     use crate::app::App;
-    use crate::pointer_owner::{
-        PointerLayer,
-        PointerOwner,
+    use crate::page_host::{
+        PagePainter,
+        PageRouter,
     };
 
     /// Runs the app's page for a shell. Owns only GPU state and pointer routing; the app owns the page.
     pub(crate) struct GameUi {
-        output_format: wgpu::TextureFormat,
-        display: DisplayOutput,
-        /// Created for the first page the app shows, so an app without one compiles no page shaders.
-        layer: Option<GameUiLayer>,
+        painter: PagePainter,
         /// The mouse is over an egui area, which covers the page there.
         mouse_covered: bool,
         /// Touches that started on egui, which the page never hears about.
         covered_touches: HashSet<u64>,
-        /// The layer a mouse gesture belongs to, for pages over egui.
-        pointer: PointerOwner,
+        /// Input for pages over egui.
+        router: PageRouter,
     }
 
     impl GameUi {
         /// Game UI for presentation views of `output_format` carrying `display`'s signal.
         pub(crate) fn new(output_format: wgpu::TextureFormat, display: DisplayOutput) -> Self {
             Self {
-                output_format,
-                display,
-                layer: None,
+                painter: PagePainter::new(output_format, display),
                 mouse_covered: false,
                 covered_touches: HashSet::new(),
-                pointer: PointerOwner::default(),
+                router: PageRouter::default(),
             }
         }
 
         /// Compile the page shaders now if the app already shows a page, rather than in its first frame.
         pub(crate) fn warm_up(&mut self, app: &mut impl App, gpu: &GpuContext) {
             if app.game_page().is_some() {
-                self.ensure_layer(gpu);
+                self.painter.warm_up(gpu);
             }
-        }
-
-        fn ensure_layer(&mut self, gpu: &GpuContext) -> &mut GameUiLayer {
-            self.layer.get_or_insert_with(|| GameUiLayer::new(gpu, self.output_format, self.display))
         }
 
         /// Follow a change in the display's SDR white level.
         pub(crate) fn set_display_output(&mut self, gpu: &GpuContext, display: DisplayOutput) {
-            self.display = display;
-            if let Some(layer) = &mut self.layer {
-                layer.set_display_output(gpu, display);
+            self.painter.set_display_output(gpu, display);
+        }
+
+        /// Something drawn over the page has the pointer. With `pressed`, it also took a press, which ends text entry in
+        /// the page.
+        #[cfg(feature = "devtools")]
+        pub(crate) fn pointer_covered(app: &mut impl App, pressed: bool) {
+            if let Some(page) = app.game_page() {
+                page.pointer_leave();
+                if pressed {
+                    page.blur();
+                }
             }
         }
 
@@ -122,8 +114,7 @@ mod enabled {
             page.on_window_event(window, event)
         }
 
-        /// [`offer_event`](Self::offer_event) for a page over egui: the page hears everything first, except a gesture
-        /// that began beneath it and keys egui is typing with.
+        /// [`offer_event`](Self::offer_event) for a page over egui.
         fn offer_over(
             &mut self,
             page: &mut GamePage,
@@ -131,65 +122,18 @@ mod enabled {
             egui: &mut EguiLayer,
             event: &WindowEvent,
         ) -> bool {
+            let kept = self.router.offer(page, window, event, egui.wants_keyboard());
             match event {
                 WindowEvent::CursorMoved {
                     ..
-                }
-                | WindowEvent::MouseWheel {
-                    ..
-                } => {
-                    if self.pointer.owner() == Some(PointerLayer::Beneath) {
-                        return false;
-                    }
-                    let taken = page.on_window_event(window, event);
-                    let covered = taken || self.pointer.owner() == Some(PointerLayer::Page);
-                    if covered && matches!(event, WindowEvent::CursorMoved { .. }) {
-                        egui.pointer_covered(window);
-                    }
-                    covered
-                }
+                } if kept => egui.pointer_covered(window),
                 WindowEvent::MouseInput {
                     state: ElementState::Pressed,
                     ..
-                } => {
-                    // A press the page leaves still reaches it, to end text entry in its fields.
-                    let taken =
-                        self.pointer.owner() != Some(PointerLayer::Beneath) && page.on_window_event(window, event);
-                    let owned = self.pointer.press(taken) == PointerLayer::Page;
-                    if owned {
-                        egui.stop_typing();
-                    }
-                    owned
-                }
-                WindowEvent::MouseInput {
-                    state: ElementState::Released,
-                    ..
-                } => {
-                    let owned = self.pointer.release() == PointerLayer::Page;
-                    if owned {
-                        page.on_window_event(window, event);
-                    }
-                    owned
-                }
-                WindowEvent::Touch(touch) => {
-                    if touch.phase == TouchPhase::Started {
-                        self.covered_touches.remove(&touch.id);
-                    } else if self.covered_touches.contains(&touch.id) {
-                        return false;
-                    }
-                    let taken = page.on_window_event(window, event);
-                    if touch.phase == TouchPhase::Started && !taken {
-                        self.covered_touches.insert(touch.id);
-                    }
-                    taken || touch.phase != TouchPhase::Started
-                }
-                WindowEvent::KeyboardInput {
-                    event: key,
-                    ..
-                } if egui.wants_keyboard() && key.state == ElementState::Pressed => false,
-                WindowEvent::Ime(_) if egui.wants_keyboard() => false,
-                _ => page.on_window_event(window, event),
+                } if kept => egui.stop_typing(),
+                _ => {}
             }
+            kept
         }
 
         /// Whether egui keeps `event` from the page. Tests egui's areas at the event's own position, because its hover
@@ -272,97 +216,22 @@ mod enabled {
             }
             let events = std::mem::take(&mut input.events);
             for event in events {
-                match self.offer_synthetic_event(page, context, &event) {
-                    Some(replacement) => input.events.extend(replacement),
+                let typing = context.egui_wants_keyboard_input();
+                match self.router.offer_synthetic(page, &event, typing) {
+                    Some(replacement) => {
+                        if matches!(
+                            event,
+                            egui::Event::PointerButton {
+                                pressed: true,
+                                ..
+                            }
+                        ) {
+                            context.memory_mut(egui::Memory::stop_text_input);
+                        }
+                        input.events.extend(replacement);
+                    }
                     None => input.events.push(event),
                 }
-            }
-        }
-
-        /// Offer one egui event to `page`: `None` leaves it to egui, and `Some` holds what egui hears instead.
-        #[cfg(not(target_arch = "wasm32"))]
-        fn offer_synthetic_event(
-            &mut self,
-            page: &mut GamePage,
-            context: &egui::Context,
-            event: &egui::Event,
-        ) -> Option<Option<egui::Event>> {
-            let logical = |position: egui::Pos2| joy_core::math::Vec2::new(position.x, position.y);
-            let held = |modifiers: egui::Modifiers| {
-                PageModifiers::NONE
-                    .with_shift(modifiers.shift)
-                    .with_alt(modifiers.alt)
-                    .with_ctrl(modifiers.ctrl || modifiers.command)
-            };
-            match *event {
-                egui::Event::PointerMoved(position) => {
-                    let beneath = self.pointer.owner() == Some(PointerLayer::Beneath);
-                    let taken = !beneath && page.pointer_move(logical(position));
-                    (taken || self.pointer.owner() == Some(PointerLayer::Page))
-                        .then_some(Some(egui::Event::PointerGone))
-                }
-                egui::Event::PointerButton {
-                    pos,
-                    button,
-                    pressed,
-                    modifiers,
-                } => {
-                    page.set_modifiers(held(modifiers));
-                    let button = match button {
-                        egui::PointerButton::Secondary => PageButton::Secondary,
-                        egui::PointerButton::Middle => PageButton::Middle,
-                        _ => PageButton::Primary,
-                    };
-                    let layer = if pressed {
-                        let beneath = self.pointer.owner() == Some(PointerLayer::Beneath);
-                        let taken = !beneath && page.button_press(logical(pos), button);
-                        self.pointer.press(taken)
-                    } else {
-                        self.pointer.release()
-                    };
-                    if layer == PointerLayer::Beneath {
-                        return None;
-                    }
-                    if pressed {
-                        context.memory_mut(egui::Memory::stop_text_input);
-                    } else {
-                        page.button_release(logical(pos), button);
-                    }
-                    Some(None)
-                }
-                egui::Event::MouseWheel {
-                    delta,
-                    modifiers,
-                    ..
-                } => {
-                    page.set_modifiers(held(modifiers));
-                    let beneath = self.pointer.owner() == Some(PointerLayer::Beneath);
-                    // egui's wheel deltas move the content; the page's move the view.
-                    (!beneath && page.wheel(joy_core::math::Vec2::new(-delta.x, -delta.y))).then_some(None)
-                }
-                egui::Event::Text(ref text) if !context.egui_wants_keyboard_input() => {
-                    page.type_text(text).then_some(None)
-                }
-                egui::Event::Paste(ref text) if !context.egui_wants_keyboard_input() => {
-                    page.paste(text).then_some(None)
-                }
-                egui::Event::Key {
-                    key,
-                    pressed,
-                    modifiers,
-                    ..
-                } if !context.egui_wants_keyboard_input() => {
-                    page.key(&browser_key_name(key, modifiers.shift), pressed, held(modifiers)).then_some(None)
-                }
-                egui::Event::ModifiersChanged(modifiers) => {
-                    page.set_modifiers(held(modifiers));
-                    None
-                }
-                egui::Event::Zoom(scale) => {
-                    let beneath = self.pointer.owner() == Some(PointerLayer::Beneath);
-                    (!beneath && page.pinch(scale)).then_some(None)
-                }
-                _ => None,
             }
         }
 
@@ -374,7 +243,7 @@ mod enabled {
         }
 
         /// Whether the player is typing into the page, so keys are not gameplay's.
-        pub(crate) fn is_typing(&self, app: &mut impl App) -> bool {
+        pub(crate) fn is_typing(app: &mut impl App) -> bool {
             app.game_page().is_some_and(|page| page.is_typing())
         }
 
@@ -389,18 +258,26 @@ mod enabled {
             size_in_pixels: [u32; 2],
         ) {
             if let Some(page) = app.game_page() {
-                self.ensure_layer(gpu).paint(gpu, page, viewport, encoder, output, size_in_pixels);
+                self.painter.paint(page, gpu, viewport, encoder, output, size_in_pixels);
             }
         }
 
-        /// Carry out what the page wants of its window: the cursor, text input, and links. Call it after egui's own
-        /// platform output.
-        pub(crate) fn apply_to_window(&mut self, app: &mut impl App, window: &Window, pointer_locked: bool) {
+        /// Carry out what the page wants of its window: the cursor and text input, unless something over the page has them
+        /// (`covered`), and links. `regained` says that it had them in the last frame. Call it after egui's own platform
+        /// output.
+        pub(crate) fn apply_to_window(
+            &mut self,
+            app: &mut impl App,
+            window: &Window,
+            pointer_locked: bool,
+            covered: bool,
+            regained: bool,
+        ) {
             let Some(page) = app.game_page() else {
                 return;
             };
-            if !pointer_locked {
-                page.show_cursor(window);
+            if !pointer_locked && !covered {
+                page.show_cursor(window, regained);
             }
             for address in page.take_links() {
                 #[cfg(target_arch = "wasm32")]
@@ -409,20 +286,6 @@ mod enabled {
                 log::info!("Pages follow links only in browsers; ignoring {address}.");
             }
         }
-    }
-}
-
-/// The name browsers give `key`: `ArrowLeft`, `Enter`, or the letter it types.
-#[cfg(all(feature = "game-ui", not(target_arch = "wasm32")))]
-fn browser_key_name(key: egui::Key, shift: bool) -> String {
-    match key {
-        egui::Key::ArrowDown => "ArrowDown".to_owned(),
-        egui::Key::ArrowLeft => "ArrowLeft".to_owned(),
-        egui::Key::ArrowRight => "ArrowRight".to_owned(),
-        egui::Key::ArrowUp => "ArrowUp".to_owned(),
-        egui::Key::Space => " ".to_owned(),
-        _ if key.name().len() == 1 && !shift => key.name().to_lowercase(),
-        _ => key.name().to_owned(),
     }
 }
 
@@ -478,7 +341,7 @@ mod disabled {
 
         pub(crate) fn begin_frame(&mut self, _app: &mut impl App, _time_seconds: f64) {}
 
-        pub(crate) fn is_typing(&self, _app: &mut impl App) -> bool {
+        pub(crate) fn is_typing(_app: &mut impl App) -> bool {
             false
         }
 
@@ -493,6 +356,14 @@ mod disabled {
         ) {
         }
 
-        pub(crate) fn apply_to_window(&mut self, _app: &mut impl App, _window: &Window, _pointer_locked: bool) {}
+        pub(crate) fn apply_to_window(
+            &mut self,
+            _app: &mut impl App,
+            _window: &Window,
+            _pointer_locked: bool,
+            _covered: bool,
+            _regained: bool,
+        ) {
+        }
     }
 }

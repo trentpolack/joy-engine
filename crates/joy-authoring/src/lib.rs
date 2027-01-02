@@ -13,7 +13,6 @@ mod authoring_tool;
 pub mod editor_shell;
 pub mod file_dialogs;
 pub mod graph_editor;
-pub mod lab_values;
 pub mod page;
 pub mod panel_layout;
 mod property_history;
@@ -40,7 +39,8 @@ pub use file_dialogs::{
     OpenedFile,
     SaveRequest,
 };
-pub use lab_values::{
+pub use joy_page_controls::lab_values;
+pub use joy_page_controls::lab_values::{
     EditPhase,
     NumericRules,
     RejectedDraft,

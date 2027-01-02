@@ -3,37 +3,47 @@
 
 //! The TUNE panel for a [`ConfigSession`] and [`ConfigEditor`], which pairs a session with a game's override document.
 //!
-//! Games own the editor in development builds, draw it from their UI phase, and apply
-//! [`take_change`](ConfigEditor::take_change). Native builds given the document path read it at startup and save into
+//! Games own the editor in development builds, show it every frame, and apply [`take_change`](ConfigEditor::take_change). Native builds given the document path read it at startup and save into
 //! it; browser builds tune for the session only.
 
 use std::path::PathBuf;
 
-use egui::{
-    Context,
-    RichText,
-};
 use indexmap::IndexMap;
+use joy_page_controls::lab_values::EditPhase;
+use joy_page_controls::{
+    Action,
+    PageEdit,
+    PageFields,
+    PageNumber,
+    PageUi,
+    TextField,
+    Tone,
+    element,
+    label,
+};
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::config_file::ConfigFile;
 use crate::config_session::ConfigSession;
-use crate::{
-    dock,
-    dock::DockTool,
+use crate::dev_page::EditShortcut;
+use crate::dev_tools::DevTools;
+use crate::dock::{
+    DockTool,
+    Launcher,
 };
 use joy_core::{
     ConfigApplyMode,
     ConfigError,
+    ConfigField,
     ConfigValues,
 };
 
-/// One user request from the panel, applied after drawing.
-enum Action {
-    BeginEdit,
-    EndEdit,
-    Set(String, f64),
-    ResetField(String),
+/// The launcher's name.
+const LAUNCHER_LABEL: &str = "TUNE";
+
+/// One user request from the panel, applied after it is built.
+enum Request {
+    Edit(String, f64, PageEdit),
     Undo,
     Redo,
     Revert,
@@ -57,7 +67,6 @@ pub struct ConfigPanel {
     search: String,
     status: String,
     status_error: bool,
-    was_open: bool,
 }
 
 impl ConfigPanel {
@@ -69,7 +78,6 @@ impl ConfigPanel {
             search: String::new(),
             status: String::new(),
             status_error: false,
-            was_open: false,
         }
     }
 
@@ -79,202 +87,199 @@ impl ConfigPanel {
         self.status_error = error;
     }
 
-    /// Draw the launcher and, when open, the panel; then apply the requested edits to `session`.
-    pub fn ui(&mut self, context: &Context, session: &mut ConfigSession) -> ConfigPanelResponse {
-        let open = dock::launcher(context, DockTool::Config, RichText::new("TUNE"));
-        if self.was_open && !open {
-            session.end_edit();
-        }
-        self.was_open = open;
-
-        let mut actions = Vec::new();
-        if open && !context.egui_wants_keyboard_input() {
-            context.input(|input| {
-                if input.modifiers.command && input.key_pressed(egui::Key::Z) {
-                    actions.push(if input.modifiers.shift { Action::Redo } else { Action::Undo });
-                }
-            });
-        }
+    /// Show the launcher and, when open, the panel; then apply the requested edits to `session`. Call it once a frame.
+    pub fn show(&mut self, tools: &mut DevTools, session: &mut ConfigSession) -> ConfigPanelResponse {
+        let launcher = Launcher {
+            label: LAUNCHER_LABEL.to_owned(),
+            unsaved: session.can_save() && session.dirty(),
+            ..Launcher::default()
+        };
         let title = self.title.clone();
-        dock::panel(context, DockTool::Config, &title, |ui| self.panel(ui, session, &mut actions));
+        let requests = tools.tool(DockTool::Config, launcher, &title, |ui, fields, shortcuts| {
+            let mut requests: Vec<Request> = shortcuts
+                .iter()
+                .map(|shortcut| match shortcut {
+                    EditShortcut::Undo => Request::Undo,
+                    EditShortcut::Redo => Request::Redo,
+                })
+                .collect();
+            self.build(ui, fields, session, &mut requests);
+            requests
+        });
 
         let mut response = ConfigPanelResponse::default();
-        for action in actions {
-            let result = match action {
-                Action::BeginEdit => {
-                    session.begin_edit();
-                    Ok(())
-                }
-                Action::EndEdit => {
-                    session.end_edit();
-                    Ok(())
-                }
-                Action::Set(key, value) => session.set_value(&key, value),
-                Action::ResetField(key) => session.reset_field(&key),
-                Action::Undo => {
-                    session.undo();
-                    Ok(())
-                }
-                Action::Redo => {
-                    session.redo();
-                    Ok(())
-                }
-                Action::Revert => session.revert(),
-                Action::ResetAll => session.reset_all(),
-                Action::Save => {
-                    session.end_edit();
-                    session.save().map(|()| {
-                        let message =
-                            if session.dirty() { "Saved snapshot; newer edits remain unsaved." } else { "Saved." };
-                        self.set_status(message, false);
-                    })
-                }
-                Action::Restart => {
-                    response.restart = true;
-                    self.set_status("Scenario restarted.", false);
-                    Ok(())
-                }
-            };
-            if let Err(error) = result {
-                self.set_status(error.to_string(), true);
-            }
+        let Some(requests) = requests else {
+            session.end_edit();
+            return response;
+        };
+        for request in requests {
+            response.restart |= matches!(request, Request::Restart);
+            self.perform(session, request);
         }
         response
     }
 
-    fn panel(&mut self, ui: &mut egui::Ui, session: &ConfigSession, actions: &mut Vec<Action>) {
-        ui.add(egui::TextEdit::singleline(&mut self.search).hint_text("Search settings").desired_width(f32::INFINITY));
-        let query = self.search.trim().to_lowercase();
-
-        // Groups appear in the order their first field does.
-        let mut groups: IndexMap<&str, Vec<usize>> = IndexMap::new();
-        for (index, field) in session.fields().iter().enumerate() {
-            groups.entry(field.group.as_str()).or_default().push(index);
-        }
-        ui.spacing_mut().slider_width = 150.0;
-        for (group, indices) in groups {
-            let group_matches = group.to_lowercase().contains(&query);
-            let visible: Vec<usize> = indices
-                .into_iter()
-                .filter(|index| {
-                    let field = &session.fields()[*index];
-                    query.is_empty()
-                        || group_matches
-                        || [&field.label, &field.description, &field.units, &field.key]
-                            .iter()
-                            .any(|text| text.to_lowercase().contains(&query))
-                })
-                .collect();
-            if visible.is_empty() {
-                continue;
+    fn perform(&mut self, session: &mut ConfigSession, request: Request) {
+        let result = match request {
+            Request::Edit(key, value, edit) => {
+                if edit.phase == EditPhase::Continuing {
+                    session.begin_edit();
+                }
+                let result = if edit.changed { session.set_value(&key, value) } else { Ok(()) };
+                if edit.committed() {
+                    session.end_edit();
+                }
+                result
             }
-            dock::heading(ui, group);
-            for index in visible {
-                self.field_row(ui, session, index, actions);
+            Request::Undo => {
+                session.undo();
+                Ok(())
             }
-        }
-
-        ui.add_space(8.0);
-        let state = if !session.can_save() {
-            "SESSION ONLY — changes are not persisted"
-        } else if session.dirty() {
-            "Unsaved changes"
-        } else {
-            "No unsaved edits"
+            Request::Redo => {
+                session.redo();
+                Ok(())
+            }
+            Request::Revert => session.revert(),
+            Request::ResetAll => session.reset_all(),
+            Request::Save => {
+                session.end_edit();
+                session.save().map(|()| self.set_status("Saved.", false))
+            }
+            Request::Restart => {
+                self.set_status("Scenario restarted.", false);
+                Ok(())
+            }
         };
-        ui.label(RichText::new(state).color(if session.dirty() { dock::ACCENT } else { dock::MUTED }));
-        ui.horizontal_wrapped(|ui| {
-            if ui.add_enabled(session.can_undo(), egui::Button::new("Undo")).clicked() {
-                actions.push(Action::Undo);
-            }
-            if ui.add_enabled(session.can_redo(), egui::Button::new("Redo")).clicked() {
-                actions.push(Action::Redo);
-            }
-            if ui.add_enabled(session.dirty(), egui::Button::new("Revert")).clicked() {
-                actions.push(Action::Revert);
-            }
-            if ui.button("Reset All").clicked() {
-                actions.push(Action::ResetAll);
-            }
-            if let Some(label) = &self.restart_label
-                && ui.button(label).clicked()
-            {
-                actions.push(Action::Restart);
-            }
-            if session.can_save() && ui.add_enabled(session.dirty(), egui::Button::new("Save")).clicked() {
-                actions.push(Action::Save);
-            }
-        });
-        if !self.status.is_empty() {
-            ui.label(RichText::new(&self.status).color(if self.status_error { dock::ERROR } else { dock::TEXT }));
+        if let Err(error) = result {
+            self.set_status(error.to_string(), true);
         }
     }
 
-    fn field_row(&self, ui: &mut egui::Ui, session: &ConfigSession, index: usize, actions: &mut Vec<Action>) {
-        let field = &session.fields()[index];
-        let value = session.value(&field.key).unwrap_or(field.default_value);
-        let stored = session.stored_values().get(&field.key).copied() == Some(value);
-        ui.horizontal(|ui| {
-            ui.label(&field.label).on_hover_text(&field.description);
-            ui.label(RichText::new(apply_mode_label(field.apply_mode)).small().color(dock::MUTED));
-            let (marker, color) = if !stored {
-                ("Unsaved", dock::ACCENT)
-            } else if value == field.default_value {
-                ("Default", dock::MUTED)
-            } else {
-                ("Stored override", dock::TEXT)
-            };
-            ui.label(RichText::new(marker).small().color(color));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let reset = egui::Button::new("Reset").small();
-                if ui
-                    .add_enabled(value != field.default_value, reset)
-                    .on_hover_text(format!("Reset {}", field.label))
-                    .clicked()
-                {
-                    actions.push(Action::ResetField(field.key.clone()));
-                }
-            });
+    fn build(
+        &mut self,
+        ui: &mut PageUi<'_>,
+        fields: &mut PageFields,
+        session: &ConfigSession,
+        requests: &mut Vec<Request>,
+    ) {
+        ui.class("dev-bar").element("div", |ui| {
+            TextField::live("config-search", &mut self.search, "Search settings", ui);
         });
-        dock::note(ui, &field.description);
-        ui.horizontal(|ui| {
-            let mut slider_value = value;
-            let slider = ui
-                .add(egui::Slider::new(&mut slider_value, field.min..=field.max).step_by(field.step).show_value(false));
-            let mut typed = value;
-            let decimals = dock::step_decimals(field.step);
-            let drag = ui.add(
-                egui::DragValue::new(&mut typed)
-                    .speed(field.step)
-                    .range(field.min..=field.max)
-                    .fixed_decimals(decimals),
-            );
-            if !field.units.is_empty() {
-                ui.label(RichText::new(&field.units).color(dock::MUTED));
+        let query = self.search.trim().to_lowercase();
+        element(ui, "div", "scroll dev-body", "config-body", |ui| {
+            // Groups appear in the order their first field does.
+            let mut groups: IndexMap<&str, Vec<&ConfigField>> = IndexMap::new();
+            for field in session.fields().iter().filter(|field| matches_search(field, &query)) {
+                groups.entry(field.group.as_str()).or_default().push(field);
             }
-            for response in [&slider, &drag] {
-                if response.drag_started() {
-                    actions.push(Action::BeginEdit);
+            if groups.is_empty() {
+                ui.class("empty-note").text("No settings match.");
+            }
+            for (group, group_fields) in groups {
+                ui.class("dev-group").id(("group", group)).text(group);
+                for field in group_fields {
+                    field_row(ui, fields, session, field, requests);
                 }
             }
-            let edited = if slider.changed() { slider_value } else { typed };
-            let edited = dock::round_to_step(edited, field.step);
-            if (slider.changed() || drag.changed()) && edited != dock::round_to_step(value, field.step) {
-                actions.push(Action::Set(field.key.clone(), edited));
+        });
+        ui.class("dev-footer").element("footer", |ui| self.build_footer(ui, session, requests));
+    }
+
+    /// What is saved, and the actions on the whole record.
+    fn build_footer(&self, ui: &mut PageUi<'_>, session: &ConfigSession, requests: &mut Vec<Request>) {
+        let (class, state) = match (session.can_save(), session.dirty()) {
+            (false, _) => ("status", "This session only: changes are not saved"),
+            (true, true) => ("status pending", "Unsaved changes"),
+            (true, false) => ("status good", "Saved"),
+        };
+        label(ui, class, "config-state", state);
+        if !self.status.is_empty() {
+            label(ui, if self.status_error { "error-text" } else { "hint" }, "config-status", &self.status);
+        }
+        ui.class("dev-actions").element("div", |ui| {
+            if session.can_save() {
+                let save = Action::new("config-save", "Save").tone(Tone::Primary).enabled(session.dirty());
+                if save.clicked(ui) {
+                    requests.push(Request::Save);
+                }
             }
-            if slider.drag_stopped() || drag.drag_stopped() {
-                actions.push(Action::EndEdit);
+            if Action::new("config-undo", "Undo").enabled(session.can_undo()).clicked(ui) {
+                requests.push(Request::Undo);
+            }
+            if Action::new("config-redo", "Redo").enabled(session.can_redo()).clicked(ui) {
+                requests.push(Request::Redo);
+            }
+            if Action::new("config-revert", "Revert").enabled(session.dirty()).clicked(ui) {
+                requests.push(Request::Revert);
+            }
+            if Action::new("config-reset-all", "Reset All").clicked(ui) {
+                requests.push(Request::ResetAll);
+            }
+            if let Some(text) = &self.restart_label
+                && Action::new("config-restart", text).clicked(ui)
+            {
+                requests.push(Request::Restart);
             }
         });
     }
 }
 
-/// Display name of an apply mode.
-fn apply_mode_label(mode: ConfigApplyMode) -> &'static str {
+/// Whether `field` belongs in the results of a lowercase `query`; its group's name counts.
+fn matches_search(field: &ConfigField, query: &str) -> bool {
+    [&field.group, &field.label, &field.description, &field.units, &field.key]
+        .iter()
+        .any(|text| text.to_lowercase().contains(query))
+}
+
+/// One field: its name, what stands out about it, the value, and what it does.
+fn field_row(
+    ui: &mut PageUi<'_>,
+    fields: &mut PageFields,
+    session: &ConfigSession,
+    field: &ConfigField,
+    requests: &mut Vec<Request>,
+) {
+    let mut value = session.value(&field.key).unwrap_or(field.default_value);
+    let saved = session.stored_values().get(&field.key).copied() == Some(value);
+    ui.class("dev-field").id(("field", &field.key)).element("div", |ui| {
+        ui.class("dev-field-heading").element("div", |ui| {
+            ui.class("dev-field-name").text(&field.label);
+            if !field.units.is_empty() {
+                ui.class("dev-field-units").text(&field.units);
+            }
+            if let Some(mode) = apply_mode_label(field.apply_mode) {
+                ui.class("dev-tag").text(mode);
+            }
+            if !saved {
+                ui.class("dev-tag pending").text("Unsaved");
+            } else if value != field.default_value {
+                ui.class("dev-tag").text("Override");
+            }
+        });
+        let name = format!("config:{}", field.key);
+        let mut number = PageNumber::new(&name, &mut value)
+            .range(field.min, field.max)
+            .step(field.step)
+            .slider_step(field.step)
+            .default_value(Some(field.default_value));
+        // The field contract reads a step of exactly one as whole numbers only.
+        if field.step == 1.0 {
+            number = number.integer();
+        }
+        let edit = number.show(ui, fields);
+        if edit.phase != EditPhase::Idle {
+            requests.push(Request::Edit(field.key.clone(), value, edit));
+        }
+        ui.class("hint").text(&field.description);
+    });
+}
+
+/// When a field's value takes effect, unless that is at once.
+fn apply_mode_label(mode: ConfigApplyMode) -> Option<&'static str> {
     match mode {
-        ConfigApplyMode::Live => "Live",
-        ConfigApplyMode::NextSpawn => "Next Spawn",
-        ConfigApplyMode::Restart => "On Restart",
+        ConfigApplyMode::Live => None,
+        ConfigApplyMode::NextSpawn => Some("Next Spawn"),
+        ConfigApplyMode::Restart => Some("On Restart"),
     }
 }
 
@@ -284,7 +289,7 @@ pub struct ConfigEditorOptions {
     /// App title shown in the panel.
     pub title: String,
     /// The game's tuning fields.
-    pub fields: Vec<joy_core::ConfigField>,
+    pub fields: Vec<ConfigField>,
     /// Authored overrides, for example the shipped `tuning-overrides.json` values.
     pub values: IndexMap<String, f64>,
     /// Native development builds: the override document Save writes, read at startup in place of `values`. Ignored
@@ -357,9 +362,9 @@ impl ConfigEditor {
         std::mem::take(&mut self.restart_requested)
     }
 
-    /// Draw the launcher and panel and apply edits.
-    pub fn ui(&mut self, context: &Context) {
-        if self.panel.ui(context, &mut self.session).restart {
+    /// Show the launcher and panel and apply edits. Call it once a frame.
+    pub fn show(&mut self, tools: &mut DevTools) {
+        if self.panel.show(tools, &mut self.session).restart {
             self.restart_requested = true;
         }
     }

@@ -21,7 +21,6 @@ use joy_engine::render_types::MeshDocument;
 use joy_engine::rendering::ShiftedCamera;
 use joy_engine::runtime::{
     Stopwatch,
-    development_dock_height,
     launch_parameter,
     save_text_file,
 };
@@ -126,8 +125,6 @@ pub struct BuildingExample {
     failure: String,
     notice: String,
     hud: Hud,
-    /// The height the development dock covered in the last frame, in logical pixels.
-    dock_height: f32,
 }
 
 impl BuildingExample {
@@ -170,7 +167,6 @@ impl BuildingExample {
             failure: String::new(),
             notice: String::new(),
             hud: Hud::new()?,
-            dock_height: 0.0,
         };
         match mode {
             BuildingMode::Editable => example.set_preset(START_PRESET)?,
@@ -401,16 +397,12 @@ impl App for BuildingExample {
             stats: serde_json::to_string_pretty(&self.snapshot()).unwrap_or_default(),
         };
         self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
-        self.hud.publish(view, self.dock_height);
+        self.hud.publish(view, frame.dev_tools.dock_height());
         Ok(())
     }
 
     fn game_page(&mut self) -> Option<&mut GamePage> {
         Some(self.hud.page_mut())
-    }
-
-    fn ui(&mut self, context: &egui::Context, _frame: &mut Frame<'_>) {
-        self.dock_height = development_dock_height(context);
     }
 }
 

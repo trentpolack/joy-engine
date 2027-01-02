@@ -4,8 +4,9 @@
 //! The authoring page: editors and tools drawn as HTML and CSS through Joy Engine's game UI.
 //!
 //! An [`EditorPage`] is one document with one region, which the application builds from its own state every frame with
-//! [`PageUi`] and this module's controls. The look lives in `assets/editor.css`, whose colors come from the active
-//! [`Palette`], plus a style sheet of the application's own.
+//! [`PageUi`] and the controls here, which come from `joy-page-controls`. Their look lives in that crate's
+//! `assets/controls.css`, whose colors come from the active [`Palette`](joy_ui::theme::Palette); `assets/editor.css` adds
+//! what only editors have, and the application adds a style sheet of its own.
 //!
 //! The page is drawn over the scene. A [`ViewportInput`](crate::ViewportInput) is the element a renderer's picture shows
 //! through; the page's menus and dialogs cover it.
@@ -13,23 +14,34 @@
 //! Every control takes a name, which becomes its element's `id`: style sheets, [`EditorPage::rect`], and tests find it by
 //! that. Names must be unique within the page.
 
-mod controls;
-mod fields;
-mod images;
-mod numbers;
-mod scene_effects;
-
 use joy_core::math::Vec2;
 use joy_game_ui::{
     GamePage,
     PageLayer,
 };
-use joy_ui::theme::Palette;
+use joy_page_controls::{
+    ControlPage,
+    PageStyles,
+};
+use joy_storage::Storage;
 
-pub use controls::{
+pub use joy_page_controls::{
     Action,
     DialogChoice,
     Divider,
+    DraftEvent,
+    DraftField,
+    PageColor,
+    PageComponents,
+    PageDisplayColor,
+    PageEdit,
+    PageFields,
+    PageNumber,
+    PagePicture,
+    PageResponse,
+    PageSeed,
+    PageUi,
+    TextField,
     Tone,
     caption,
     checkbox,
@@ -52,112 +64,72 @@ pub use controls::{
     popover,
     set_attribute,
     status,
-    theme_menu,
     toggle,
 };
-pub(crate) use controls::{
+pub(crate) use joy_page_controls::{
+    DOUBLE_CLICK_DISTANCE,
+    DOUBLE_CLICK_SECONDS,
+    DRAG_THRESHOLD,
+    TextHighlights,
     page_size,
     shortcut_letter,
 };
-pub use fields::{
-    DraftEvent,
-    DraftField,
-    PageFields,
-    TextField,
-};
-pub use images::PagePicture;
-pub use joy_game_ui::{
-    PageResponse,
-    PageUi,
-};
-pub use numbers::{
-    PageColor,
-    PageComponents,
-    PageDisplayColor,
-    PageEdit,
-    PageNumber,
-    PageSeed,
-};
-pub use scene_effects::scene_effects;
 
-/// How far a press moves before it drags rather than clicks, in logical points.
-pub(crate) const DRAG_THRESHOLD: f32 = 4.0;
-/// Two clicks this close, in seconds and logical points, are a double click.
-pub(crate) const DOUBLE_CLICK_SECONDS: f64 = 0.4;
-pub(crate) const DOUBLE_CLICK_DISTANCE: f32 = 6.0;
+use crate::editor_shell::THEME_STORAGE_KEY;
 
-/// The page's path, which its problems are reported under.
-const PAGE_PATH: &str = "editor/editor.html";
-/// The style sheet every authoring page shares.
-const SHARED_STYLES: &str = "editor/editor.css";
-const SCRIPT_STYLES: &str = "editor/script.css";
-/// The application's own style sheet.
-const TOOL_STYLES: &str = "editor/tool.css";
-/// The icon the style sheet draws a menu of more actions with.
-const MORE_ICON: &str = "editor/more.svg";
+/// The page's name, which its problems are reported under.
+const PAGE_NAME: &str = "editor";
 /// The element applications build.
 const ROOT: &str = "app";
-/// The class of what fills it, which every style rule is nested under.
-const WORKSPACE: &str = "workspace";
-/// What the style sheets call the palette's colors, before their names.
-const COLOR_PROPERTY: &str = "--joy-color-";
 
 /// An application's page. Return [`page`](Self::page) from `App::game_page` and call [`build`](Self::build) once per
 /// frame, before the app's egui pass.
 pub struct EditorPage {
-    page: GamePage,
-    fields: PageFields,
+    page: ControlPage,
 }
 
 impl EditorPage {
-    /// A page styled by the shared editor style sheet and then `styles`, the CSS of the application and of every tool it
-    /// hosts.
+    /// A page styled by the shared style sheets and then `styles`, the CSS of the application and of every tool it hosts.
     pub fn new(styles: &[&str]) -> Self {
-        // Nested like the shared sheet's rules, so they outrank the widget library's.
-        let styles = format!(".{WORKSPACE} {{\n{}\n}}", styles.join("\n"));
-        let read = |path: &str| match path {
-            PAGE_PATH => Ok(include_str!("../../assets/editor.html").to_owned()),
-            SHARED_STYLES => Ok(include_str!("../../assets/editor.css").to_owned()),
-            SCRIPT_STYLES => Ok(include_str!("../../assets/script.css").to_owned()),
-            TOOL_STYLES => Ok(styles.clone()),
-            MORE_ICON => Ok(include_str!("../../assets/more.svg").to_owned()),
-            _ => Err("not part of the editor page"),
-        };
-        let mut page = GamePage::open(PAGE_PATH, read).expect("the embedded page is readable");
-        page.set_layer(PageLayer::OverInterface);
+        // Nested like the shared sheets' rules, so they outrank the widget library's.
+        let styles = format!(".workspace {{\n{}\n}}", styles.join("\n"));
+        let sheets = [
+            PageStyles {
+                file: "editor.css",
+                text: include_str!("../../assets/editor.css"),
+            },
+            PageStyles {
+                file: "script.css",
+                text: include_str!("../../assets/script.css"),
+            },
+            PageStyles {
+                file: "tool.css",
+                text: &styles,
+            },
+        ];
+        let mut page = ControlPage::new(PAGE_NAME, &[ROOT], &sheets);
+        page.page().set_layer(PageLayer::OverInterface);
         Self {
             page,
-            fields: PageFields::default(),
         }
     }
 
     /// The page, for the shell and for tests.
     pub fn page(&mut self) -> &mut GamePage {
-        &mut self.page
+        self.page.page()
     }
 
     /// Build the whole page for this frame in the active palette's colors. `build` receives the page and the drafts of
     /// its fields, and returns whatever the application wants from the pass.
     pub fn build<Output>(&mut self, build: impl FnOnce(&mut PageUi<'_>, &mut PageFields) -> Output) -> Output {
-        let fields = &mut self.fields;
-        let colors = palette_style(&joy_ui::theme::active_palette());
-        let output = self.page.build(ROOT, |ui| {
-            fields.begin_frame(ui);
-            ui.id(WORKSPACE).class(WORKSPACE).style(&colors);
-            let (_, output) = ui.element("div", |ui| build(ui, fields));
-            output
-        });
-        self.fields.end_frame(&mut self.page);
-        if let Some(name) = self.fields.take_focus() {
-            self.page.focus(&name);
-        }
-        output.expect("the page has its root element")
+        let output = self.page.region(ROOT, &joy_ui::theme::active_palette(), build);
+        self.page.finish();
+        output
     }
 
     /// Where the control or slot called `name` was last drawn, in logical points; `None` when it is not on the page.
     pub fn rect(&self, name: &str) -> Option<egui::Rect> {
-        let rect = self.page.element_rect(name)?;
-        Some(egui::Rect::from_min_size(egui::pos2(rect.min.x, rect.min.y), egui::vec2(rect.size.x, rect.size.y)))
+        self.page.rect(name)
     }
 
     /// Whether the page covers `point` (logical points), so what is under it should ignore the pointer there.
@@ -172,19 +144,24 @@ impl EditorPage {
 
     /// The fields' drafts.
     pub fn fields(&mut self) -> &mut PageFields {
-        &mut self.fields
+        self.page.fields()
     }
 }
 
-/// The custom properties that give the style sheets `palette`'s colors.
-fn palette_style(palette: &Palette) -> String {
-    let declaration = |(name, color): (&str, egui::Color32)| {
-        let [red, green, blue, _] = color.to_array();
-        format!("{COLOR_PROPERTY}{}: #{red:02x}{green:02x}{blue:02x}", name.replace('_', "-"))
-    };
-    palette.named_colors().into_iter().map(declaration).collect::<Vec<_>>().join("; ")
+/// The menu of every bundled palette, called `name`; choosing one restyles the page and `context`, and remembers it in
+/// `storage`.
+pub fn theme_menu(ui: &mut PageUi<'_>, name: &str, context: &egui::Context, storage: Option<&Storage>) {
+    menu(ui, name, "Theme", |ui| {
+        let active = joy_ui::theme::active_palette();
+        for palette in joy_ui::theme::palettes::ALL {
+            let chosen = menu_item(ui, &format!("{name}:{}", palette.name), palette.name, "", palette == active);
+            if chosen {
+                joy_ui::theme::set_palette(context, palette);
+                if let Some(storage) = storage {
+                    // A preference that cannot be stored still applies for this session.
+                    let _ = storage.save(THEME_STORAGE_KEY, palette.name);
+                }
+            }
+        }
+    });
 }
-
-#[cfg(test)]
-#[path = "page.test.rs"]
-mod tests;

@@ -24,7 +24,6 @@ use joy_engine::rendering::{
 };
 use joy_engine::runtime::{
     AssetFetcher,
-    development_dock_height,
     launch_parameter,
 };
 use joy_engine::terrain::{
@@ -135,8 +134,6 @@ pub struct TerrainLab {
     stats: String,
     frames: u64,
     hud: Hud,
-    /// The height the development dock covered in the last frame, in logical pixels.
-    dock_height: f32,
 }
 
 impl TerrainLab {
@@ -186,7 +183,6 @@ impl TerrainLab {
             stats: String::new(),
             frames: 0,
             hud: Hud::new()?,
-            dock_height: 0.0,
         };
         lab.overview();
         Ok(lab)
@@ -440,7 +436,7 @@ impl App for TerrainLab {
             tour: self.tour,
         };
         self.hud.poll_reload(f64::from(frame.time.elapsed_seconds));
-        self.hud.publish(settings, &self.stats, self.dock_height);
+        self.hud.publish(settings, &self.stats, frame.dev_tools.dock_height());
         Ok(())
     }
 
@@ -493,7 +489,6 @@ impl App for TerrainLab {
         if self.controls.flying() {
             context.set_cursor_icon(egui::CursorIcon::None);
         }
-        self.dock_height = development_dock_height(context);
     }
 
     fn game_page(&mut self) -> Option<&mut GamePage> {

@@ -55,6 +55,9 @@ pub struct PostProcessSession {
     conflict: Option<PostProcessConflict>,
     undo_history: Vec<PostProcessOverrides>,
     redo_history: Vec<PostProcessOverrides>,
+    /// A continuous edit is under way, and whether it has its undo step yet.
+    editing: bool,
+    edit_remembered: bool,
 }
 
 impl PostProcessSession {
@@ -68,6 +71,8 @@ impl PostProcessSession {
             conflict: None,
             undo_history: Vec::new(),
             redo_history: Vec::new(),
+            editing: false,
+            edit_remembered: false,
         }
     }
 
@@ -116,6 +121,19 @@ impl PostProcessSession {
         !self.redo_history.is_empty()
     }
 
+    /// Start a continuous edit, such as a slider drag; changes until [`end_edit`](Self::end_edit) undo as one step.
+    pub fn begin_edit(&mut self) {
+        if !self.editing {
+            self.editing = true;
+            self.edit_remembered = false;
+        }
+    }
+
+    /// Finish a continuous edit.
+    pub fn end_edit(&mut self) {
+        self.editing = false;
+    }
+
     /// Replace the draft with a settings record as one undoable step; invalid settings leave the session unchanged.
     pub fn replace(&mut self, record: &JsonRecord) -> Result<(), PostProcessError> {
         let overrides = PostProcessOverrides::from_record(record)?;
@@ -141,6 +159,7 @@ impl PostProcessSession {
 
     /// Step back one edit.
     pub fn undo(&mut self) {
+        self.end_edit();
         if let Some(previous) = self.undo_history.pop() {
             self.redo_history.push(std::mem::replace(&mut self.draft, previous));
         }
@@ -148,6 +167,7 @@ impl PostProcessSession {
 
     /// Step forward one undone edit.
     pub fn redo(&mut self) {
+        self.end_edit();
         if let Some(next) = self.redo_history.pop() {
             self.undo_history.push(std::mem::replace(&mut self.draft, next));
         }
@@ -215,11 +235,15 @@ impl PostProcessSession {
         if overrides.same_values(&self.draft) {
             return;
         }
-        self.undo_history.push(std::mem::replace(&mut self.draft, overrides));
+        self.redo_history.clear();
+        let previous = std::mem::replace(&mut self.draft, overrides);
+        if self.editing && std::mem::replace(&mut self.edit_remembered, true) {
+            return;
+        }
+        self.undo_history.push(previous);
         if self.undo_history.len() > MAXIMUM_HISTORY_LENGTH {
             self.undo_history.remove(0);
         }
-        self.redo_history.clear();
     }
 
     fn adopt_disk(&mut self, overrides: PostProcessOverrides, revision: String) {

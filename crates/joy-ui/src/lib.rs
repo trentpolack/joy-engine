@@ -2,8 +2,8 @@
 // Licensed under the MIT License.
 
 //! Joy Engine UI: the egui layer drawn over the rendered scene on native windows and browser canvases, the Joy visual
-//! [`theme`], and the display metrics ([`Viewport`], [`display_scale`]) that layout, picking, and painting share. Game and
-//! editor interfaces are pages (`joy-game-ui`); egui draws the development tools.
+//! [`theme`], and the display metrics ([`Viewport`], [`display_scale`]) that layout, picking, and painting share. Every
+//! interface in this repository is a page (`joy-game-ui`); egui still reads input for editors' shortcuts.
 //! Browsers translate DOM input into egui events themselves, because egui-winit's pinned release does not build for
 //! WebAssembly. [`fonts`] holds the bundled typefaces.
 

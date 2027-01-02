@@ -2,7 +2,7 @@
 // Licensed under the MIT License.
 
 //! The application shell: the window (native) or canvas (browser) that owns the GPU and renderer, input and gamepads,
-//! the frame clock, egui, and the development overlay, and runs an [`App`]'s phases every frame.
+//! the frame clock, egui, and the development tools, and runs an [`App`]'s phases every frame.
 //!
 //! The same app code runs as a native application (Windows, macOS, Linux) and in the browser through WebAssembly; the
 //! shell hides the differences (asynchronous browser startup, canvas sizing, WebGPU or WebGL 2 selection). Games,
@@ -15,7 +15,7 @@
 //! builds; it lives here because release and browser builds need it too.
 //!
 //! With the `game-ui` feature an app can return an HTML and CSS page (`joy-game-ui`) from `App::game_page`; the shell
-//! draws it over the scene, under egui, and offers it input before gameplay. [`AuthoredPage`] opens one from the
+//! draws it over the scene, under the development tools, and offers it input before gameplay. [`AuthoredPage`] opens one from the
 //! game's assets and reloads it as its files are edited.
 //!
 //! The shell composes the other platform crates (`joy-input`, `joy-ui`, and, with the `devtools` feature,
@@ -29,6 +29,7 @@ mod asset_fetch;
 #[cfg(feature = "game-ui")]
 mod authored_page;
 mod clock;
+mod dev_layer;
 mod development;
 mod fixed_tick;
 mod game_assets;
@@ -36,6 +37,8 @@ mod game_ui;
 #[cfg(not(target_arch = "wasm32"))]
 mod headless;
 mod launch;
+#[cfg(feature = "game-ui")]
+mod page_host;
 #[cfg(feature = "game-ui")]
 mod pointer_owner;
 mod shell;
@@ -67,10 +70,7 @@ pub use clock::{
     Stopwatch,
     unix_time_milliseconds,
 };
-pub use development::{
-    DevTools,
-    development_dock_height,
-};
+pub use development::DevTools;
 pub use fixed_tick::FixedTick;
 pub use game_assets::{
     ASSET_POLL_SECONDS,

@@ -3,22 +3,17 @@
 
 //! Unit tests for `src/config_panel.rs`.
 
+use joy_core::math::Vec2;
+use joy_game_ui::PageModifiers;
+use joy_input::key;
+
 use super::*;
 use crate::config_session::tests::fields;
-
-fn run(context: &Context, mut ui: impl FnMut(&Context)) {
-    let mut output = context.run_ui(
-        egui::RawInput {
-            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1280.0, 800.0))),
-            ..Default::default()
-        },
-        |root| ui(root.ctx()),
-    );
-    output.textures_delta.clear();
-}
+use crate::dev_page::DevKey;
+use crate::dev_page::tests::Harness;
 
 #[test]
-fn drawing_the_panel_does_not_edit_and_search_filters_without_errors() {
+fn the_panel_searches_steps_undoes_and_restarts() {
     let options = ConfigEditorOptions {
         title: "Test".into(),
         fields: fields(),
@@ -27,16 +22,78 @@ fn drawing_the_panel_does_not_edit_and_search_filters_without_errors() {
         restart_label: Some("Restart Scenario".into()),
     };
     let mut editor = ConfigEditor::new(options).unwrap();
-    let context = Context::default();
-    dock::set_open(&context, DockTool::Config, true);
-    for search in ["", "spawn", "nothing matches"] {
-        editor.panel.search = search.to_owned();
-        run(&context, |context| editor.ui(context));
+    let mut harness = Harness::new();
+    harness.frame(|tools| editor.show(tools));
+    harness.click("dev-open-config");
+    for _ in 0..3 {
+        harness.frame(|tools| editor.show(tools));
     }
-    assert!(!editor.session().dirty() && !editor.session().can_undo());
+    assert!(!editor.session().dirty() && !editor.session().can_undo(), "showing the panel edits nothing");
     assert_eq!(editor.take_change(), None);
-    assert!(!editor.take_restart());
+
+    // Typing a value is one step, which the shortcut undoes while the panel is open.
+    harness.click("config:speed");
+    harness.page().press_key("a", PageModifiers::NONE.with_ctrl(true));
+    harness.page().type_text("6");
+    harness.frame(|tools| editor.show(tools));
+    harness.plain_key("Enter");
+    harness.frame(|tools| editor.show(tools));
+    assert_eq!(editor.take_change().map(|values| values["speed"]), Some(6.0));
+    harness.click("dev-config");
+    harness.frame(|tools| editor.show(tools));
+    let undo = DevKey {
+        code: key::KEY_Z,
+        command: true,
+        ..DevKey::default()
+    };
+    assert!(harness.key(undo));
+    harness.frame(|tools| editor.show(tools));
     assert_eq!(editor.values()["speed"], 5.5);
+
+    harness.click("config-restart");
+    harness.frame(|tools| editor.show(tools));
+    assert!(editor.take_restart() && !editor.take_restart());
+
+    harness.click("config-search");
+    harness.page().type_text("nothing matches");
+    harness.frame(|tools| editor.show(tools));
+    harness.frame(|tools| editor.show(tools));
+    assert!(!harness.shows("config:speed"));
+    harness.assert_healthy();
+}
+
+#[test]
+fn a_slider_drag_is_one_undo_step() {
+    let mut session = ConfigSession::new(&fields(), &IndexMap::new()).unwrap();
+    let mut panel = ConfigPanel::new("Test", None);
+    let mut harness = Harness::new();
+    harness.frame(|tools| {
+        panel.show(tools, &mut session);
+    });
+    harness.click("dev-open-config");
+    for _ in 0..3 {
+        harness.frame(|tools| {
+            panel.show(tools, &mut session);
+        });
+    }
+    let before = session.values().clone();
+    let start = harness.page().element_center("config:speed:slider").expect("the slider is shown");
+    harness.page().pointer_move(start);
+    harness.page().pointer_press(start);
+    for step in 1..=4 {
+        harness.page().pointer_move(start + Vec2::new(step as f32 * 8.0, 0.0));
+        harness.frame(|tools| {
+            panel.show(tools, &mut session);
+        });
+    }
+    harness.page().pointer_release(start + Vec2::new(32.0, 0.0));
+    harness.frame(|tools| {
+        panel.show(tools, &mut session);
+    });
+    assert_ne!(session.values(), &before);
+    session.undo();
+    assert_eq!(session.values(), &before);
+    assert!(!session.can_undo());
 }
 
 #[cfg(not(target_arch = "wasm32"))]

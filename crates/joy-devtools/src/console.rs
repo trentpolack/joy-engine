@@ -8,17 +8,23 @@
 
 use std::collections::VecDeque;
 
-use egui::{
-    Color32,
-    RichText,
+use joy_input::key;
+use joy_page_controls::{
+    PageFields,
+    PageUi,
+    TextField,
+    element,
+    label,
 };
 
 use crate::console_variables::{
     ConsoleVariables,
     VariableDefinition,
 };
-use crate::dock;
 use crate::render_variables;
+
+/// The command line's name on the page.
+pub(crate) const LINE_NAME: &str = "console-line";
 
 /// Built-in commands.
 const HELP: &str = "help";
@@ -38,9 +44,6 @@ const MAX_OUTPUT_LINES: usize = 256;
 
 /// Commands kept for recall.
 const MAX_HISTORY: usize = 64;
-
-/// The key that toggles the console, which never belongs in a typed line.
-const TOGGLE_CHARACTER: char = '`';
 
 /// Fraction of the screen height the console covers, within these logical-pixel bounds.
 const HEIGHT_FRACTION: f32 = 0.4;
@@ -76,13 +79,24 @@ pub struct StatOverlays {
     pub gpu: bool,
 }
 
+impl StatOverlays {
+    /// Whether any overlay shows.
+    pub(crate) fn any(self) -> bool {
+        self.unit || self.gpu
+    }
+}
+
 /// Console state: the variables, the open drop-down, its line, output, and history.
 #[derive(Clone, Debug)]
 pub struct Console {
     variables: ConsoleVariables,
     open: bool,
-    /// Whether the line should take keyboard focus on the next UI pass.
+    /// Whether the line should take keyboard focus the next time it is built.
     focus_pending: bool,
+    /// Whether the output follows its end, which it does until someone scrolls up.
+    following: bool,
+    /// Where the output was scrolled to when it was last built, in logical pixels.
+    scrolled_to: f32,
     input: String,
     output: VecDeque<ConsoleLine>,
     history: Vec<String>,
@@ -106,6 +120,8 @@ impl Console {
             variables,
             open: false,
             focus_pending: false,
+            following: true,
+            scrolled_to: 0.0,
             input: String::new(),
             output: VecDeque::new(),
             history: Vec::new(),
@@ -133,6 +149,7 @@ impl Console {
     pub fn toggle(&mut self) {
         self.open = !self.open;
         self.focus_pending = self.open;
+        self.following = true;
     }
 
     /// The `stat` overlays turned on.
@@ -140,9 +157,9 @@ impl Console {
         self.stats
     }
 
-    /// Logical pixels the open drop-down covers from the top of `screen`; zero while closed.
-    pub(crate) fn covered_height(&self, screen: egui::Rect) -> f32 {
-        if self.open { drop_down_height(screen) } else { 0.0 }
+    /// Logical pixels the open drop-down covers from the top of a screen this tall; zero while closed.
+    pub(crate) fn covered_height(&self, screen_height: f32) -> f32 {
+        if self.open { drop_down_height(screen_height) } else { 0.0 }
     }
 
     /// Output lines, oldest first.
@@ -168,6 +185,7 @@ impl Console {
             return;
         }
         self.remember(line);
+        self.following = true;
         self.print(LineKind::Command, format!("> {line}"));
         let (command, argument) = match line.split_once(char::is_whitespace) {
             Some((command, argument)) => (command, argument.trim()),
@@ -183,79 +201,66 @@ impl Console {
         }
     }
 
-    /// Draw the drop-down when open. Runs commands entered this pass.
-    pub(crate) fn ui(&mut self, context: &egui::Context) {
-        if !self.open {
-            return;
+    /// Hear a key before the line does: Tab completes, Up and Down recall, and Escape closes. Returns whether the console
+    /// kept it.
+    pub(crate) fn key(&mut self, code: &str) -> bool {
+        match code {
+            key::TAB => self.complete(),
+            key::ARROW_UP => self.recall(true),
+            key::ARROW_DOWN => self.recall(false),
+            key::ESCAPE => self.open = false,
+            _ => return false,
         }
-
-        // Console keys act before the line sees them: Tab completes, Up and Down recall, Escape closes.
-        let (tab, up, down, escape) = context.input_mut(|input| {
-            (
-                input.consume_key(egui::Modifiers::NONE, egui::Key::Tab),
-                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowUp),
-                input.consume_key(egui::Modifiers::NONE, egui::Key::ArrowDown),
-                input.consume_key(egui::Modifiers::NONE, egui::Key::Escape),
-            )
-        });
-        if escape {
-            self.open = false;
-            return;
-        }
-        if tab {
-            self.complete();
-        }
-        if up || down {
-            self.recall(up);
-        }
-
-        let screen = context.content_rect();
-        let height = drop_down_height(screen);
-        let fill =
-            Color32::from_rgba_unmultiplied(dock::BACKGROUND.r(), dock::BACKGROUND.g(), dock::BACKGROUND.b(), 235);
-        egui::Area::new(egui::Id::new("joy-console")).order(egui::Order::Foreground).fixed_pos(screen.min).show(
-            context,
-            |ui| {
-                egui::Frame::new().fill(fill).stroke(egui::Stroke::new(1.0, dock::LINE)).inner_margin(8.0).show(
-                    ui,
-                    |ui| {
-                        ui.set_width(screen.width() - 16.0);
-                        egui::ScrollArea::vertical()
-                            .max_height(height - 40.0)
-                            .stick_to_bottom(true)
-                            .auto_shrink([false; 2])
-                            .show(ui, |ui| {
-                                for line in &self.output {
-                                    ui.label(
-                                        RichText::new(&line.text).font(console_font()).color(line_color(line.kind)),
-                                    );
-                                }
-                            });
-                        self.line_ui(ui);
-                    },
-                );
-            },
-        );
+        true
     }
 
-    fn line_ui(&mut self, ui: &mut egui::Ui) {
-        let response = ui.add(
-            egui::TextEdit::singleline(&mut self.input)
-                .font(console_font())
-                .desired_width(f32::INFINITY)
-                .margin(egui::vec2(8.0, 6.0))
-                .hint_text(RichText::new("Type help for commands").font(console_font()).color(dock::MUTED))
-                .text_color(dock::TEXT),
-        );
-        self.input.retain(|character| character != TOGGLE_CHARACTER);
+    /// Build the open drop-down on a screen `screen_height` logical pixels tall. Runs a command entered since the last
+    /// frame.
+    pub(crate) fn show(&mut self, ui: &mut PageUi<'_>, fields: &mut PageFields, screen_height: f32) {
+        ui.style(&format!("height: {}px", drop_down_height(screen_height)));
+        element(ui, "section", "panel dev-console", "dev-console", |ui| {
+            self.show_output(ui);
+            let (_, entered) = ui.class("dev-console-entry").element("div", |ui| {
+                ui.class("dev-console-prompt").text(">");
+                TextField::live(LINE_NAME, &mut self.input, "Type help for commands", ui)
+            });
+            if entered {
+                let line = std::mem::take(&mut self.input);
+                self.execute(&line);
+                fields.request_focus(LINE_NAME);
+            }
+        });
         if std::mem::take(&mut self.focus_pending) {
-            response.request_focus();
+            fields.request_focus(LINE_NAME);
         }
-        if response.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter)) {
-            let line = std::mem::take(&mut self.input);
-            self.execute(&line);
-            response.request_focus();
+    }
+
+    /// The output lines, kept scrolled to the end unless someone scrolled up.
+    fn show_output(&mut self, ui: &mut PageUi<'_>) {
+        let (response, ()) = element(ui, "div", "dev-console-output", "console-output", |ui| {
+            for (index, line) in self.output.iter().enumerate() {
+                let class = match line.kind {
+                    LineKind::Command => "command",
+                    LineKind::Info => "info",
+                    LineKind::Error => "error",
+                };
+                label(ui, class, &format!("console-output-{index}"), &line.text);
+            }
+        });
+
+        // Ranges and offsets are the last layout's, so new lines are caught up with a frame later.
+        let (node, page) = (response.node(), ui.document());
+        let end = page.scroll_range(node).map_or(0.0, |(_, down)| down);
+        let (_, top) = page.scroll_offset(node);
+        if top < self.scrolled_to - 0.5 {
+            self.following = false;
+        } else if top + 1.0 >= end {
+            self.following = true;
         }
+        if self.following && top < end {
+            page.scroll_to(node, (0.0, end));
+        }
+        self.scrolled_to = page.scroll_offset(node).1;
     }
 
     fn help(&mut self) {
@@ -298,7 +303,7 @@ impl Console {
                 return;
             }
         }
-        let profiling = self.stats.unit || self.stats.gpu;
+        let profiling = self.stats.any();
         let _ = self.variables.set(render_variables::PROFILE, if profiling { "1" } else { "0" });
     }
 
@@ -381,9 +386,9 @@ impl Console {
     }
 }
 
-/// The drop-down's height on `screen`.
-fn drop_down_height(screen: egui::Rect) -> f32 {
-    (screen.height() * HEIGHT_FRACTION).clamp(MIN_HEIGHT, MAX_HEIGHT)
+/// The drop-down's height on a screen `screen_height` tall, both in logical pixels.
+fn drop_down_height(screen_height: f32) -> f32 {
+    (screen_height * HEIGHT_FRACTION).clamp(MIN_HEIGHT, MAX_HEIGHT)
 }
 
 /// The longest prefix every candidate shares, ignoring case, in the first candidate's spelling.
@@ -401,22 +406,6 @@ fn shared_prefix(candidates: &[String]) -> String {
             .min(length);
     }
     first[..length].to_owned()
-}
-
-fn line_color(kind: LineKind) -> Color32 {
-    match kind {
-        LineKind::Command => dock::ACCENT,
-        LineKind::Info => dock::TEXT,
-        LineKind::Error => dock::ERROR,
-    }
-}
-
-/// Size of the console's text, in logical points.
-const CONSOLE_TEXT_SIZE: f32 = 13.0;
-
-/// The console's one face for its log, input line, and hint: the theme's code family at the console size.
-fn console_font() -> egui::FontId {
-    egui::FontId::new(CONSOLE_TEXT_SIZE, joy_ui::theme::text_styles::code_family())
 }
 
 #[cfg(test)]
